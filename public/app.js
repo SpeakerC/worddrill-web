@@ -3237,7 +3237,7 @@ async function registerServiceWorker() {
 
 /** 安卓 APK 的版本与下载地址，设置页和首页底部的下载按钮共用。 */
 function androidApkUrl() {
-  const version = '1.6.4';
+  const version = '1.6.8';
   return {
     version,
     url: `https://gitee.com/MTeaCase/worddrill/releases/download/v${version}/WordDrill-${version}.apk`,

@@ -517,7 +517,7 @@ async function main() {
 
     /* ---------- APK 版本与链接 ---------- */
     const apkHref = await page.getAttribute('a[href*="gitee.com"]', 'href');
-    check(apkHref && apkHref.endsWith('v1.6.4/WordDrill-1.6.4.apk'), `APK 应为 1.6.4，实际 ${apkHref}`);
+    check(apkHref && apkHref.endsWith('v1.6.8/WordDrill-1.6.8.apk'), `APK 应为 1.6.8，实际 ${apkHref}`);
 
     /* ---------- 自动备份三项 ---------- */
     await page.waitForSelector('#autobackupInput', { state: 'attached' });
