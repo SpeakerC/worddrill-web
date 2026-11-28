@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 
-import { hint, isCorrect, buildItems, OPTION_COUNT, normalize, blankExample, exampleOf, isAcceptable } from '../public/js/quiz.js';
+import { hint, isCorrect, buildItems, OPTION_COUNT, normalize, blankExample, exampleOf, isAcceptable, MODES } from '../public/js/quiz.js';
 
 function seeded(seed) {
   let a = seed >>> 0;
@@ -47,6 +47,11 @@ test('选择题：四个不重复选项，且包含正确答案', () => {
       assert.equal(item.spell, false);
     }
   }
+});
+
+test('快速浏览排在练习方式第一位', () => {
+  assert.equal(Object.keys(MODES)[0], 'quick');
+  assert.equal(MODES.quick.label, '快速浏览');
 });
 
 test('快速浏览：英文题面、中文答案，不生成选项和拼写提示', () => {

@@ -5,12 +5,12 @@ import { pickDistractors } from './confuse.js';
 export const OPTION_COUNT = 4;
 
 export const MODES = {
+  quick: { label: '快速浏览', desc: '看英文自评会/不会，再揭晓中文' },
   en_zh: { label: '英译汉', desc: '看英文，从四个中文释义中选' },
   zh_en: { label: '汉译英', desc: '看中文，从四个英文单词中选' },
   spell: { label: '单词默写', desc: '看中文，自己拼写英文' },
   listen: { label: '听音拼写', desc: '听发音，自己拼出英文单词' },
   ex_spell: { label: '例句填词', desc: '看中文句意，填出例句里挖掉的单词' },
-  quick: { label: '快速浏览', desc: '看英文自评会/不会，选「下一个」即掌握' },
 };
 
 /** 会自动读词的练习方式：英译汉、听音拼写和快速浏览。 */

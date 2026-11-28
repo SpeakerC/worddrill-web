@@ -713,6 +713,11 @@ function renderPractice() {
   const nextButton = !isQuick && p.answered
     ? `<button class="btn block" data-action="next">${p.index + 1 >= total ? '查看结果' : '下一题（Enter）'}</button>`
     : '';
+  const quickTip = !p.answered
+    ? '按 <kbd>1</kbd> 会、<kbd>2</kbd> 不会；揭晓后 <kbd>1</kbd> 记错了、<kbd>2</kbd> 下一个'
+    : (p.quickKnown
+      ? '按 <kbd>1</kbd> 记错了、<kbd>2</kbd> 或 <kbd>Enter</kbd> 下一个'
+      : '按 <kbd>2</kbd> 或 <kbd>Enter</kbd> 下一个');
 
   app.innerHTML = `
     <div class="center-col practice-wrap" id="practiceWrap">
@@ -738,7 +743,7 @@ function renderPractice() {
       ${feedback}
       ${isQuick ? '' : `<div class="practice-actions">${dontKnow}${nextButton}</div>`}
       <div class="kbd-tip">${isQuick
-    ? '按 <kbd>1</kbd> 会、<kbd>2</kbd> 不会；揭晓后 <kbd>1</kbd> 记错了、<kbd>2</kbd> 下一个'
+    ? quickTip
     : `按 <kbd>1</kbd>–<kbd>4</kbd> 或 <kbd>A</kbd>–<kbd>D</kbd> 选择，<kbd>Enter</kbd> 下一题${isSpell ? '，<kbd>Enter</kbd> 提交拼写' : ''}；手机上左滑＝我不会，长按＝加星`}</div>
     </div>`;
 
@@ -772,12 +777,16 @@ function quickBodyHtml(p, item) {
     <div class="quick-reveal" role="status">
       <div class="quick-reveal-label">中 文 意 思</div>
       <div class="quick-reveal-meaning">${esc(item.meaning)}</div>
-      <div class="quick-reveal-note">你刚才选了「${p.quickKnown ? '会' : '不会'}」</div>
+      <div class="quick-reveal-note">你刚才选了「${p.quickKnown ? '会' : '不会'}」${p.quickKnown ? '' : ' · 本轮不再重复'}</div>
     </div>
-    <div class="quick-actions">
+    ${p.quickKnown
+    ? `<div class="quick-actions">
       <button class="btn ghost" data-action="quick-wrong">记错了</button>
       <button class="btn" data-action="quick-next">下一个</button>
-    </div>`;
+    </div>`
+    : `<div class="quick-actions single">
+      <button class="btn" data-action="quick-next">下一个</button>
+    </div>`}`;
 }
 
 /** 练习页手势：左滑＝我不会，长按＝加星，和 Android 版一致。 */
@@ -1017,26 +1026,32 @@ function finishQuick() {
   location.hash = '#/result';
 }
 
-/** 「下一个」：标成已掌握，之后任何练习都不再抽到。 */
+/** 「下一个」：会 → 标成已掌握；不会 → 只记没掌握，不排进本轮末尾。 */
 async function quickNext() {
   const p = state.practice;
   if (!p || p.mode !== 'quick' || !p.answered) return;
   const item = p.items[p.index];
+  const known = Boolean(p.quickKnown);
   try {
-    repo.setLearned(item.wordId, true);
-    repo.answer(item.wordId, 'quick', true, questionElapsed(p));
+    if (known) {
+      repo.setLearned(item.wordId, true);
+      repo.answer(item.wordId, 'quick', true, questionElapsed(p));
+    } else {
+      repo.answer(item.wordId, 'quick', false, questionElapsed(p));
+    }
   } catch (err) {
     toast(err.message);
     return;
   }
-  p.quickMastered += 1;
+  if (known) p.quickMastered += 1;
+  else p.quickMissed += 1;
   quickAdvance();
 }
 
 /** 「记错了」：不标掌握，记一次错，留待下一轮继续出现。 */
 async function quickWrong() {
   const p = state.practice;
-  if (!p || p.mode !== 'quick' || !p.answered) return;
+  if (!p || p.mode !== 'quick' || !p.answered || !p.quickKnown) return;
   const item = p.items[p.index];
   try {
     repo.answer(item.wordId, 'quick', false, questionElapsed(p));
@@ -1168,9 +1183,9 @@ function renderQuickResult(result) {
 
       <div class="card quick-result-stats">
         <div><b>${mastered}</b><span>已掌握，不再出现</span></div>
-        <div><b>${missed}</b><span>记错了，留待再练</span></div>
+        <div><b>${missed}</b><span>没掌握，留待再练</span></div>
       </div>
-      <div class="hint quick-result-hint">点「下一个」的词已加入已掌握清单，之后的练习不会再抽到；记错的词仍留在词库，下次快速浏览还会遇到。</div>
+      <div class="hint quick-result-hint">选「会」后点「下一个」的词已加入已掌握清单，之后的练习不会再抽到；选「不会」或点「记错了」的词仍留在词库，下次快速浏览还会遇到。</div>
 
       <div class="footer-actions" style="margin-top:20px">
         <button class="btn" data-action="quick-again">再来一轮</button>

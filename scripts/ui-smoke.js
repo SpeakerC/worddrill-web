@@ -24,6 +24,8 @@ async function main() {
     await page.goto(server.base, { waitUntil: 'networkidle' });
     await page.waitForSelector('.hero');
     check((await page.$$('.mode')).length === 6, '首页应有六种练习方式');
+    const homeModes = await page.$$eval('.mode b', (els) => els.map((el) => el.textContent.trim()));
+    check(homeModes[0] === '快速浏览', `快速浏览应排在练习方式最前面，实际 ${JSON.stringify(homeModes)}`);
     check((await bodyText()).includes('开始练习'), '首页应有开始按钮');
     check(Boolean(await page.$('.home-notice')), '首页应有黄框提示');
     check((await page.textContent('.home-notice')).includes('如在默认词表内发现错词'), '黄框提示文案');
@@ -581,7 +583,7 @@ async function main() {
     await page.click('[data-action="about"]');
     await page.waitForSelector('.about-card');
     const about = await page.textContent('.about-card');
-    check(about.includes('版本 web-2.1'), '关于页应显示版本');
+    check(about.includes('版本 web-2.2'), '关于页应显示版本');
     check(about.includes('zlt mteacase'), '关于页应显示开发者');
     check(!about.includes('开放源代码许可'), '开源许可应已移出关于弹窗');
     await page.keyboard.press('Escape');
@@ -648,8 +650,13 @@ async function main() {
     await page.click('[data-action="quick-unknown"]');
     await page.waitForSelector('.quick-reveal');
     check((await page.textContent('.quick-reveal-note')).includes('不会'), '选「不会」也应回显');
-    await page.click('[data-action="quick-wrong"]');
+    check((await page.textContent('.quick-reveal-note')).includes('本轮不再重复'), '选「不会」应说明本轮不再重复');
+    check((await page.$$('.quick-actions .btn')).length === 1, '选「不会」后只应保留一个按钮');
+    check(Boolean(await page.$('.quick-actions [data-action="quick-next"]')), '选「不会」后应保留「下一个」');
+    check(!(await page.$('[data-action="quick-wrong"]')), '选「不会」后不应再出现「记错了」');
+    await page.click('[data-action="quick-next"]');
     await page.waitForFunction(() => document.body.innerText.includes('第 3 个'));
+    check((await page.textContent('.progress-text')).includes('共 3 词'), '选「不会」后不应把单词追加到本轮末尾');
 
     const secondLearned = await page.evaluate((text) => {
       const book = window.worddrill.repo.bootstrap().books.find((b) => b.name === '冒烟测试词库');
@@ -660,11 +667,11 @@ async function main() {
 
     await page.click('[data-action="quick-known"]');
     await page.waitForSelector('.quick-reveal');
-    await page.click('[data-action="quick-next"]');
+    await page.click('[data-action="quick-wrong"]');
     await page.waitForFunction(() => document.body.innerText.includes('快速浏览完成'));
     const quickResult = await bodyText();
-    check(quickResult.includes('本轮掌握'), '快速浏览结束应有掌握统计');
-    check(quickResult.includes('记错了，留待再练'), '快速浏览结束应保留记错提示');
+    check(quickResult.includes('本轮掌握 1 / 3 词'), '快速浏览结束应有掌握统计');
+    check(quickResult.includes('没掌握，留待再练'), '快速浏览结束应保留没掌握提示');
 
     await page.click('[data-action="quick-view-mastered"]');
     await page.waitForFunction(() => location.hash === '#/studied');

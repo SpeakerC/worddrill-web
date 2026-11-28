@@ -1,6 +1,6 @@
 {
   "name": "worddrill-web",
-  "version": "2.1.0-web",
+  "version": "2.2.0-web",
   "private": true,
   "description": "单词练习 Web 版：英译汉 / 汉译英 / 单词默写 / 听音拼写 / 例句填词 / 快速浏览，纯静态、可离线安装",
   "license": "GPL-3.0-only",
