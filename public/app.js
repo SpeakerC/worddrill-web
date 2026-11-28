@@ -401,8 +401,12 @@ async function renderHome() {
   if (state.end == null || state.end > max) state.end = max || null;
 
   const percent = stats.wordCount ? Math.round((stats.practiced / stats.wordCount) * 100) : 0;
+  const unmastered = stats.wordCount - stats.learned;
+  const available = state.mode === 'quick' ? unmastered : stats.fresh;
   const sub = max
-    ? `索引 1 – ${max} · 还有 ${stats.fresh} 词未练${stats.learned ? ` · 已掌握 ${stats.learned} 个` : ''}${stats.blockedCount ? ` · 屏蔽 ${stats.blockedCount} 个` : ''}`
+    ? (state.mode === 'quick'
+      ? `索引 1 – ${max} · 未掌握 ${unmastered} 词${stats.learned ? ` · 已掌握 ${stats.learned} 个` : ''}${stats.blockedCount ? ` · 屏蔽 ${stats.blockedCount} 个` : ''}`
+      : `索引 1 – ${max} · 还有 ${stats.fresh} 词未练${stats.learned ? ` · 已掌握 ${stats.learned} 个` : ''}${stats.blockedCount ? ` · 屏蔽 ${stats.blockedCount} 个` : ''}`)
     : (stats.blockedCount ? `${stats.blockedCount} 个单词都被屏蔽了，恢复后才会出现` : '这个词库还没有单词');
 
   const books = state.books || [];
@@ -457,8 +461,10 @@ async function renderHome() {
       </div>
 
       <div class="stack">
-        <button class="btn block start-btn" data-action="start" ${stats.fresh ? '' : 'disabled'}>开始练习</button>
-        ${max && !stats.fresh ? '<div class="hint" style="text-align:center;margin-top:-2px">新词都练完了，用下面的「复习」练已练过的词</div>' : ''}
+        <button class="btn block start-btn" data-action="start" ${available ? '' : 'disabled'}>
+          ${state.mode === 'quick' ? '开始快速浏览' : '开始练习'}
+        </button>
+        ${max && !stats.fresh && state.mode !== 'quick' ? '<div class="hint" style="text-align:center;margin-top:-2px">新词都练完了，用下面的「复习」练已练过的词</div>' : ''}
 
         <button class="btn ghost block review-btn" data-action="review" ${reviewTotal ? '' : 'disabled'}>
           ${reviewTotal
@@ -473,10 +479,18 @@ async function renderHome() {
     : ''}
 
         <div class="card settings start-card">
-          <div class="line">
+          ${state.mode === 'quick'
+    ? `<div class="line">
+            <div><div class="title">本轮词量</div><small>在 设置 → 学习 里调整</small></div>
+            <div class="unit-field">
+              <span class="unit">${settings.quickCount()} 词</span>
+              <button class="btn text small" data-action="settings">调整</button>
+            </div>
+          </div>`
+    : `<div class="line">
             <div><div class="title">每次题量</div><small>1 – 200 题</small></div>
             <input id="countInput" class="input narrow" type="number" min="1" max="200" value="${state.count}">
-          </div>
+          </div>`}
           <div class="divider"></div>
           <div class="line" style="padding-bottom:0">
             <div><div class="title">练习范围</div><small>${max ? `1 – ${max}，留空为整本` : '没有可输入的索引'}</small></div>
@@ -487,7 +501,7 @@ async function renderHome() {
             </div>
           </div>
           <div class="divider"></div>
-          <div class="hint">每轮只抽从未练过的词。</div>
+          <div class="hint">${state.mode === 'quick' ? '从没掌握的单词里抽，练过的也会再出现。' : '每轮只抽从未练过的词。'}</div>
         </div>
 
         <div class="row book-links">
@@ -567,13 +581,16 @@ function bindBookPicker() {
 /* ---------- 练习 ---------- */
 
 function readSettings() {
-  const count = Number(document.getElementById('countInput').value) || 0;
+  const quick = state.mode === 'quick';
+  const count = quick
+    ? settings.quickCount()
+    : (Number(document.getElementById('countInput').value) || 0);
   const startRaw = document.getElementById('startInput').value.trim();
   const endRaw = document.getElementById('endInput').value.trim();
   const max = state.stats && state.stats.range ? state.stats.range.end : 0;
   const start = startRaw === '' ? 1 : Number(startRaw);
   const end = endRaw === '' ? max : Number(endRaw);
-  if (count < 1 || count > 200) throw new Error('题量请填 1 – 200');
+  if (!quick && (count < 1 || count > 200)) throw new Error('题量请填 1 – 200');
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 1 || end > max || start > end) {
     throw new Error(`索引范围应在 1 – ${max} 之间，且起始不大于结束`);
   }
@@ -598,9 +615,11 @@ async function startPractice(options, wordIds = null, filter = 'all', bookName =
   if (bookName) payload.bookName = bookName;
   const data = repo.startPractice(payload);
   if (!data.items.length) {
-    toast(state.mode === 'ex_spell'
-      ? '当前词库没有带例句的词，先导入例句列或换一种练习方式'
-      : (wordIds ? '没有可练习的单词' : '这个范围里没有没练过的单词，去「复习」练已练过的吧'));
+    toast(state.mode === 'quick'
+      ? '这个范围里没有还没掌握的单词'
+      : (state.mode === 'ex_spell'
+        ? '当前词库没有带例句的词，先导入例句列或换一种练习方式'
+        : (wordIds ? '没有可练习的单词' : '这个范围里没有没练过的单词，去「复习」练已练过的吧')));
     return;
   }
   state.practice = {
@@ -615,8 +634,11 @@ async function startPractice(options, wordIds = null, filter = 'all', bookName =
     requested: data.requested,
     spokenKey: '',
     questionAt: Date.now(),
+    quickKnown: null,
+    quickMastered: 0,
+    quickMissed: 0,
   };
-  if (data.items.length < data.requested) toast(`可抽的单词不足，本轮只有 ${data.items.length} 题`);
+  if (data.items.length < data.requested) toast(`可抽的单词不足，本轮只有 ${data.items.length} ${data.mode === 'quick' ? '个词' : '题'}`);
   location.hash = '#/practice';
 }
 
@@ -638,14 +660,18 @@ function renderPractice() {
   if (!p) { location.hash = '#/'; return; }
   const item = p.items[p.index];
   const total = p.items.length;
-  const percent = total ? Math.min(100, Math.round((p.records.length / total) * 100)) : 0;
+  const done = p.mode === 'quick' ? p.index : p.records.length;
+  const percent = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const isSpell = item.spell;
+  const isQuick = p.mode === 'quick';
   const isListen = p.mode === 'listen';
   const isExample = p.mode === 'ex_spell';
-  const canHear = p.mode === 'en_zh' || isListen;
+  const canHear = p.mode === 'en_zh' || isListen || isQuick;
 
   let body;
-  if (isSpell) {
+  if (isQuick) {
+    body = quickBodyHtml(p, item);
+  } else if (isSpell) {
     const disabled = p.answered ? 'disabled' : '';
     const placeholder = isListen
       ? '听发音，写出这个单词'
@@ -682,9 +708,9 @@ function renderPractice() {
       </div>`;
   }
 
-  const feedback = p.answered ? renderFeedback(item) : '';
-  const dontKnow = p.answered ? '' : '<button class="btn ghost" data-action="dont-know">我不会</button>';
-  const nextButton = p.answered
+  const feedback = !isQuick && p.answered ? renderFeedback(item) : '';
+  const dontKnow = !isQuick && !p.answered ? '<button class="btn ghost" data-action="dont-know">我不会</button>' : '';
+  const nextButton = !isQuick && p.answered
     ? `<button class="btn block" data-action="next">${p.index + 1 >= total ? '查看结果' : '下一题（Enter）'}</button>`
     : '';
 
@@ -695,23 +721,25 @@ function renderPractice() {
         <button class="icon-btn ${item.starred ? 'star-on' : ''}" data-action="star" title="星标">${item.starred ? '★' : '☆'}</button>
         <button class="icon-btn" data-action="exit" title="退出练习">✕</button>`)}
       <div class="practice-top">
-        <div class="progress-text">第 ${p.index + 1} 题 / 共 ${total} 题</div>
+        <div class="progress-text">${isQuick ? `第 ${p.index + 1} 个 / 共 ${total} 词` : `第 ${p.index + 1} 题 / 共 ${total} 题`}</div>
         <div class="bar on-light" style="flex:1;margin-top:0"><i style="width:${percent}%"></i></div>
       </div>
 
-      <div class="prompt-card ${canHear ? 'tappable' : ''}" ${canHear ? 'data-action="speak" title="点一下再听一遍"' : ''}>
+      <div class="prompt-card${canHear ? ' tappable' : ''}${isQuick ? ' quick' : ''}" ${canHear ? 'data-action="speak" title="点一下再听一遍"' : ''}>
         <div class="prompt-label">${isListen ? '听 发 音' : (isExample ? '例 句 填 词' : (isSpell || p.mode === 'zh_en' ? '中 文 释 义' : '英 文'))}</div>
         <div class="prompt${item.longPrompt ? ' long' : ''}">${esc(item.prompt)}</div>
         ${canHear && !isListen ? '<div class="speak-tip">点一下再听一遍</div>' : ''}
       </div>
 
       ${body}
-      ${!p.answered && item.firstTime ? `<div class="practice-skip">
+      ${!isQuick && !p.answered && item.firstTime ? `<div class="practice-skip">
         <button class="btn text small danger-text" data-action="skip-word">不再练习此单词</button>
       </div>` : ''}
       ${feedback}
-      <div class="practice-actions">${dontKnow}${nextButton}</div>
-      <div class="kbd-tip">按 <kbd>1</kbd>–<kbd>4</kbd> 或 <kbd>A</kbd>–<kbd>D</kbd> 选择，<kbd>Enter</kbd> 下一题${isSpell ? '，<kbd>Enter</kbd> 提交拼写' : ''}；手机上左滑＝我不会，长按＝加星</div>
+      ${isQuick ? '' : `<div class="practice-actions">${dontKnow}${nextButton}</div>`}
+      <div class="kbd-tip">${isQuick
+    ? '按 <kbd>1</kbd> 会、<kbd>2</kbd> 不会；揭晓后 <kbd>1</kbd> 记错了、<kbd>2</kbd> 下一个'
+    : `按 <kbd>1</kbd>–<kbd>4</kbd> 或 <kbd>A</kbd>–<kbd>D</kbd> 选择，<kbd>Enter</kbd> 下一题${isSpell ? '，<kbd>Enter</kbd> 提交拼写' : ''}；手机上左滑＝我不会，长按＝加星`}</div>
     </div>`;
 
   if (isSpell && !p.answered) {
@@ -726,8 +754,30 @@ function renderPractice() {
     input.addEventListener('input', () => { p.input = input.value; });
   }
 
-  bindGestures(document.getElementById('practiceWrap'));
+  if (!isQuick) bindGestures(document.getElementById('practiceWrap'));
   autoplayWord(item);
+}
+
+/** 快速浏览：先自评「会 / 不会」，再揭晓中文意思。 */
+function quickBodyHtml(p, item) {
+  if (!p.answered) {
+    return `
+      <div class="quick-choices">
+        <button class="btn quick-yes" data-action="quick-known">会</button>
+        <button class="btn ghost" data-action="quick-unknown">不会</button>
+      </div>
+      <div class="quick-tip">凭第一印象选，随后揭晓中文意思</div>`;
+  }
+  return `
+    <div class="quick-reveal" role="status">
+      <div class="quick-reveal-label">中 文 意 思</div>
+      <div class="quick-reveal-meaning">${esc(item.meaning)}</div>
+      <div class="quick-reveal-note">你刚才选了「${p.quickKnown ? '会' : '不会'}」</div>
+    </div>
+    <div class="quick-actions">
+      <button class="btn ghost" data-action="quick-wrong">记错了</button>
+      <button class="btn" data-action="quick-next">下一个</button>
+    </div>`;
 }
 
 /** 练习页手势：左滑＝我不会，长按＝加星，和 Android 版一致。 */
@@ -923,6 +973,93 @@ function nextQuestion() {
   renderPractice();
 }
 
+/* ---------- 快速浏览 ---------- */
+
+/** 第一步：只记录「会 / 不会」，揭晓中文。 */
+function chooseQuick(known) {
+  const p = state.practice;
+  if (!p || p.mode !== 'quick' || p.answered) return;
+  p.answered = true;
+  p.quickKnown = Boolean(known);
+  renderPractice();
+}
+
+/** 换到下一张卡；已经在最后一张就结束本轮。 */
+function quickAdvance() {
+  const p = state.practice;
+  if (!p) return;
+  p.index += 1;
+  p.answered = false;
+  p.choice = null;
+  p.quickKnown = null;
+  p.input = '';
+  p.spokenKey = '';
+  p.questionAt = Date.now();
+  if (p.index >= p.items.length) {
+    finishQuick();
+    return;
+  }
+  renderPractice();
+}
+
+function finishQuick() {
+  const p = state.practice;
+  if (!p) return;
+  state.result = {
+    mode: 'quick',
+    bookName: p.bookName,
+    quick: true,
+    total: p.items.length,
+    mastered: p.quickMastered,
+    missed: p.quickMissed,
+  };
+  state.practice = null;
+  location.hash = '#/result';
+}
+
+/** 「下一个」：标成已掌握，之后任何练习都不再抽到。 */
+async function quickNext() {
+  const p = state.practice;
+  if (!p || p.mode !== 'quick' || !p.answered) return;
+  const item = p.items[p.index];
+  try {
+    repo.setLearned(item.wordId, true);
+    repo.answer(item.wordId, 'quick', true, questionElapsed(p));
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  p.quickMastered += 1;
+  quickAdvance();
+}
+
+/** 「记错了」：不标掌握，记一次错，留待下一轮继续出现。 */
+async function quickWrong() {
+  const p = state.practice;
+  if (!p || p.mode !== 'quick' || !p.answered) return;
+  const item = p.items[p.index];
+  try {
+    repo.answer(item.wordId, 'quick', false, questionElapsed(p));
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  p.quickMissed += 1;
+  toast(`「${item.word}」已记为记错，稍后还会练到`);
+  quickAdvance();
+}
+
+async function startQuickAgain() {
+  state.mode = 'quick';
+  prefs.set('worddrill.mode', state.mode);
+  const max = state.stats && state.stats.range ? state.stats.range.end : 1;
+  await startPractice({
+    count: settings.quickCount(),
+    start: state.start || 1,
+    end: state.end || max,
+  });
+}
+
 async function toggleStar() {
   const p = state.practice;
   if (!p) return;
@@ -940,12 +1077,20 @@ async function toggleStar() {
 
 function exitPractice() {
   const p = state.practice;
-  if (!p || p.records.length === 0) {
+  if (!p) {
+    location.hash = '#/';
+    return;
+  }
+  const answered = p.mode === 'quick' ? p.quickMastered + p.quickMissed : p.records.length;
+  if (answered === 0) {
     state.practice = null;
     location.hash = '#/';
     return;
   }
-  confirmDialog('退出练习？', `已答的 ${p.records.length} 道题会记入错题与练习记录。`, '退出').then((ok) => {
+  const message = p.mode === 'quick'
+    ? `本轮已处理 ${answered} 个词；已标成掌握的词会保留，退出后不再显示本轮统计。`
+    : `已答的 ${answered} 道题会记入错题与练习记录。`;
+  confirmDialog('退出练习？', message, '退出').then((ok) => {
     if (!ok) return;
     state.practice = null;
     location.hash = '#/';
@@ -957,6 +1102,7 @@ function exitPractice() {
 function renderResult() {
   const result = state.result;
   if (!result) { location.hash = '#/'; return; }
+  if (result.quick) { renderQuickResult(result); return; }
   const total = result.records.length;
   const correct = result.records.filter((r) => r.correct).length;
   const percent = total ? Math.round((correct * 100) / total) : 0;
@@ -1001,6 +1147,34 @@ function renderResult() {
 
       <div class="footer-actions" style="margin-top:20px">
         ${wrong.length ? '<button class="btn" data-action="retry-wrong">重练错题</button>' : ''}
+        <button class="btn ghost" data-action="done">完成</button>
+      </div>
+    </div>`;
+}
+
+function renderQuickResult(result) {
+  const total = result.total || 0;
+  const mastered = result.mastered || 0;
+  const missed = result.missed || 0;
+  const percent = total ? Math.round((mastered * 100) / total) : 0;
+  app.innerHTML = `
+    <div class="center-col">
+      ${pageHead('快速浏览完成')}
+      <div class="card result-card">
+        <div class="score">${percent}%</div>
+        <div class="result-detail">本轮掌握 ${mastered} / ${total} 词 · ${esc(result.bookName)}</div>
+        <div class="bar on-light" style="margin-top:16px"><i style="width:${percent}%"></i></div>
+      </div>
+
+      <div class="card quick-result-stats">
+        <div><b>${mastered}</b><span>已掌握，不再出现</span></div>
+        <div><b>${missed}</b><span>记错了，留待再练</span></div>
+      </div>
+      <div class="hint quick-result-hint">点「下一个」的词已加入已掌握清单，之后的练习不会再抽到；记错的词仍留在词库，下次快速浏览还会遇到。</div>
+
+      <div class="footer-actions" style="margin-top:20px">
+        <button class="btn" data-action="quick-again">再来一轮</button>
+        <button class="btn ghost" data-action="quick-view-mastered">查看已掌握</button>
         <button class="btn ghost" data-action="done">完成</button>
       </div>
     </div>`;
@@ -1437,7 +1611,7 @@ function studiedRowsHtml(words) {
       ? '<span class="chip ok">已掌握</span>'
       : (w.forgetting ? '<span class="chip warn">易忘</span>' : `<span class="chip">${w.level} 级</span>`);
     const extra = w.learned
-      ? '首练时标为已掌握 · 不再抽到，也不进复习计划'
+      ? '已标为掌握 · 不再抽到，也不进复习计划'
       : `下次复习 ${dueText(w.dueAt, now)} · 练过 ${w.times} 次${w.wrong ? ` · 错 ${w.wrong} 次` : ''}`;
     return `
       <div class="word-row" data-letter="${initialOf(w.word)}">
@@ -2316,6 +2490,14 @@ async function renderSettings() {
               </div>
             </div>
             <div class="divider"></div>
+            <div class="line">
+              <div><div class="title">快速浏览词量</div><small>${settings.QUICK_COUNT_MIN} – ${settings.QUICK_COUNT_MAX} 词，每轮抽多少</small></div>
+              <div class="unit-field">
+                <input id="quickCountInput" class="input narrow" type="number" min="${settings.QUICK_COUNT_MIN}" max="${settings.QUICK_COUNT_MAX}" value="${settings.quickCount()}">
+                <span class="unit">词</span>
+              </div>
+            </div>
+            <div class="divider"></div>
             <div class="setting-row">
               <div class="setting-text">
                 <div class="title">自动朗读</div>
@@ -2846,6 +3028,28 @@ app.addEventListener('click', async (event) => {
     case 'dont-know':
       markUnknown();
       break;
+    case 'quick-known':
+      chooseQuick(true);
+      break;
+    case 'quick-unknown':
+      chooseQuick(false);
+      break;
+    case 'quick-wrong':
+      await quickWrong();
+      break;
+    case 'quick-next':
+      await quickNext();
+      break;
+    case 'quick-again':
+      await startQuickAgain();
+      break;
+    case 'quick-view-mastered':
+      state.studiedFilter = 'mastered';
+      state.search = '';
+      state.letterFrom = '';
+      state.letterTo = '';
+      location.hash = '#/studied';
+      break;
     case 'mode':
       state.mode = target.dataset.mode;
       prefs.set('worddrill.mode', state.mode);
@@ -3143,6 +3347,11 @@ app.addEventListener('change', (event) => {
     event.target.value = saved;
     toast(`每日目标已设为 ${saved} 题`);
   }
+  if (event.target.id === 'quickCountInput') {
+    const value = settings.setQuickCount(event.target.value);
+    event.target.value = value;
+    toast(`快速浏览每轮 ${value} 词`);
+  }
   if (event.target.id === 'ttsInput') {
     settings.setTtsEnabled(event.target.checked);
     if (event.target.checked) speakWord('hello');
@@ -3200,6 +3409,21 @@ document.addEventListener('keydown', (event) => {
   const p = state.practice;
   if (!p || !location.hash.startsWith('#/practice')) return;
   const typing = event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName);
+
+  if (p.mode === 'quick') {
+    if (!typing && /^[12]$/.test(event.key)) {
+      event.preventDefault();
+      if (!p.answered) chooseQuick(event.key === '1');
+      else if (event.key === '1') void quickWrong();
+      else void quickNext();
+      return;
+    }
+    if (event.key === 'Enter' && p.answered) {
+      event.preventDefault();
+      void quickNext();
+    }
+    return;
+  }
 
   if (/^[1-4]$/.test(event.key) && !p.answered && !typing) {
     answerOption(Number(event.key) - 1);

@@ -90,6 +90,26 @@ test('答错进错题，连续答对 2 次才移出；新练习不再抽已练�
   assert.equal(store.pickWords(book.id, { start: 1, end: 4, count: 10 }).length, 4);
 });
 
+test('快速浏览可重复抽已练过但未掌握的单词，已掌握仍排除', () => {
+  const store = tempStore();
+  const book = store.books()[0];
+  const first = store.words(book.id)[0];
+
+  store.recordAnswer(first.id, 'quick', true);
+  const normal = store.pickWords(book.id, { start: 1, end: 4, count: 10 });
+  assert.equal(normal.length, 3, '普通新练习仍只抽没练过的词');
+  assert.ok(!normal.some((w) => w.id === first.id));
+
+  const quick = store.pickWords(book.id, { start: 1, end: 4, count: 10, includePracticed: true });
+  assert.equal(quick.length, 4, '快速浏览要把练过但没掌握的词也带上');
+  assert.ok(quick.some((w) => w.id === first.id));
+
+  store.setLearned(first.id, true);
+  const after = store.pickWords(book.id, { start: 1, end: 4, count: 10, includePracticed: true });
+  assert.equal(after.length, 3, '标成已掌握后不再出现');
+  assert.ok(!after.some((w) => w.id === first.id));
+});
+
 test('首练标成已掌握后不再抽到、不进复习计划，算已掌握并能恢复', () => {
   const store = tempStore();
   const book = store.books()[0];

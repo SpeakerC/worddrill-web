@@ -587,7 +587,7 @@ export class Store {
    * 抽「新练习」的题：只抽从没练过的单词，已练过的留给「复习」。
    * 已掌握（learned）的单词任何时候都不再抽到，任何筛选条件都一样。
    */
-  pickWords(bookId, { start = 1, end = Number.MAX_SAFE_INTEGER, count = 20, filter = 'all', requireExample = false } = {}) {
+  pickWords(bookId, { start = 1, end = Number.MAX_SAFE_INTEGER, count = 20, filter = 'all', requireExample = false, includePracticed = false } = {}) {
     const index = this.indexMap(bookId);
     let list = this.visibleWords(bookId);
     if (requireExample) list = list.filter((w) => hasExampleCloze(w));
@@ -601,7 +601,7 @@ export class Store {
       .map((w) => this.withIndex(w, index.get(w.id)))
       .filter((w) => w.index >= start && w.index <= end && !w.learned);
 
-    if (filter === 'all') {
+    if (filter === 'all' && !includePracticed) {
       const practiced = new Set(this.db.practiceLog.map((p) => p.wordId));
       candidates = candidates.filter((w) => !practiced.has(w.id));
     }

@@ -346,7 +346,15 @@ export function startPractice(body = {}) {
   const needExample = mode === 'ex_spell';
   let words = ids.length > 0
     ? s.wordsByIds(ids)
-    : s.pickWords(book.id, { start, end, count, filter, requireExample: needExample });
+    : s.pickWords(book.id, {
+      start,
+      end,
+      count,
+      filter,
+      requireExample: needExample,
+      // 快速浏览是「把没掌握的词过一遍」，练过但没掌握的词也要继续出现。
+      includePracticed: mode === 'quick',
+    });
   if (needExample) words = words.filter((w) => hasExampleCloze(w));
   const requested = ids.length > 0 ? ids.length : count;
   // 首次练习（从没答过）的词才显示「不再练习此单词」

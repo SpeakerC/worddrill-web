@@ -550,6 +550,94 @@ select.field:focus { outline: 2px solid rgba(63, 91, 217, 0.25); border-color: v
 }
 .practice-skip .btn { padding: 2px 6px; }
 
+/* ---------- 快速浏览 ---------- */
+
+.prompt-card.quick .prompt { font-size: 44px; letter-spacing: 0.01em; }
+
+.quick-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+}
+.quick-choices .btn {
+  height: 58px;
+  border-radius: 14px;
+  font-size: 18px;
+}
+.quick-yes { background: var(--correct); }
+.quick-yes:hover { background: var(--correct); filter: brightness(0.94); }
+.quick-tip {
+  margin-top: 10px;
+  color: var(--hint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.quick-reveal {
+  margin-top: 18px;
+  padding: 22px 20px;
+  border: 1px solid rgba(63, 91, 217, 0.16);
+  border-radius: 16px;
+  background: var(--brand-soft);
+  text-align: center;
+  animation: quick-pop 0.18s ease-out;
+}
+.quick-reveal-label {
+  color: var(--hint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+.quick-reveal-meaning {
+  margin-top: 8px;
+  color: var(--brand-dark);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.quick-reveal-note {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.quick-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+.quick-actions .btn { height: 50px; }
+
+@keyframes quick-pop {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.quick-result-stats {
+  display: flex;
+  margin-top: 14px;
+  padding: 18px 20px;
+}
+.quick-result-stats > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+.quick-result-stats > div + div { border-left: 1px solid var(--divider); }
+.quick-result-stats b { font-size: 24px; font-weight: 700; }
+.quick-result-stats span { color: var(--hint); font-size: 12px; }
+.quick-result-hint { margin-top: 12px; line-height: 1.65; text-align: center; }
+
+@media (max-width: 560px) {
+  .prompt-card.quick .prompt { font-size: 36px; }
+  .quick-reveal-meaning { font-size: 23px; }
+  .quick-result-stats { padding: 16px 12px; }
+}
+
 .kbd-tip {
   margin-top: 14px;
   text-align: center;

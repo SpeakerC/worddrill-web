@@ -49,6 +49,19 @@ test('选择题：四个不重复选项，且包含正确答案', () => {
   }
 });
 
+test('快速浏览：英文题面、中文答案，不生成选项和拼写提示', () => {
+  const [item] = buildItems([words[0]], words, 1, 'quick');
+  assert.equal(item.prompt, 'apple');
+  assert.equal(item.answer, 'n. 苹果');
+  assert.equal(item.meaning, 'n. 苹果');
+  assert.equal(item.options.length, 0);
+  assert.equal(item.correctOption, -1);
+  assert.equal(item.quick, true);
+  assert.equal(item.spell, false);
+  assert.equal(item.listen, false);
+  assert.equal(item.hint, '');
+});
+
 test('默写题：有答案与提示，无选项', () => {
   const [item] = buildItems([words[2]], words, 1, 'spell');
   assert.equal(item.answer, 'pick out');

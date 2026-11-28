@@ -8,10 +8,15 @@ const BACKUP_KEEP_KEY = 'worddrill.backupKeep';
 const VARY_DISTRACTORS_KEY = 'worddrill.varyDistractors';
 const REVEAL_MEANINGS_KEY = 'worddrill.revealMeanings';
 const SMART_PARSE_KEY = 'worddrill.smartParse';
+const QUICK_COUNT_KEY = 'worddrill.quickCount';
 
 export const GOAL_DEFAULT = 30;
 export const GOAL_MIN = 5;
 export const GOAL_MAX = 200;
+
+export const QUICK_COUNT_DEFAULT = 50;
+export const QUICK_COUNT_MIN = 5;
+export const QUICK_COUNT_MAX = 200;
 
 export const AUTO_BACKUP_DEFAULT = 'on';
 export const BACKUP_INTERVAL_DEFAULT = 6;
@@ -44,6 +49,22 @@ export function dailyGoal() {
 export function setDailyGoal(value) {
   const next = Math.min(Math.max(Math.trunc(Number(value) || GOAL_DEFAULT), GOAL_MIN), GOAL_MAX);
   write(GOAL_KEY, next);
+  return next;
+}
+
+/** 快速浏览每轮词量，默认 50，可在设置里调整。 */
+export function quickCount() {
+  const value = Number(read(QUICK_COUNT_KEY, QUICK_COUNT_DEFAULT));
+  if (!Number.isFinite(value)) return QUICK_COUNT_DEFAULT;
+  return Math.min(Math.max(Math.trunc(value), QUICK_COUNT_MIN), QUICK_COUNT_MAX);
+}
+
+export function setQuickCount(value) {
+  const next = Math.min(
+    Math.max(Math.trunc(Number(value) || QUICK_COUNT_DEFAULT), QUICK_COUNT_MIN),
+    QUICK_COUNT_MAX,
+  );
+  write(QUICK_COUNT_KEY, next);
   return next;
 }
 

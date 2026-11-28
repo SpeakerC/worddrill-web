@@ -10,10 +10,11 @@ export const MODES = {
   spell: { label: '单词默写', desc: '看中文，自己拼写英文' },
   listen: { label: '听音拼写', desc: '听发音，自己拼出英文单词' },
   ex_spell: { label: '例句填词', desc: '看中文句意，填出例句里挖掉的单词' },
+  quick: { label: '快速浏览', desc: '看英文自评会/不会，选「下一个」即掌握' },
 };
 
-/** 需要出声的练习方式：英译汉（看词听音）和听音拼写。 */
-export const HEARING_MODES = new Set(['en_zh', 'listen']);
+/** 会自动读词的练习方式：英译汉、听音拼写和快速浏览。 */
+export const HEARING_MODES = new Set(['en_zh', 'listen', 'quick']);
 
 export function normalize(input) {
   return String(input == null ? '' : input)
@@ -96,6 +97,24 @@ export function meaningOf(word) {
 
 export function makeItem(word, allWords, mode, rng = Math.random, options = {}) {
   const text = word.word ?? word.w;
+  if (mode === 'quick') {
+    // 快速浏览只考「认不认识」：题面英文，揭晓中文，不生成干扰项。
+    return {
+      wordId: word.id,
+      word: text,
+      meaning: meaningOf(word),
+      starred: Boolean(word.starred),
+      prompt: text,
+      answer: meaningOf(word),
+      options: [],
+      correctOption: -1,
+      optionMeanings: [],
+      spell: false,
+      listen: false,
+      quick: true,
+      hint: '',
+    };
+  }
   if (mode === 'ex_spell') {
     const example = exampleOf(word);
     const blank = blankExample(example.en, text);

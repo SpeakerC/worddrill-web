@@ -23,7 +23,7 @@ async function main() {
     /* ---------- 首页 ---------- */
     await page.goto(server.base, { waitUntil: 'networkidle' });
     await page.waitForSelector('.hero');
-    check((await page.$$('.mode')).length === 5, '首页应有五种练习方式');
+    check((await page.$$('.mode')).length === 6, '首页应有六种练习方式');
     check((await bodyText()).includes('开始练习'), '首页应有开始按钮');
     check(Boolean(await page.$('.home-notice')), '首页应有黄框提示');
     check((await page.textContent('.home-notice')).includes('如在默认词表内发现错词'), '黄框提示文案');
@@ -470,6 +470,14 @@ async function main() {
     check(settingsRelations.aiFirst, '实验性功能第一项应为 AI 智能整理');
     check(settingsRelations.ttsButtonSameRow, '试听发音按钮应放在自动朗读选项里');
 
+    /* ---------- 快速浏览词量设置 ---------- */
+    check(await page.isVisible('#quickCountInput'), '设置里应有快速浏览词量');
+    check((await page.inputValue('#quickCountInput')) === '50', '快速浏览每轮默认应为 50 词');
+    await page.fill('#quickCountInput', '5');
+    await page.dispatchEvent('#quickCountInput', 'change');
+    check((await page.evaluate(() => localStorage.getItem('worddrill.quickCount'))) === '5',
+      '快速浏览词量应保存');
+
     /* ---------- 设置页拼图：备份块不再是整行，其他里有开源许可 ---------- */
     const settingsTiles = await page.evaluate(() => [...document.querySelectorAll('.settings-tile')].map((el) => {
       const label = el.querySelector('.section-label');
@@ -606,6 +614,68 @@ async function main() {
     // 内置词库版本记在数据里，刷新后不应重复补种
     const seedVersion = await page.evaluate(() => window.worddrill.repo.builtinInfo().seedVersion);
     check(seedVersion >= 3, `seedVersion 应 >= 3，实际 ${seedVersion}`);
+
+    /* ---------- 快速浏览：会/不会 → 中文 → 记错了/下一个 ---------- */
+    await page.click('#bookPick');
+    await page.waitForSelector('.book-menu:not([hidden])');
+    await page.locator('.book-option', { hasText: '冒烟测试词库' }).click();
+    await page.waitForFunction(() => document.querySelector('.hero-pick-name')?.textContent === '冒烟测试词库');
+    await page.click('[data-action="mode"][data-mode="quick"]');
+    await page.waitForFunction(() => document.querySelector('.mode.on b')?.textContent === '快速浏览');
+    check((await bodyText()).includes('本轮词量'), '快速浏览首页应显示本轮词量');
+    check((await bodyText()).includes('5 词'), '快速浏览应使用设置里的词量');
+    await page.click('[data-action="start"]');
+    await page.waitForSelector('.quick-choices');
+    const quickTotalText = await page.textContent('.progress-text');
+    check(quickTotalText.includes('词'), `快速浏览进度应显示词数，实际：${quickTotalText}`);
+
+    const firstQuickWord = (await page.textContent('.prompt')).trim();
+    await page.click('[data-action="quick-known"]');
+    await page.waitForSelector('.quick-reveal');
+    check(Boolean((await page.textContent('.quick-reveal-meaning')).trim()), '揭晓后应显示中文意思');
+    check((await page.textContent('.quick-reveal-note')).includes('会'), '揭晓后应回显刚才的选择');
+    await page.click('[data-action="quick-next"]');
+    await page.waitForFunction(() => document.body.innerText.includes('第 2 个'));
+
+    const firstLearned = await page.evaluate((text) => {
+      const book = window.worddrill.repo.bootstrap().books.find((b) => b.name === '冒烟测试词库');
+      const word = window.worddrill.repo.listWords(book.id, 'all', text).words.find((w) => w.word === text);
+      return Boolean(word && word.learned);
+    }, firstQuickWord);
+    check(firstLearned, '点「下一个」的词应加入已掌握');
+
+    const secondQuickWord = (await page.textContent('.prompt')).trim();
+    await page.click('[data-action="quick-unknown"]');
+    await page.waitForSelector('.quick-reveal');
+    check((await page.textContent('.quick-reveal-note')).includes('不会'), '选「不会」也应回显');
+    await page.click('[data-action="quick-wrong"]');
+    await page.waitForFunction(() => document.body.innerText.includes('第 3 个'));
+
+    const secondLearned = await page.evaluate((text) => {
+      const book = window.worddrill.repo.bootstrap().books.find((b) => b.name === '冒烟测试词库');
+      const word = window.worddrill.repo.listWords(book.id, 'all', text).words.find((w) => w.word === text);
+      return Boolean(word && word.learned);
+    }, secondQuickWord);
+    check(!secondLearned, '点「记错了」的词不应标成已掌握');
+
+    await page.click('[data-action="quick-known"]');
+    await page.waitForSelector('.quick-reveal');
+    await page.click('[data-action="quick-next"]');
+    await page.waitForFunction(() => document.body.innerText.includes('快速浏览完成'));
+    const quickResult = await bodyText();
+    check(quickResult.includes('本轮掌握'), '快速浏览结束应有掌握统计');
+    check(quickResult.includes('记错了，留待再练'), '快速浏览结束应保留记错提示');
+
+    await page.click('[data-action="quick-view-mastered"]');
+    await page.waitForFunction(() => location.hash === '#/studied');
+    await page.waitForSelector('.studied-page');
+    check((await bodyText()).includes(firstQuickWord), '「查看已掌握」应能看到刚掌握的单词');
+    check((await page.textContent('.studied-page')).includes('已掌握'), '已掌握列表应有已掌握标记');
+
+    await page.evaluate(() => { location.hash = '#/'; });
+    await page.waitForSelector('.hero');
+    await page.click('[data-action="mode"][data-mode="en_zh"]');
+    await page.waitForFunction(() => document.querySelector('.mode.on b')?.textContent === '英译汉');
 
     /* ---------- 备份 ---------- */
     const backup = await page.evaluate(() => window.worddrill.repo.backupText());
