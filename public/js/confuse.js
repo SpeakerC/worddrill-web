@@ -126,7 +126,7 @@ export function damerauLevenshtein(a, b) {
 }
 
 /** 同词族：长词以短词开头且只多一个后缀（adapt / adaptation）。 */
-function sameFamily(a, b) {
+export function sameFamily(a, b) {
   if (a.length === b.length) return false;
   const [short, long] = a.length < b.length ? [a, b] : [b, a];
   if (short.length < 4) return false;
@@ -368,4 +368,114 @@ export function pickDistractors(correct, pool, mode = 'en_zh', options = {}) {
   }
 
   return picked;
+}
+
+/* ---------- 形近易混词（Android Confuse 的 partner / 对比分支） ---------- */
+
+function isOrthographicallyConfusable(normA, normB) {
+  const lenA = normA.length;
+  const lenB = normB.length;
+  if (lenA < 3 || lenB < 3 || Math.abs(lenA - lenB) > 2) return false;
+  if (sameFamily(normA, normB)) return false;
+  const dl = damerauLevenshtein(normA, normB);
+  if (dl === 1) return true;
+  if (dl === 2 && Math.min(lenA, lenB) >= 4) {
+    return normA[0] === normB[0] || commonSuffix(normA, normB) >= 2;
+  }
+  return false;
+}
+
+function entryOf(entry) {
+  return {
+    word: entry,
+    norm: normalizeWord(wordOf(entry)),
+    core: coreGloss(meaningOf(entry)),
+    pos: posUnits(entry && entry.pos),
+  };
+}
+
+/** 两个词条是否只是拼写相近（不含同义/派生词，避免误判）。 */
+export function isConfusableEntries(a, b) {
+  if (!a || !b) return false;
+  const idA = idOf(a);
+  const idB = idOf(b);
+  if (idA != null && idB != null && idA === idB) return false;
+  const normA = normalizeWord(wordOf(a));
+  const normB = normalizeWord(wordOf(b));
+  if (!normA || !normB || normA === normB) return false;
+  if (!isValidWord(wordOf(a)) || !isValidWord(wordOf(b))) return false;
+  if (!isOrthographicallyConfusable(normA, normB)) return false;
+  return !isAmbiguous(meaningOf(a), meaningOf(b));
+}
+
+/** 两个单词是否形近（只看拼写；练习反馈里用来判断误选项）。 */
+export function areConfusable(a, b) {
+  if (!a || !b) return false;
+  const idA = idOf(a);
+  const idB = idOf(b);
+  if (idA != null && idB != null && idA === idB) return false;
+  const normA = normalizeWord(wordOf(a));
+  const normB = normalizeWord(wordOf(b));
+  if (!normA || !normB || normA === normB) return false;
+  if (!isValidWord(wordOf(a)) || !isValidWord(wordOf(b))) return false;
+  return isOrthographicallyConfusable(normA, normB);
+}
+
+/**
+ * 找出与目标词拼写最接近的易混词，按编辑距离、形近分、词库顺序排序。
+ * @param {object} target 目标词条
+ * @param {object[]} pool 候选池（可包含目标自己）
+ * @param {number} limit
+ */
+export function pickConfusablePartners(target, pool, limit = 3) {
+  if (!target || !Array.isArray(pool) || limit <= 0) return [];
+  const targetEntry = entryOf(target);
+  if (targetEntry.norm.length < 3 || !isValidEntry(target)) return [];
+  const targetId = idOf(target);
+  const out = [];
+  for (const candidate of pool) {
+    if (!candidate) continue;
+    const candidateId = idOf(candidate);
+    if (targetId != null && candidateId === targetId) continue;
+    if (!isValidEntry(candidate)) continue;
+    const candEntry = entryOf(candidate);
+    if (candEntry.norm === targetEntry.norm) continue;
+    if (!isOrthographicallyConfusable(targetEntry.norm, candEntry.norm)) continue;
+    if (isAmbiguous(meaningOf(target), meaningOf(candidate))) continue;
+    out.push({
+      entry: candidate,
+      dl: damerauLevenshtein(targetEntry.norm, candEntry.norm),
+      ortho: orthoScore(target, candidate),
+      ord: Number(candidate.ord) || 0,
+    });
+  }
+  out.sort((a, b) => a.dl - b.dl || b.ortho - a.ortho || a.ord - b.ord);
+  return out.slice(0, limit).map((item) => item.entry);
+}
+
+/** 词详情页用：从候选里找形近易混词（不检查释义，和 Android findConfusables 一致）。 */
+export function findConfusables(target, candidates, limit = 3) {
+  if (!target || !Array.isArray(candidates) || limit <= 0) return [];
+  const targetNorm = normalizeWord(wordOf(target));
+  if (targetNorm.length < 3 || !isValidWord(wordOf(target))) return [];
+  const targetLen = wordOf(target).length;
+  const targetId = idOf(target);
+  const out = [];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const candidateId = idOf(candidate);
+    if (targetId != null && candidateId === targetId) continue;
+    if (Math.abs(wordOf(candidate).length - targetLen) > 3) continue;
+    const candEntry = entryOf(candidate);
+    if (candEntry.norm === targetNorm || !isValidWord(wordOf(candidate))) continue;
+    if (!isOrthographicallyConfusable(targetNorm, candEntry.norm)) continue;
+    out.push({
+      entry: candidate,
+      dl: damerauLevenshtein(targetNorm, candEntry.norm),
+      ortho: orthoScore(target, candidate),
+      ord: Number(candidate.ord) || 0,
+    });
+  }
+  out.sort((a, b) => a.dl - b.dl || b.ortho - a.ortho || a.ord - b.ord);
+  return out.slice(0, limit).map((item) => item.entry);
 }

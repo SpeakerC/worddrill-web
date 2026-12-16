@@ -7,9 +7,14 @@ import { buildItems, MODES, isCorrect } from './quiz.js';
 import { parseMarkdown, decodeText } from './vocab.js';
 import { parseAbout } from './about.js';
 import { createStorage, getLocalStorage, memoryStorage, exportBackup, parseBackup, clearCache } from './persist.js';
-import { autoBackupEnabled, backupIntervalHours, backupKeepCount, varyDistractors } from './settings.js';
+import {
+  autoBackupEnabled, backupIntervalHours, backupKeepCount, varyDistractors,
+  ttsEnabled, dailyQuotas,
+} from './settings.js';
+import { questionFor } from './wordforms.js';
+import { pickConfusablePartners } from './confuse.js';
 
-export const VERSION = 'web-2.2';
+export const VERSION = 'web-3.0';
 export { MODES, isCorrect };
 
 let autoTimer = 0;
@@ -62,8 +67,8 @@ async function loadSeed() {
  */
 const BUILTIN_VERSION = 3;
 
-/** 内置词表内容版本：2 修坏词头；3 词性统一；4 例句合并入两本词表。 */
-const WORDLIST_VERSION = 4;
+/** 内置词表内容版本：2 修坏词头；3 词性统一；4 例句；5 音标与固定搭配。 */
+const WORDLIST_VERSION = 5;
 
 /** 下架过的内置词库：不再出现在清单里，也不再补种。 */
 const RETIRED_SEEDS = ['senior-ext'];
@@ -286,6 +291,11 @@ export function stats(bookId) {
   return { ...book, ...requireStore().stats(book.id) };
 }
 
+/** 掌握度汇总（词库范围）。 */
+export function mastery(bookId) {
+  return requireStore().masteryStats(Number(bookId));
+}
+
 export function listWords(bookId, filter = 'all', query = '') {
   return { words: requireStore().words(bookId, filter, query) };
 }
@@ -344,23 +354,38 @@ export function startPractice(body = {}) {
   const filter = ['all', 'starred', 'mistakes'].includes(body.filter) ? body.filter : 'all';
   const ids = Array.isArray(body.wordIds) ? body.wordIds.map(Number) : [];
   const needExample = mode === 'ex_spell';
-  let words = ids.length > 0
-    ? s.wordsByIds(ids)
-    : s.pickWords(book.id, {
+  let words;
+  if (ids.length > 0) {
+    words = s.wordsByIds(ids);
+  } else {
+    const allWords = s.allWords();
+    const sameBook = allWords.filter((w) => w.bookId === book.id);
+    const require = mode === 'form'
+      ? (w) => Boolean(questionFor(w))
+      : (mode === 'confusable'
+        ? (w) => pickConfusablePartners(w, sameBook, 1).length > 0
+        : null);
+    const pick = (useRequire) => s.pickWords(book.id, {
       start,
       end,
       count,
       filter,
       requireExample: needExample,
+      require: useRequire ? require : null,
       // 快速浏览是「把没掌握的词过一遍」，练过但没掌握的词也要继续出现。
       includePracticed: mode === 'quick',
     });
+    words = pick(true);
+    // 易混词辨析：一个形近词都没有时退回整本，和 Android selectWords 的兜底一致。
+    if (mode === 'confusable' && !words.length) words = pick(false);
+  }
   if (needExample) words = words.filter((w) => hasExampleCloze(w));
   const requested = ids.length > 0 ? ids.length : count;
   // 首次练习（从没答过）的词才显示「不再练习此单词」
   const practiced = new Set(s.db.practiceLog.map((p) => p.wordId));
   const items = buildItems(words, s.allWords(), requested, mode, Math.random, {
     vary: varyDistractors(),
+    ttsEnabled: ttsEnabled(),
   }).map((item) => ({
     ...item,
     firstTime: !practiced.has(item.wordId),
@@ -371,6 +396,91 @@ export function startPractice(body = {}) {
     mode,
     bookName: body.bookName || book.name,
   };
+}
+
+/** 取一个完整词条（详情弹窗用）。 */
+export function word(wordId) {
+  const item = requireStore().wordById(Number(wordId));
+  if (!item) throw new Error('单词不存在');
+  return item;
+}
+
+/** 形近易混词（词详情、对照卡片用）。 */
+export function confusableWords(wordId, limit = 3, sameBook = true) {
+  return requireStore().confusableWords(Number(wordId), limit, sameBook);
+}
+
+/** 拼错时：用户输入的拼写对应的易混词。 */
+export function confusableForInput(wordId, input) {
+  return requireStore().confusableForInput(Number(wordId), input);
+}
+
+/** 个人笔记 / 助记。 */
+export function setNote(wordId, note) {
+  if (!requireStore().setNote(Number(wordId), note)) throw new Error('单词不存在');
+  return { ok: true };
+}
+
+/** 写入双语例句（主动生成时用）。 */
+export function setExample(wordId, en, zh = '') {
+  if (!requireStore().setExample(Number(wordId), en, zh)) throw new Error('单词不存在');
+  return { ok: true };
+}
+
+/** 答完题后的三档自评。 */
+export function rateWord(wordId, rating) {
+  const result = requireStore().rateWord(Number(wordId), rating);
+  if (!result) throw new Error('这个单词不能自评');
+  return result;
+}
+
+/** 今日学习包：到期复习 + 错题 + 新词，数量来自设置配额。 */
+export function dailyPack(bookId) {
+  const s = requireStore();
+  s.ensureReviewRecords();
+  const pack = s.dailyPack(Number(bookId), dailyQuotas());
+  return {
+    ...pack,
+    counts: { due: pack.due.length, mistakes: pack.mistakes.length, fresh: pack.fresh.length },
+  };
+}
+
+/** 按筛选条件组卷，返回命中总数与本次要练的 id（limit 只限制开练数量）。 */
+export function customQuiz(filter = {}, limit = 20) {
+  const s = requireStore();
+  const book = s.book(Number(filter.bookId));
+  if (!book) throw new Error('词库不存在');
+  const ids = s.filterQuizIds(book.id, filter);
+  const safeLimit = Math.min(Math.max(Number.parseInt(limit, 10) || 20, 1), 200);
+  return { ids: ids.slice(0, safeLimit), matched: ids.length, limit: safeLimit };
+}
+
+/** 词汇量自测：从当前词库抽取 count 个词（不写练习记录）。 */
+export function vocabTestSample(bookId, count = 30) {
+  const s = requireStore();
+  const pool = s.visibleWords(Number(bookId));
+  const shuffled = [...pool];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return {
+    totalPool: pool.length,
+    words: shuffled.slice(0, Math.max(1, Math.trunc(Number(count) || 30))).map((w) => s.withIndex(w, s.indexMap(w.bookId).get(w.id))),
+  };
+}
+
+/** 成就状态（会顺手判定一次新解锁）。 */
+export function achievements(now = Date.now()) {
+  const s = requireStore();
+  const newlyUnlocked = s.checkAchievements(now);
+  const state = s.achievementState(now);
+  return { ...state, newlyUnlocked };
+}
+
+/** 练习结束时判定新成就，只返回本次新解锁的徽章。 */
+export function checkAchievements(now = Date.now()) {
+  return requireStore().checkAchievements(now);
 }
 
 /**
@@ -591,10 +701,6 @@ export async function restoreLatestAutoBackup() {
 export async function clearOfflineCache() {
   return clearCache();
 }
-
-
-
-
 
 
 

@@ -1,5 +1,6 @@
 /**
- * 把 Android 内置词表里的例句（ex = "英文||中文"）合并进 Web 的两本词表。
+ * 把 Android 内置词表里的例句（ex = "英文||中文"）、音标（us / uk）
+ * 和固定搭配（ph = "英文=中文"）合并进 Web 的两本词表。
  *
  * Web 词表是修过坏词头的版本，Android 还是原始版本，所以按小写词头匹配；
  * Android 里少数坏词头用 WORD_RENAMES 的旧名兜底（v] → sort、afte → after）。
@@ -102,26 +103,44 @@ function run() {
     const byWord = new Map();
     for (const entry of android) {
       const key = String(entry.w || '').toLowerCase();
-      if (!key || byWord.has(key) || !entry.ex) continue;
-      byWord.set(key, entry.ex);
+      if (!key || byWord.has(key)) continue;
+      byWord.set(key, entry);
     }
 
     let added = 0;
     let withZh = 0;
+    let withPhonetic = 0;
+    let withPhrase = 0;
     for (const entry of web) {
       const key = String(entry.w || '').toLowerCase();
-      const raw = byWord.get(key) || byWord.get(String(ALIAS_BY_LOWER.get(key) || '').toLowerCase());
-      if (!raw) continue;
-      const { exampleEn, exampleZh } = splitExample(raw);
-      if (!exampleEn) continue;
-      entry.exampleEn = exampleEn;
-      entry.exampleZh = exampleZh;
-      if (exampleZh) withZh += 1;
-      added += 1;
+      const source = byWord.get(key)
+        || byWord.get(String(ALIAS_BY_LOWER.get(key) || '').toLowerCase());
+      if (!source) continue;
+
+      const { exampleEn, exampleZh } = splitExample(source.ex);
+      if (exampleEn) {
+        entry.exampleEn = exampleEn;
+        entry.exampleZh = exampleZh;
+        if (exampleZh) withZh += 1;
+        added += 1;
+      }
+      const us = String(source.us || '').trim();
+      const uk = String(source.uk || '').trim();
+      if (us) entry.phoneticUs = us;
+      if (uk) entry.phoneticUk = uk;
+      if (us || uk) withPhonetic += 1;
+      const ph = String(source.ph || '').trim();
+      if (ph) {
+        entry.phrases = ph;
+        withPhrase += 1;
+      }
     }
     fs.writeFileSync(webPath, `${JSON.stringify(web)}\n`);
     const pct = ((added / web.length) * 100).toFixed(1);
-    console.log(`${item.web}：${web.length} 词，有例句 ${added}（${pct}%），带中文 ${withZh}`);
+    console.log(
+      `${item.web}：${web.length} 词，有例句 ${added}（${pct}%），带中文 ${withZh}，`
+      + `有音标 ${withPhonetic}，有搭配 ${withPhrase}`,
+    );
   }
 }
 

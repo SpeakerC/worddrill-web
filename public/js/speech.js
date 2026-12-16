@@ -23,11 +23,15 @@ function loadVoices() {
   return voices;
 }
 
-function pickVoice() {
+function pickVoice(accent = 'US') {
   if (!voices.length) loadVoices();
   const english = voices.filter((voice) => /^en([-_]|$)/i.test(voice.lang || ''));
   if (!english.length) return null;
-  return english.find((voice) => /en[-_]US/i.test(voice.lang)) || english[0];
+  const preferred = String(accent).toUpperCase() === 'UK' ? /en[-_]GB/i : /en[-_]US/i;
+  const opposite = String(accent).toUpperCase() === 'UK' ? /en[-_]US/i : /en[-_]GB/i;
+  return english.find((voice) => preferred.test(voice.lang))
+    || english.find((voice) => opposite.test(voice.lang))
+    || english[0];
 }
 
 /** 第一次进入时预热：有些浏览器要等 voiceschanged 才有声音可选。 */
@@ -64,7 +68,7 @@ export function prime() {
     utterance.volume = 0;
     utterance.rate = 2;
     utterance.lang = 'en-US';
-    const voice = pickVoice();
+  const voice = pickVoice('US');
     if (voice) utterance.voice = voice;
     utterance.onstart = () => { started = true; };
     utterance.onerror = () => { primed = false; };
@@ -90,14 +94,14 @@ export function speak(text, options = {}) {
     // 没有在播时不要 cancel：Chrome/Edge 的 cancel 本身会拖慢下一句起播
     if (synth.speaking || synth.pending) synth.cancel();
     const utterance = new window.SpeechSynthesisUtterance(clean);
-    const voice = pickVoice();
+    const voice = pickVoice(options.accent || 'US');
     if (voice) {
       utterance.voice = voice;
       utterance.lang = voice.lang;
     } else {
       utterance.lang = 'en-US';
     }
-    utterance.rate = options.rate || 0.92;
+    utterance.rate = Number(options.rate) > 0 ? Number(options.rate) : 1;
     utterance.pitch = 1;
     synth.speak(utterance);
     return '';

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>单词练习</title>
-  <meta name="description" content="看单词、记释义、练拼写、听发音。内置高中 3500 词，可导入自己的词汇表；打卡、掌握度、间隔重复复习，数据保存在本机。">
+  <meta name="description" content="看单词、闪卡、易混词辨析、练拼写、听发音。内置高中 3500 词与四级词库（含音标、搭配、例句），可导入自己的词汇表；学习包、自评、间隔重复复习、成就与学习报告，数据保存在本机。">
   <meta name="theme-color" content="#3f5bd9">
   <meta name="format-detection" content="telephone=no">
 
@@ -20,6 +20,9 @@
         var dark = pref === 'dark'
           || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var palette = localStorage.getItem('worddrill.palette') || 'indigo';
+        if (!/^(indigo|azure|forest|coral|violet)$/.test(palette)) palette = 'indigo';
+        document.documentElement.dataset.palette = palette;
       } catch (e) { /* 忽略 */ }
     })();
   </script>

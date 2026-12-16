@@ -7,7 +7,13 @@
  * 「当前可见索引」——屏蔽词不占号，其余单词从 1 连续编号。
  */
 
-import { nextLevel, nextDueAt, dayKey, recentDayKeys, upcomingDayKeys, streak } from './review.js';
+import {
+  dayKey, recentDayKeys, upcomingDayKeys, streak,
+  DEFAULT_EASE, nextEase, ratingNextLevel, nextDueAtForRating, normalizeRating,
+} from './review.js';
+import { reachedAchievements, achievementValue, ACHIEVEMENTS, emptyAchievementSnapshot } from './achievements.js';
+import { pickConfusablePartners, areConfusable, normalizeWord as normalizeConfusableWord } from './confuse.js';
+import { matchesPosFilter, normalizePos, normalizeMeaning } from './pos.js';
 
 /** 错题连续答对几次才移出错题本。 */
 export const MISTAKE_CLEAR_STREAK = 2;
@@ -36,6 +42,8 @@ export function emptyDb() {
     daily: [],
     // 每次答题的流水：题型、对错、用时。只用于最近 30 天的分题型统计。
     answerLog: [],
+    // 已解锁的成就：{ key, unlockedAt }，解锁后不重复计入。
+    achievements: [],
   };
 }
 
@@ -74,6 +82,21 @@ export function exampleFields(entry) {
     : { exampleEn: raw.slice(0, at).trim(), exampleZh: raw.slice(at + 2).trim() };
 }
 
+/** 词条里的音标：兼容 Android 的 us / uk 与 Web 的 phoneticUs / phoneticUk。 */
+export function phoneticFields(entry) {
+  if (!entry) return { phoneticUs: '', phoneticUk: '' };
+  return {
+    phoneticUs: String(entry.phoneticUs ?? entry.us ?? '').trim(),
+    phoneticUk: String(entry.phoneticUk ?? entry.uk ?? '').trim(),
+  };
+}
+
+/** 词条里的固定搭配：兼容 Android 的 ph 与 Web 的 phrases，格式「英文=中文」。 */
+export function phraseField(entry) {
+  if (!entry) return '';
+  return String(entry.phrases ?? entry.ph ?? '').trim();
+}
+
 /** 例句里是否能挖出这个单词（含 abandoned / leaves 这类变形）。 */
 export function hasExampleCloze(word) {
   const base = String((word && word.word) || '').trim();
@@ -93,6 +116,7 @@ export function normalizeDb(raw) {
   db.review = Array.isArray(db.review) ? db.review : [];
   db.daily = Array.isArray(db.daily) ? db.daily : [];
   db.answerLog = Array.isArray(db.answerLog) ? db.answerLog : [];
+  db.achievements = Array.isArray(db.achievements) ? db.achievements : [];
   if (!Number.isFinite(raw && raw.nextBookId)) db.nextBookId = maxId(db.books) + 1;
   if (!Number.isFinite(raw && raw.nextWordId)) db.nextWordId = maxId(db.words) + 1;
   if (!Number.isFinite(raw && raw.seedVersion)) db.seedVersion = 0;
@@ -135,6 +159,7 @@ export class Store {
     this.db.books.push(book);
     entries.forEach((entry, i) => {
       const example = exampleFields(entry);
+      const phonetic = phoneticFields(entry);
       this.db.words.push({
         id: this.db.nextWordId++,
         bookId: book.id,
@@ -144,6 +169,10 @@ export class Store {
         meaning: entry.m,
         exampleEn: example.exampleEn,
         exampleZh: example.exampleZh,
+        phoneticUs: phonetic.phoneticUs,
+        phoneticUk: phonetic.phoneticUk,
+        phrases: phraseField(entry),
+        note: '',
         starred: false,
         blocked: false,
         learned: false,
@@ -406,6 +435,10 @@ export class Store {
       meaning: word.meaning,
       exampleEn: word.exampleEn || '',
       exampleZh: word.exampleZh || '',
+      phoneticUs: word.phoneticUs || '',
+      phoneticUk: word.phoneticUk || '',
+      phrases: word.phrases || '',
+      note: word.note || '',
       starred: Boolean(word.starred),
       blocked: Boolean(word.blocked),
       learned: Boolean(word.learned),
@@ -446,6 +479,7 @@ export class Store {
     const q = String(query || '').trim().toLowerCase();
     const indexCache = new Map();
     const byId = new Map(this.db.words.map((w) => [w.id, w]));
+    const reviewMap = new Map(this.db.review.map((r) => [r.wordId, r]));
     const list = this.db.mistakes
       .map((m) => {
         const word = byId.get(m.wordId);
@@ -457,6 +491,9 @@ export class Store {
           wrong: m.wrong,
           streak: m.streak || 0,
           lastAt: m.lastAt,
+          level: reviewMap.get(word.id) ? (reviewMap.get(word.id).level || 0) : 0,
+          dueAt: reviewMap.get(word.id) ? (reviewMap.get(word.id).dueAt || 0) : 0,
+          lapses: reviewMap.get(word.id) ? (reviewMap.get(word.id).lapses || 0) : 0,
         };
       })
       .filter(Boolean);
@@ -473,6 +510,9 @@ export class Store {
     }
     if (sort === 'alpha') {
       return filtered.sort((a, b) => a.word.word.localeCompare(b.word.word, 'en'));
+    }
+    if (sort === 'due') {
+      return filtered.sort((a, b) => a.dueAt - b.dueAt || b.wrong - a.wrong);
     }
     return filtered.sort((a, b) => b.lastAt - a.lastAt);
   }
@@ -509,6 +549,64 @@ export class Store {
     word.starred = Boolean(starred);
     this.change('words');
     return true;
+  }
+
+  /** 个人笔记 / 助记：所有词库（含内置）都能写，最多 300 字。 */
+  setNote(wordId, note) {
+    const word = this.db.words.find((w) => w.id === wordId);
+    if (!word) return false;
+    word.note = String(note == null ? '' : note).trim().slice(0, 300);
+    this.change('words');
+    return true;
+  }
+
+  /** 写入双语例句（词详情里主动生成时用）。 */
+  setExample(wordId, en, zh = '') {
+    const word = this.db.words.find((w) => w.id === wordId);
+    if (!word) return false;
+    word.exampleEn = String(en == null ? '' : en).trim();
+    word.exampleZh = String(zh == null ? '' : zh).trim();
+    this.change('words');
+    return true;
+  }
+
+  /** 按 id 取一个带当前索引的完整词条。 */
+  wordById(wordId) {
+    const word = this.db.words.find((w) => w.id === wordId);
+    if (!word) return null;
+    return this.withIndex(word, this.indexMap(word.bookId).get(word.id));
+  }
+
+  /** 按拼写找一个词（忽略大小写/音标星号），找不到返回 null。 */
+  findWordByText(text) {
+    const key = normalizeConfusableWord(text);
+    if (!key) return null;
+    return this.db.words.find((w) => !w.blocked && normalizeConfusableWord(w.word) === key) || null;
+  }
+
+  /**
+   * 形近易混词：从同一词库（或全部词库）里找拼写最接近、且释义不重叠的词。
+   * 词详情页与练习页的「易混词对比」都走这里。
+   */
+  confusableWords(wordId, limit = 3, sameBook = true) {
+    const target = this.db.words.find((w) => w.id === wordId);
+    if (!target) return [];
+    const pool = this.db.words.filter((w) => !w.blocked
+      && (!sameBook || w.bookId === target.bookId)
+      && w.id !== target.id);
+    return pickConfusablePartners(target, pool, limit).map((w) => this.withIndex(
+      w,
+      this.indexMap(w.bookId).get(w.id),
+    ));
+  }
+
+  /** 拼错时找用户输入的、与目标词形近的词（例如 quite ↔ quiet）。 */
+  confusableForInput(wordId, input) {
+    const target = this.db.words.find((w) => w.id === wordId);
+    if (!target) return null;
+    const typed = this.findWordByText(input);
+    if (!typed || typed.id === target.id || !areConfusable(target, typed)) return null;
+    return this.withIndex(typed, this.indexMap(typed.bookId).get(typed.id));
   }
 
   setBlocked(wordId, blocked) {
@@ -587,10 +685,19 @@ export class Store {
    * 抽「新练习」的题：只抽从没练过的单词，已练过的留给「复习」。
    * 已掌握（learned）的单词任何时候都不再抽到，任何筛选条件都一样。
    */
-  pickWords(bookId, { start = 1, end = Number.MAX_SAFE_INTEGER, count = 20, filter = 'all', requireExample = false, includePracticed = false } = {}) {
+  pickWords(bookId, {
+    start = 1,
+    end = Number.MAX_SAFE_INTEGER,
+    count = 20,
+    filter = 'all',
+    requireExample = false,
+    includePracticed = false,
+    require = null,
+  } = {}) {
     const index = this.indexMap(bookId);
     let list = this.visibleWords(bookId);
     if (requireExample) list = list.filter((w) => hasExampleCloze(w));
+    if (typeof require === 'function') list = list.filter(require);
     if (filter === 'starred' || filter === 'mistakes') {
       const allowed = filter === 'mistakes'
         ? new Set(this.db.mistakes.map((m) => m.wordId))
@@ -643,22 +750,26 @@ export class Store {
       this.db.practiceLog.push({ wordId, times: 1, lastAt: now });
     }
 
-    // 间隔重复：答对升级、答错归零，据此算下次复习时间。
+    // 间隔重复：答对升级、答错归零，并像 Android 2.0 一样用 ease 微调间隔。
     // 手动标成已掌握的词不排期，不会因为再练一次又回到学习计划里。
     const word = this.db.words.find((w) => w.id === wordId);
     if (!word || !word.learned) {
       const record = this.db.review.find((r) => r.wordId === wordId);
-      const currentLevel = record ? record.level : 0;
+      const currentLevel = record ? (record.level || 0) : 0;
+      const currentEase = record && Number(record.ease) > 0 ? Number(record.ease) : DEFAULT_EASE;
       const lapses = (record ? record.lapses : 0) + (correct ? 0 : 1);
-      const level = nextLevel(currentLevel, correct);
-      const dueAt = nextDueAt(currentLevel, correct, now);
+      const rating = normalizeRating(correct ? 'know' : 'forgot');
+      const level = ratingNextLevel(currentLevel, rating);
+      const ease = nextEase(currentEase, rating);
+      const dueAt = nextDueAtForRating(currentLevel, rating, now, currentEase);
       if (record) {
         record.level = level;
         record.dueAt = dueAt;
         record.lastAt = now;
         record.lapses = lapses;
+        record.ease = ease;
       } else {
-        this.db.review.push({ wordId, level, dueAt, lastAt: now, lapses });
+        this.db.review.push({ wordId, level, dueAt, lastAt: now, lapses, ease });
       }
     }
 
@@ -684,6 +795,58 @@ export class Store {
     this.change('review');
     this.change('daily');
     this.change('answers');
+  }
+
+  /**
+   * 答完题后的三档自评：认识 / 模糊 / 忘了。
+   * 与 Android ReviewRepository.rateWord 一致——在本次答题的排期上再按自评调整，
+   * 忘了会记入错题，认识会累计连对，模糊则把等级至少留到 1 级。
+   */
+  rateWord(wordId, rating) {
+    const word = this.db.words.find((w) => w.id === wordId);
+    if (!word) return false;
+    if (word.learned) return false;
+    const key = normalizeRating(rating);
+    if (!['know', 'fuzzy', 'forgot'].includes(key)) return false;
+    const now = Date.now();
+    const record = this.db.review.find((r) => r.wordId === wordId);
+    const currentLevel = record ? (record.level || 0) : 0;
+    const currentEase = record && Number(record.ease) > 0 ? Number(record.ease) : DEFAULT_EASE;
+    const level = ratingNextLevel(currentLevel, key);
+    const ease = nextEase(currentEase, key);
+    const dueAt = nextDueAtForRating(currentLevel, key, now, currentEase);
+    const lapses = (record ? (record.lapses || 0) : 0) + (key === 'forgot' ? 1 : 0);
+    if (record) {
+      record.level = level;
+      record.dueAt = dueAt;
+      record.lastAt = now;
+      record.lapses = lapses;
+      record.ease = ease;
+    } else {
+      this.db.review.push({ wordId, level, dueAt, lastAt: now, lapses, ease });
+    }
+
+    const mistake = this.db.mistakes.find((m) => m.wordId === wordId);
+    if (key === 'forgot') {
+      if (mistake) {
+        mistake.wrong += 1;
+        mistake.streak = 0;
+        mistake.mode = 'self_rating';
+        mistake.lastAt = now;
+      } else {
+        this.db.mistakes.push({ wordId, mode: 'self_rating', wrong: 1, streak: 0, lastAt: now });
+      }
+      this.change('mistakes');
+    } else if (key === 'know' && mistake) {
+      mistake.streak = (mistake.streak || 0) + 1;
+      mistake.lastAt = now;
+      if (mistake.streak >= MISTAKE_CLEAR_STREAK) {
+        this.db.mistakes = this.db.mistakes.filter((m) => m.wordId !== wordId);
+      }
+      this.change('mistakes');
+    }
+    this.change('review');
+    return { ok: true, level, dueAt, ease };
   }
 
   // ---------- 复习 / 统计 ----------
@@ -713,7 +876,9 @@ export class Store {
     let created = 0;
     for (const wordId of this.studiedIds()) {
       if (learned.has(wordId) || known.has(wordId)) continue;
-      this.db.review.push({ wordId, level: 0, dueAt: 0, lastAt: lastAt.get(wordId) || 0, lapses: 0 });
+      this.db.review.push({
+        wordId, level: 0, dueAt: 0, lastAt: lastAt.get(wordId) || 0, lapses: 0, ease: DEFAULT_EASE,
+      });
       known.add(wordId);
       created += 1;
     }
@@ -861,6 +1026,106 @@ export class Store {
   }
 
   /**
+   * 今日学习包：到期复习 + 错题巩固 + 未练新词，按配额组合。
+   * 与 Android ReviewRepository.dailyPack 顺序一致，三类之间不会重复。
+   * @param {number} bookId
+   * @param {{new?:number, review?:number, mistake?:number}} quotas
+   */
+  dailyPack(bookId, quotas = {}, now = Date.now()) {
+    const reviewLimit = Math.max(0, Math.trunc(Number(quotas.review) || 0));
+    const mistakeLimit = Math.max(0, Math.trunc(Number(quotas.mistake) || 0));
+    const newLimit = Math.max(0, Math.trunc(Number(quotas.new) || 0));
+    const empty = { due: [], mistakes: [], fresh: [], wordIds: [], total: 0 };
+    if (!this.db.books.some((b) => b.id === bookId)) return empty;
+
+    const dueWords = reviewLimit > 0
+      ? this.reviewWords(Number.MAX_SAFE_INTEGER, 'due', now)
+        .filter((w) => w.bookId === bookId && !w.learned)
+        .slice(0, reviewLimit)
+      : [];
+    const picked = new Set(dueWords.map((w) => w.id));
+
+    const mistakeItems = mistakeLimit > 0
+      ? this.mistakes(bookId, { sort: 'wrong' })
+        .filter((item) => !item.word.learned && !picked.has(item.word.id))
+        .slice(0, mistakeLimit)
+      : [];
+    const mistakes = mistakeItems.map((item) => item.word.id);
+    mistakes.forEach((id) => picked.add(id));
+
+    const practiced = new Set(this.db.practiceLog.map((p) => p.wordId));
+    const fresh = newLimit > 0
+      ? this.visibleWords(bookId)
+        .filter((w) => !w.learned && !practiced.has(w.id) && !picked.has(w.id))
+        .sort((a, b) => a.ord - b.ord)
+        .slice(0, newLimit)
+        .map((w) => w.id)
+      : [];
+
+    return {
+      due: dueWords.map((w) => w.id),
+      mistakes,
+      fresh,
+      wordIds: [...dueWords.map((w) => w.id), ...mistakes, ...fresh],
+      total: dueWords.length + mistakes.length + fresh.length,
+    };
+  }
+
+  /**
+   * 快速筛选组卷：按来源范围、是否排除已掌握、词性、是否乱序给出单词 id。
+   * 与 Android CustomQuizFilter / filterQuizWordIds 一致。
+   * @param {number} bookId
+   * @param {{source?:string, excludeKnown?:boolean, posFilter?:string, shuffleOrder?:boolean}} filter
+   */
+  filterQuizIds(bookId, filter = {}, now = Date.now()) {
+    const sources = new Set(['unlearned', 'starred', 'mistakes_all', 'mistakes_7d', 'difficult', 'with_note', 'all']);
+    const source = sources.has(filter.source) ? filter.source : 'unlearned';
+    const excludeKnown = filter.excludeKnown !== false;
+    const posFilter = String(filter.posFilter || '').trim();
+    const shuffleOrder = filter.shuffleOrder !== false;
+
+    const practiced = new Set(this.db.practiceLog.map((p) => p.wordId));
+    const mistakeMap = new Map(this.db.mistakes.map((m) => [m.wordId, m]));
+    const reviewMap = new Map(this.db.review.map((r) => [r.wordId, r]));
+    const cutoff = now - 7 * 24 * 60 * 60 * 1000;
+    const recentWrong = new Set(
+      (this.db.answerLog || [])
+        .filter((a) => a && !a.correct && (a.at || 0) >= cutoff)
+        .map((a) => a.wordId),
+    );
+
+    let list = this.visibleWords(bookId);
+    if (excludeKnown) list = list.filter((w) => !w.learned);
+    list = list.filter((w) => {
+      if (source === 'unlearned') return !practiced.has(w.id);
+      if (source === 'starred') return Boolean(w.starred);
+      if (source === 'mistakes_all') return mistakeMap.has(w.id);
+      if (source === 'mistakes_7d') {
+        const mistake = mistakeMap.get(w.id);
+        return (mistake && (mistake.lastAt || 0) >= cutoff) || recentWrong.has(w.id);
+      }
+      if (source === 'difficult') {
+        const mistake = mistakeMap.get(w.id);
+        const review = reviewMap.get(w.id);
+        return (mistake ? (mistake.wrong || 0) : 0) >= 2
+          || (review ? (review.lapses || 0) : 0) >= 1
+          || (review && Number(review.ease) > 0 && Number(review.ease) < 2.2);
+      }
+      if (source === 'with_note') return String(w.note || '').trim().length > 0;
+      return true;
+    });
+    if (posFilter) list = list.filter((w) => matchesPosFilter(w.pos, posFilter));
+
+    const ids = list.sort((a, b) => a.ord - b.ord).map((w) => w.id);
+    if (!shuffleOrder) return ids;
+    for (let i = ids.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    return ids;
+  }
+
+  /**
    * 掌握度：按复习等级分四档——新词 0 / 学习中 1–2 / 较熟 3–4 / 已掌握 5+。
    * @param {object|null} opts `{ bookId }` 只看一本；`{ studiedOnly: true }` 只看练过的词
    */
@@ -969,6 +1234,54 @@ export class Store {
       dueReview: this.reviewWordCount('due', now),
       reviewTotal: this.reviewWordCount('all', now),
       days: stats,
+    };
+  }
+
+  /**
+   * 成就进度快照（与 Android StatsRepository.achievementSnapshot 一致）：
+   * 练过的词 = practice_log 行数；掌握词 = 复习等级 >= 5；3 秒内答对 = answerLog。
+   */
+  achievementSnapshot(now = Date.now()) {
+    const practicedWords = this.db.practiceLog.length;
+    const masteredWords = this.db.review.filter((r) => (r.level || 0) >= 5).length;
+    const fastCorrect = (this.db.answerLog || [])
+      .filter((a) => a && a.correct && Number(a.ms) > 0 && Number(a.ms) <= 3000).length;
+    const studiedDates = new Set(
+      this.db.daily.filter((d) => (d.answered || 0) > 0).map((d) => d.date),
+    );
+    return {
+      ...emptyAchievementSnapshot(),
+      practicedWords,
+      masteredWords,
+      fastCorrect,
+      streak: streak(dayKey(new Date(now)), studiedDates),
+    };
+  }
+
+  /** 判定并记录新解锁的成就，只返回本次新解锁的定义。 */
+  checkAchievements(now = Date.now()) {
+    if (!Array.isArray(this.db.achievements)) this.db.achievements = [];
+    const known = new Set(this.db.achievements.map((a) => a.key));
+    const fresh = reachedAchievements(this.achievementSnapshot(now)).filter((def) => !known.has(def.key));
+    if (!fresh.length) return [];
+    for (const def of fresh) this.db.achievements.push({ key: def.key, unlockedAt: now });
+    this.change('achievements');
+    return fresh;
+  }
+
+  /** 全部成就定义 + 解锁时间；未解锁的 unlockedAt 为 0。 */
+  achievementState(now = Date.now()) {
+    this.checkAchievements(now);
+    const unlocked = new Map((this.db.achievements || []).map((a) => [a.key, a.unlockedAt || 0]));
+    const snapshot = this.achievementSnapshot(now);
+    return {
+      snapshot,
+      items: ACHIEVEMENTS.map((def) => ({
+        ...def,
+        unlockedAt: unlocked.get(def.key) || 0,
+        value: achievementValue(def.metric, snapshot),
+        progress: def.target > 0 ? Math.min(1, achievementValue(def.metric, snapshot) / def.target) : 1,
+      })),
     };
   }
 
@@ -1150,6 +1463,8 @@ export class Store {
         const wordText = String(entry.w || '').trim();
         if (!wordText) return;
         const example = exampleFields(entry);
+        const phonetic = phoneticFields(entry);
+        const phrases = phraseField(entry);
         const key = normWordKey(wordText);
         let target = take(wordText);
         const pendingList = pending.get(key) || [];
@@ -1191,6 +1506,10 @@ export class Store {
             meaning: String(entry.m || ''),
             exampleEn: example.exampleEn,
             exampleZh: example.exampleZh,
+            phoneticUs: phonetic.phoneticUs,
+            phoneticUk: phonetic.phoneticUk,
+            phrases,
+            note: '',
             starred: false,
             blocked: false,
             learned: false,
@@ -1207,6 +1526,10 @@ export class Store {
         target.meaning = String(entry.m || '');
         target.exampleEn = example.exampleEn;
         target.exampleZh = example.exampleZh;
+        target.phoneticUs = phonetic.phoneticUs;
+        target.phoneticUk = phonetic.phoneticUk;
+        target.phrases = phrases;
+        target.note = String(target.note || '');
         target.starred = Boolean(target.starred);
         target.blocked = Boolean(target.blocked);
         target.learned = Boolean(target.learned);
@@ -1255,13 +1578,29 @@ export class Store {
     let ord = this.db.words
       .filter((w) => w.bookId === targetId)
       .reduce((max, w) => Math.max(max, w.ord), 0);
+    // 与 Android 导入一致：用户没填音标/搭配/例句时，按拼写从词库已有词条里补。
+    const enrichment = new Map();
+    for (const w of this.db.words) {
+      const key = String(w.word || '').toLowerCase();
+      if (!key || enrichment.has(key)) continue;
+      if (!w.phoneticUs && !w.phoneticUk && !w.exampleEn && !w.phrases) continue;
+      enrichment.set(key, {
+        phoneticUs: w.phoneticUs || '',
+        phoneticUk: w.phoneticUk || '',
+        exampleEn: w.exampleEn || '',
+        exampleZh: w.exampleZh || '',
+        phrases: w.phrases || '',
+      });
+    }
     const now = Date.now();
     let added = 0;
     let skipped = 0;
     for (const entry of entries) {
       const word = String(entry.word || '').trim();
-      const meaning = String(entry.meaning || '').trim();
+      const meaning = normalizeMeaning(String(entry.meaning || '').trim());
       const example = exampleFields(entry);
+      const phonetic = phoneticFields(entry);
+      const phrases = phraseField(entry);
       if (!word || !meaning) {
         skipped += 1;
         continue;
@@ -1272,16 +1611,21 @@ export class Store {
         continue;
       }
       existing.add(key);
+      const extra = enrichment.get(key) || {};
       ord += 1;
       this.db.words.push({
         id: this.db.nextWordId++,
         bookId: targetId,
         ord,
         word,
-        pos: String(entry.pos || '').trim(),
+        pos: normalizePos(String(entry.pos || '').trim()),
         meaning,
-        exampleEn: example.exampleEn,
-        exampleZh: example.exampleZh,
+        exampleEn: example.exampleEn || extra.exampleEn || '',
+        exampleZh: example.exampleZh || extra.exampleZh || '',
+        phoneticUs: phonetic.phoneticUs || extra.phoneticUs || '',
+        phoneticUk: phonetic.phoneticUk || extra.phoneticUk || '',
+        phrases: phrases || extra.phrases || '',
+        note: '',
         starred: false,
         blocked: false,
         learned: false,

@@ -2,7 +2,7 @@
  * 离线缓存：装到桌面后断网也能用。
  * 改了任何静态文件，把 VERSION 加一，用户下次打开就会拿到新版本。
  */
-const VERSION = '2.1.6';
+const VERSION = '3.0.0';
 const CACHE = `worddrill-${VERSION}`;
 
 const ASSETS = [
@@ -15,6 +15,10 @@ const ASSETS = [
   './js/csv.js',
   './js/quiz.js',
   './js/confuse.js',
+  './js/wordforms.js',
+  './js/pos.js',
+  './js/achievements.js',
+  './js/wordinfo.js',
   './js/vocab.js',
   './js/about.js',
   './js/persist.js',
@@ -23,6 +27,7 @@ const ASSETS = [
   './js/speech.js',
   './js/settings.js',
   './js/smartparse.js',
+  './js/example.js',
   './js/theme.js',
   './manifest.webmanifest',
   './icon.png',
@@ -120,8 +125,6 @@ self.addEventListener('fetch', (event) => {
     }),
   );
 });
-
-
 
 
 

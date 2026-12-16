@@ -23,9 +23,12 @@ async function main() {
     /* ---------- 首页 ---------- */
     await page.goto(server.base, { waitUntil: 'networkidle' });
     await page.waitForSelector('.hero');
-    check((await page.$$('.mode')).length === 6, '首页应有六种练习方式');
+    check((await page.$$('.mode')).length === 11, '首页应有十一种练习方式');
     const homeModes = await page.$$eval('.mode b', (els) => els.map((el) => el.textContent.trim()));
     check(homeModes[0] === '快速浏览', `快速浏览应排在练习方式最前面，实际 ${JSON.stringify(homeModes)}`);
+    for (const mode of ['闪卡快刷', '易混词辨析', '听音选义', '词形变化', '混合题型']) {
+      check(homeModes.includes(mode), `首页应包含新题型「${mode}」，实际 ${JSON.stringify(homeModes)}`);
+    }
     check((await bodyText()).includes('开始练习'), '首页应有开始按钮');
     check(Boolean(await page.$('.home-notice')), '首页应有黄框提示');
     check((await page.textContent('.home-notice')).includes('如在默认词表内发现错词'), '黄框提示文案');
@@ -527,7 +530,7 @@ async function main() {
 
     /* ---------- APK 版本与链接 ---------- */
     const apkHref = await page.getAttribute('a[href*="gitee.com"]', 'href');
-    check(apkHref && apkHref.endsWith('v1.6.8/WordDrill-1.6.8.apk'), `APK 应为 1.6.8，实际 ${apkHref}`);
+    check(apkHref && apkHref.endsWith('v2.0.0-rc1/WordDrill-2.0.0-rc1.apk'), `APK 应为 2.0.0-rc1，实际 ${apkHref}`);
 
     /* ---------- 自动备份三项 ---------- */
     await page.waitForSelector('#autobackupInput', { state: 'attached' });
@@ -583,7 +586,7 @@ async function main() {
     await page.click('[data-action="about"]');
     await page.waitForSelector('.about-card');
     const about = await page.textContent('.about-card');
-    check(about.includes('版本 web-2.2'), '关于页应显示版本');
+    check(about.includes('版本 web-3.0'), '关于页应显示版本');
     check(about.includes('zlt mteacase'), '关于页应显示开发者');
     check(!about.includes('开放源代码许可'), '开源许可应已移出关于弹窗');
     await page.keyboard.press('Escape');
@@ -749,7 +752,7 @@ async function main() {
       const meta = JSON.parse(localStorage.getItem('worddrill.db.meta'));
       return { books, sort, broken, log, mistake, review, version: meta.wordlistVersion };
     });
-    check(migrated.version === 4, `迁移后 wordlistVersion 应为 4，实际 ${migrated.version}`);
+    check(migrated.version === 5, `迁移后 wordlistVersion 应为 5，实际 ${migrated.version}`);
     check(migrated.broken === 0, 'v] 应已被替换');
     check(Boolean(migrated.sort && migrated.sort.id === 1 && migrated.sort.word === 'sort'), 'sort 应保留原 id');
     check(Boolean(migrated.sort && migrated.sort.starred), '星标应保留');
@@ -781,8 +784,6 @@ main().catch((err) => {
   console.error('✖ 冒烟失败：', err.message);
   process.exit(1);
 });
-
-
 
 
 

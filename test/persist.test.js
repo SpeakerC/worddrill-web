@@ -138,3 +138,17 @@ test('不是备份文件时给出明确错误', () => {
   assert.throws(() => parseBackup('{"foo":1}'), /不是「单词练习」的备份文件/);
 });
 
+test('笔记与成就各自落盘，重载后仍在', () => {
+  const { storage, persist, store } = connected();
+  const word = store.words(store.books()[0].id)[0];
+  store.setNote(word.id, '词根助记');
+  store.recordAnswer(word.id, 'en_zh', true, 1000);
+  store.checkAchievements();
+  persist.flush();
+
+  assert.ok(storage.map.has('worddrill.db.achievements'), '成就应单独存一份');
+  const reloaded = createStorage({ storage }).load();
+  assert.equal(reloaded.words.find((w) => w.id === word.id).note, '词根助记');
+  assert.ok(reloaded.achievements.some((item) => item.key === 'first_word'));
+  assert.ok(reloaded.achievements[0].unlockedAt > 0);
+});

@@ -6,7 +6,18 @@
  */
 
 const KEY = 'worddrill.theme';
+const PALETTE_KEY = 'worddrill.palette';
 const OPTIONS = ['auto', 'light', 'dark'];
+
+/** 配色方案（与 Android 2.0 的 ColorSchemePreset 对应）。 */
+export const PALETTES = {
+  indigo: { label: '墨蓝澄雾', subtitle: '经典克制 · 深夜靛蓝', themeColor: { light: '#3f5bd9', dark: '#0e1014' } },
+  azure: { label: '晴空钴蓝', subtitle: '明朗清透 · 活力晴空', themeColor: { light: '#0b78d0', dark: '#0e1014' } },
+  forest: { label: '松烟翠青', subtitle: '自然森系 · 专注护眼', themeColor: { light: '#1f8a62', dark: '#0e1014' } },
+  coral: { label: '珊瑚暮橘', subtitle: '温暖明快 · 热烈元气', themeColor: { light: '#d65a3a', dark: '#0e1014' } },
+  violet: { label: '极光靛紫', subtitle: '摩登灵动 · 魅影星夜', themeColor: { light: '#7550e6', dark: '#0e1014' } },
+};
+const PALETTE_KEYS = Object.keys(PALETTES);
 
 function readPref() {
   try {
@@ -39,7 +50,34 @@ export function resolvedTheme(pref = readPref()) {
 
 function syncMeta(resolved) {
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0e1014' : '#3f5bd9');
+  if (!meta) return;
+  const palette = PALETTES[palettePref()] || PALETTES.indigo;
+  meta.setAttribute('content', palette.themeColor[resolved] || palette.themeColor.light);
+}
+
+/** 用户选择：indigo / azure / forest / coral / violet。 */
+export function palettePref() {
+  try {
+    const value = localStorage.getItem(PALETTE_KEY);
+    return PALETTE_KEYS.includes(value) ? value : 'indigo';
+  } catch {
+    return 'indigo';
+  }
+}
+
+/** 把配色挂到 <html data-palette>，返回实际生效的配色。 */
+export function applyPalette(value = palettePref()) {
+  const next = PALETTE_KEYS.includes(value) ? value : 'indigo';
+  document.documentElement.dataset.palette = next;
+  syncMeta(resolvedTheme());
+  return next;
+}
+
+export function setPalette(value) {
+  const next = PALETTE_KEYS.includes(value) ? value : 'indigo';
+  try { localStorage.setItem(PALETTE_KEY, next); } catch { /* 忽略 */ }
+  applyPalette(next);
+  return next;
 }
 
 /** 把主题挂到 <html data-theme>，返回实际生效的主题。 */

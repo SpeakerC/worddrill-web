@@ -1,8 +1,8 @@
 {
   "name": "worddrill-web",
-  "version": "2.2.0-web",
+  "version": "3.0.0-web",
   "private": true,
-  "description": "单词练习 Web 版：英译汉 / 汉译英 / 单词默写 / 听音拼写 / 例句填词 / 快速浏览，纯静态、可离线安装",
+  "description": "单词练习 Web 版：快速浏览 / 闪卡 / 易混词 / 英译汉 / 汉译英 / 单词默写 / 听音拼写 / 听音选义 / 例句填词 / 词形变化 / 混合题型，纯静态、可离线安装",
   "license": "GPL-3.0-only",
   "type": "module",
   "main": "server.js",
@@ -10,6 +10,7 @@
     "start": "node server.js",
     "test": "node --test",
     "smoke": "node scripts/ui-smoke.js",
+    "smoke:features": "node scripts/ui-smoke-features.js",
     "screenshots": "node scripts/screenshots.js",
     "icons": "python scripts/make-icons.py"
   },
@@ -20,8 +21,6 @@
     "playwright-core": "^1.64.1"
   }
 }
-
-
 
 
 

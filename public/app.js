@@ -2,11 +2,19 @@ import * as repo from './js/repo.js';
 import { richText } from './js/about.js';
 import * as settings from './js/settings.js';
 import { speak, supported as speechSupported, warmup as warmupSpeech } from './js/speech.js';
-import { applyTheme, themePref, setThemePref, watchSystem } from './js/theme.js';
+import {
+  applyTheme, themePref, setThemePref, watchSystem,
+  applyPalette, palettePref, setPalette, PALETTES,
+} from './js/theme.js';
 import { mistakesCsv, csvFileName, CSV_BOM } from './js/csv.js';
-import { isAcceptable } from './js/quiz.js';
+import { isAcceptable, diagnose, HEARING_MODES, TTS_MODES } from './js/quiz.js';
+import { areConfusable } from './js/confuse.js';
+import { phoneticFor, phoneticsOf, phraseOf, accentLabel } from './js/wordinfo.js';
+import { RATING_LIST } from './js/review.js';
+import { matchesPosFilter } from './js/pos.js';
 import { smartParse } from './js/smartparse.js';
 import { renderReportImage } from './js/report-image.js';
+import { generateExample } from './js/example.js';
 
 /** AI 图标：四角星 + 小星，导入页和设置共用。 */
 const AI_ICON = `<svg class="ai-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l1.8 5.4L19.2 10l-5.4 1.8L12 17.2l-1.8-5.4L4.8 10l5.4-1.8L12 2.8Z"/><path d="M19 14.6l.9 2.5 2.5.9-2.5.9-.9 2.5-.9-2.5-2.5-.9 2.5-.9.9-2.5Z"/></svg>`;
@@ -56,13 +64,30 @@ const state = {
   letterFrom: '',
   letterTo: '',
   letterJump: '',
+  posFilter: '',
   reportBookId: null,
   importBookId: null,
   searchTimer: null,
+  customQuiz: {
+    source: 'unlearned',
+    posFilter: '',
+    excludeKnown: true,
+    shuffleOrder: true,
+    mode: 'en_zh',
+    limit: 20,
+  },
+  vocabTest: null,
 };
 
 const currentBook = () => state.books.find((b) => b.id === state.bookId) || null;
 const modeLabel = (key) => (state.modes[key] || {}).label || '练习';
+
+/** 关闭朗读时，听音类题型不出现在首页/复习选题型里（与 Android 一致）。 */
+function availableModeKeys() {
+  const keys = Object.keys(state.modes);
+  if (settings.ttsEnabled()) return keys;
+  return keys.filter((key) => !TTS_MODES.has(key));
+}
 
 /* 界面偏好（上次选的词库 / 练习方式），和词库数据分开存 */
 const prefs = {
@@ -83,6 +108,7 @@ const prefs = {
 
 async function boot() {
   applyTheme();
+  applyPalette();
   watchSystem();
   warmupSpeech();
   const data = await repo.init({
@@ -101,6 +127,9 @@ async function boot() {
   state.bookId = found ? found.id : (state.books[0] ? state.books[0].id : null);
   const savedMode = prefs.get('worddrill.mode');
   if (savedMode && state.modes[savedMode]) state.mode = savedMode;
+  if (!availableModeKeys().includes(state.mode)) {
+    state.mode = availableModeKeys().includes('en_zh') ? 'en_zh' : (availableModeKeys()[0] || 'en_zh');
+  }
   await route();
   afterBoot();
 }
@@ -108,6 +137,7 @@ async function boot() {
 function afterBoot() {
   keepStorage();
   registerServiceWorker();
+  setupReviewReminder();
 }
 
 /* 申请「持久化存储」，降低浏览器在空间紧张时清掉数据的概率 */
@@ -145,6 +175,9 @@ async function route() {
     if (name === 'import') return renderImport();
     if (name === 'studied') return renderStudied();
     if (name === 'report') return renderReport();
+    if (name === 'achievements') return renderAchievements();
+    if (name === 'vocab-test') return renderVocabTest();
+    if (name === 'custom-quiz') return renderCustomQuiz();
     if (name === 'settings') return renderSettings();
     if (name === 'privacy') return renderPrivacy();
     return renderHome();
@@ -410,8 +443,13 @@ async function renderHome() {
     : (stats.blockedCount ? `${stats.blockedCount} 个单词都被屏蔽了，恢复后才会出现` : '这个词库还没有单词');
 
   const books = state.books || [];
+  const modeKeys = availableModeKeys();
+  if (!modeKeys.includes(state.mode)) {
+    state.mode = modeKeys.includes('en_zh') ? 'en_zh' : (modeKeys[0] || 'en_zh');
+    prefs.set('worddrill.mode', state.mode);
+  }
 
-  const modes = Object.keys(state.modes).map((key) => {
+  const modes = modeKeys.map((key) => {
     const info = state.modes[key] || {};
     return `
       <button class="mode ${state.mode === key ? 'on' : ''}" data-action="mode" data-mode="${key}">
@@ -419,6 +457,19 @@ async function renderHome() {
         <span><b>${esc(info.label || key)}</b><small>${esc(info.desc || '')}</small></span>
       </button>`;
   }).join('');
+
+  let pack = { due: [], mistakes: [], fresh: [], wordIds: [], total: 0, counts: { due: 0, mistakes: 0, fresh: 0 } };
+  try { pack = repo.dailyPack(book.id); } catch { /* 没有数据就当空包 */ }
+  const examDays = settings.examDaysLeft();
+  let examPerDay = 0;
+  if (examDays > 0) {
+    try {
+      const mastery = repo.mastery(book.id);
+      examPerDay = Math.max(1, Math.ceil(Math.max(0, mastery.total - mastery.mastered) / examDays));
+    } catch {
+      examPerDay = Math.max(1, Math.ceil(Math.max(0, stats.wordCount - stats.learned) / examDays));
+    }
+  }
 
   app.innerHTML = `
     <div class="center-col wide home-page">
@@ -452,6 +503,28 @@ async function renderHome() {
       <div class="sub">${esc(sub)}</div>
     </section>
 
+    ${examDays > 0 ? `
+    <div class="exam-banner" role="status">
+      <span class="exam-icon" aria-hidden="true">⏳</span>
+      <span>${esc(settings.examName() || '考试倒计时')} · 还剩 <b>${examDays}</b> 天 · 建议每日 <b>${examPerDay}</b> 词</span>
+    </div>` : ''}
+
+    <section class="daily-pack" aria-label="今日学习包">
+      <div class="daily-pack-main">
+        <div class="daily-pack-title">今日学习包</div>
+        ${pack.total
+    ? `<div class="daily-pack-tags">
+            <span>待复习 <b>${pack.counts.due}</b></span>
+            <span>错题 <b>${pack.counts.mistakes}</b></span>
+            <span>新词 <b>${pack.counts.fresh}</b></span>
+          </div>`
+    : '<div class="daily-pack-empty">今天没有新词，也没有到期复习</div>'}
+      </div>
+      <button class="btn small daily-pack-btn" data-action="start-pack" ${pack.total ? '' : 'disabled'}>
+        ${pack.total ? `开始学习包 (${pack.total})` : '今日已完成'}
+      </button>
+    </section>
+
     <div class="home-grid" style="margin-top:16px">
       <div class="stack">
         <div class="card">
@@ -462,7 +535,7 @@ async function renderHome() {
 
       <div class="stack">
         <button class="btn block start-btn" data-action="start" ${available ? '' : 'disabled'}>
-          ${state.mode === 'quick' ? '开始快速浏览' : '开始练习'}
+          ${state.mode === 'quick' ? '开始快速浏览' : (state.mode === 'flashcard' ? '开始闪卡' : '开始练习')}
         </button>
         ${max && !stats.fresh && state.mode !== 'quick' ? '<div class="hint" style="text-align:center;margin-top:-2px">新词都练完了，用下面的「复习」练已练过的词</div>' : ''}
 
@@ -507,6 +580,7 @@ async function renderHome() {
         <div class="row book-links">
           <button class="btn text small" data-action="list">词表</button>
           <button class="btn text small" data-action="books">词库管理</button>
+          <button class="btn text small" data-action="custom-quiz">筛选组卷</button>
         </div>
       </div>
     </div>
@@ -637,6 +711,11 @@ async function startPractice(options, wordIds = null, filter = 'all', bookName =
     quickKnown: null,
     quickMastered: 0,
     quickMissed: 0,
+    requeued: new Set(),
+    selfRated: null,
+    confusedWord: null,
+    flashcardFlipped: false,
+    flashcardCompare: false,
   };
   if (data.items.length < data.requested) toast(`可抽的单词不足，本轮只有 ${data.items.length} ${data.mode === 'quick' ? '个词' : '题'}`);
   location.hash = '#/practice';
@@ -655,18 +734,42 @@ async function startPracticeFromHome() {
   }
 }
 
+/** 今日学习包：按设置配额组合到期复习、错题与新词，用当前选的题型开练。 */
+async function startDailyPack() {
+  const book = currentBook();
+  if (!book) return;
+  if (!availableModeKeys().includes(state.mode)) {
+    state.mode = 'en_zh';
+    prefs.set('worddrill.mode', state.mode);
+  }
+  let pack;
+  try { pack = repo.dailyPack(book.id); } catch (err) { toast(err.message); return; }
+  if (!pack.total) { toast('今天没有新词，也没有到期复习'); return; }
+  await startPractice(
+    { count: pack.total, start: 1, end: Number.MAX_SAFE_INTEGER },
+    pack.wordIds,
+    'all',
+    '今日学习包',
+  );
+}
+
 function renderPractice() {
   const p = state.practice;
   if (!p) { location.hash = '#/'; return; }
   const item = p.items[p.index];
+  if (!item) { location.hash = '#/'; return; }
   const total = p.items.length;
-  const done = p.mode === 'quick' ? p.index : p.records.length;
-  const percent = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  const isSpell = item.spell;
   const isQuick = p.mode === 'quick';
-  const isListen = p.mode === 'listen';
-  const isExample = p.mode === 'ex_spell';
-  const canHear = p.mode === 'en_zh' || isListen || isQuick;
+  const isFlashcard = p.mode === 'flashcard' || Boolean(item.flashcard);
+  const itemMode = item.mode || p.mode;
+  const done = isQuick || isFlashcard ? p.index : p.records.length;
+  const percent = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  const isSpell = Boolean(item.spell) && !isFlashcard;
+  const isListen = Boolean(item.listen);
+  const isExample = itemMode === 'ex_spell';
+  const canHear = HEARING_MODES.has(itemMode);
+  const ipa = phoneticFor(item, settings.accent());
+  const showIpa = Boolean(ipa) && !isListen && (!isSpell || p.answered);
 
   let body;
   if (isQuick) {
@@ -675,7 +778,7 @@ function renderPractice() {
     const disabled = p.answered ? 'disabled' : '';
     const placeholder = isListen
       ? '听发音，写出这个单词'
-      : (isExample ? '填出例句里挖掉的词' : '输入英文，回车提交');
+      : (isExample ? '填出例句里挖掉的词' : (itemMode === 'form' ? '填出词形变化' : '输入英文，回车提交'));
     body = `
       <div class="spell-box">
         <div class="spell-hint">${esc(item.hint)}　(${item.answer.length} 个字母)</div>
@@ -686,7 +789,7 @@ function renderPractice() {
   } else {
     const answeredCorrect = p.answered && p.records.length > 0
       && p.records[p.records.length - 1].correct;
-    const showExtras = answeredCorrect && p.mode === 'zh_en' && settings.revealOptionMeanings();
+    const showExtras = answeredCorrect && itemMode === 'zh_en' && settings.revealOptionMeanings();
     body = `
       <div class="options">
         ${item.options.map((text, index) => {
@@ -708,9 +811,9 @@ function renderPractice() {
       </div>`;
   }
 
-  const feedback = !isQuick && p.answered ? renderFeedback(item) : '';
-  const dontKnow = !isQuick && !p.answered ? '<button class="btn ghost" data-action="dont-know">我不会</button>' : '';
-  const nextButton = !isQuick && p.answered
+  const feedback = !isQuick && !isFlashcard && p.answered ? renderFeedback(item) : '';
+  const dontKnow = !isQuick && !isFlashcard && !p.answered ? '<button class="btn ghost" data-action="dont-know">我不会</button>' : '';
+  const nextButton = !isQuick && !isFlashcard && p.answered
     ? `<button class="btn block" data-action="next">${p.index + 1 >= total ? '查看结果' : '下一题（Enter）'}</button>`
     : '';
   const quickTip = !p.answered
@@ -718,33 +821,47 @@ function renderPractice() {
     : (p.quickKnown
       ? '按 <kbd>1</kbd> 记错了、<kbd>2</kbd> 或 <kbd>Enter</kbd> 下一个'
       : '按 <kbd>2</kbd> 或 <kbd>Enter</kbd> 下一个');
+  const promptLabel = isListen
+    ? '听 发 音'
+    : (isExample
+      ? '例 句 填 词'
+      : (itemMode === 'form'
+        ? '词 形 变 化'
+        : (isSpell || itemMode === 'zh_en' || itemMode === 'spell' ? '中 文 释 义' : '英 文')));
 
   app.innerHTML = `
     <div class="center-col practice-wrap" id="practiceWrap">
       ${pageHead(`${modeLabel(p.mode)} · ${p.bookName}`, `
-        ${canHear ? '<button class="icon-btn" data-action="speak" title="朗读单词">🔊</button>' : ''}
+        ${speechSupported() ? '<button class="icon-btn" data-action="speak" title="朗读单词">🔊</button>' : ''}
         <button class="icon-btn ${item.starred ? 'star-on' : ''}" data-action="star" title="星标">${item.starred ? '★' : '☆'}</button>
         <button class="icon-btn" data-action="exit" title="退出练习">✕</button>`)}
       <div class="practice-top">
-        <div class="progress-text">${isQuick ? `第 ${p.index + 1} 个 / 共 ${total} 词` : `第 ${p.index + 1} 题 / 共 ${total} 题`}</div>
+        <div class="progress-text">${isQuick
+    ? `第 ${p.index + 1} 个 / 共 ${total} 词`
+    : (isFlashcard ? `第 ${p.index + 1} 张 / 共 ${total} 张` : `第 ${p.index + 1} 题 / 共 ${total} 题`)}</div>
         <div class="bar on-light" style="flex:1;margin-top:0"><i style="width:${percent}%"></i></div>
       </div>
 
-      <div class="prompt-card${canHear ? ' tappable' : ''}${isQuick ? ' quick' : ''}" ${canHear ? 'data-action="speak" title="点一下再听一遍"' : ''}>
-        <div class="prompt-label">${isListen ? '听 发 音' : (isExample ? '例 句 填 词' : (isSpell || p.mode === 'zh_en' ? '中 文 释 义' : '英 文'))}</div>
-        <div class="prompt${item.longPrompt ? ' long' : ''}">${esc(item.prompt)}</div>
-        ${canHear && !isListen ? '<div class="speak-tip">点一下再听一遍</div>' : ''}
-      </div>
+      ${isFlashcard ? flashcardHtml(p, item) : `
+        <div class="prompt-card${canHear ? ' tappable' : ''}${isQuick ? ' quick' : ''}" ${canHear ? 'data-action="speak" title="点一下再听一遍"' : ''}>
+          <div class="prompt-label">${promptLabel}</div>
+          <div class="prompt${item.longPrompt ? ' long' : ''}">${esc(item.prompt)}</div>
+          ${showIpa ? `<div class="prompt-phonetic">/${esc(ipa)}/</div>` : ''}
+          ${canHear && !isListen ? '<div class="speak-tip">点一下再听一遍</div>' : ''}
+        </div>
 
-      ${body}
-      ${!isQuick && !p.answered && item.firstTime ? `<div class="practice-skip">
-        <button class="btn text small danger-text" data-action="skip-word">不再练习此单词</button>
-      </div>` : ''}
-      ${feedback}
-      ${isQuick ? '' : `<div class="practice-actions">${dontKnow}${nextButton}</div>`}
-      <div class="kbd-tip">${isQuick
+        ${body}
+        ${!isQuick && !p.answered && item.firstTime ? `<div class="practice-skip">
+          <button class="btn text small danger-text" data-action="skip-word">不再练习此单词</button>
+        </div>` : ''}
+        ${feedback}
+        ${isQuick ? '' : `<div class="practice-actions">${dontKnow}${nextButton}</div>`}
+      `}
+      <div class="kbd-tip">${isFlashcard
+    ? '点卡片翻面 · <kbd>←</kbd> 忘了、<kbd>→</kbd> 记得 · 手机上左滑忘 / 右滑过'
+    : (isQuick
     ? quickTip
-    : `按 <kbd>1</kbd>–<kbd>4</kbd> 或 <kbd>A</kbd>–<kbd>D</kbd> 选择，<kbd>Enter</kbd> 下一题${isSpell ? '，<kbd>Enter</kbd> 提交拼写' : ''}；手机上左滑＝我不会，长按＝加星`}</div>
+    : `按 <kbd>1</kbd>–<kbd>4</kbd> 或 <kbd>A</kbd>–<kbd>D</kbd> 选择，<kbd>Enter</kbd> 下一题${isSpell ? '，<kbd>Enter</kbd> 提交拼写' : ''}；手机上左滑＝我不会，长按＝加星`)}</div>
     </div>`;
 
   if (isSpell && !p.answered) {
@@ -759,7 +876,8 @@ function renderPractice() {
     input.addEventListener('input', () => { p.input = input.value; });
   }
 
-  if (!isQuick) bindGestures(document.getElementById('practiceWrap'));
+  if (isFlashcard) bindFlashcardGestures(document.getElementById('practiceWrap'));
+  else if (!isQuick) bindGestures(document.getElementById('practiceWrap'));
   autoplayWord(item);
 }
 
@@ -832,13 +950,243 @@ function bindGestures(el) {
   el.addEventListener('touchcancel', () => { cancel(); start = null; }, { passive: true });
 }
 
+/* ---------- 闪卡 / 易混词对比 / 笔记 / 自评 ---------- */
+
+/** 把两个拼写的共有部分保留，差异字母标出来（用于易混词对比）。 */
+function spellingDiff(target, other) {
+  const a = [...String(target || '')];
+  const b = [...String(other || '')];
+  const x = a.map((ch) => ch.toLowerCase());
+  const y = b.map((ch) => ch.toLowerCase());
+  const m = a.length;
+  const n = b.length;
+  const lcs = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i -= 1) {
+    for (let j = n - 1; j >= 0; j -= 1) {
+      lcs[i][j] = x[i] === y[j] ? 1 + lcs[i + 1][j + 1] : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    }
+  }
+  const keepA = new Array(m).fill(false);
+  const keepB = new Array(n).fill(false);
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (x[i] === y[j]) { keepA[i] = true; keepB[j] = true; i += 1; j += 1; }
+    else if (lcs[i + 1][j] >= lcs[i][j + 1]) i += 1;
+    else j += 1;
+  }
+  const parts = (chars, keep) => chars.map((ch, index) => (
+    keep[index] ? esc(ch) : `<mark class="letter-diff">${esc(ch)}</mark>`
+  )).join('');
+  return { target: parts(a, keepA), other: parts(b, keepB) };
+}
+
+function wordMeaning(entry) {
+  if (!entry) return '';
+  const raw = String(entry.meaning ?? entry.m ?? '');
+  const pos = String(entry.pos || '');
+  if (!raw) return '';
+  if (pos && !raw.startsWith(`${pos} `)) return `${pos} ${raw}`;
+  return raw;
+}
+
+function wordPhonetic(entry, accent = settings.accent()) {
+  return phoneticFor(entry, accent);
+}
+
+function exampleBlockHtml(item) {
+  if (!item || !item.exampleEn) return '';
+  return `<div class="example-block">
+    <div class="example-en">${esc(item.exampleEn)}</div>
+    ${item.exampleZh ? `<div class="example-zh">${esc(item.exampleZh)}</div>` : ''}
+  </div>`;
+}
+
+function phraseHtml(item) {
+  if (!item) return '';
+  const phrase = phraseOf(item);
+  if (!phrase.en) return '';
+  return `<div class="phrase-tip"><span>固定搭配</span>${esc(phrase.en)}${phrase.zh ? `　${esc(phrase.zh)}` : ''}</div>`;
+}
+
+function noteBannerHtml(note) {
+  const value = String(note || '').trim();
+  return `<button type="button" class="note-banner${value ? ' has-note' : ''}" data-action="note">
+    <span class="note-banner-label">个人笔记 / 助记</span>
+    <span class="note-banner-text">${esc(value || '记录词根词缀、熟词僻义或易错点…')}</span>
+    <span class="note-banner-edit">${value ? '编辑' : '添加'}</span>
+  </button>`;
+}
+
+/** 双词对比卡片：拼写差异、音标、释义、笔记；可点读。 */
+function renderConfusableCard(target, partner, opts = {}) {
+  if (!target || !partner) return '';
+  const accent = settings.accent();
+  const targetWord = String(target.word || target.w || '');
+  const partnerWord = String(partner.word || partner.w || '');
+  const diff = spellingDiff(targetWord, partnerWord);
+  const targetIpa = wordPhonetic(target, accent);
+  const partnerIpa = wordPhonetic(partner, accent);
+  const title = opts.title || '易混词对比辨析';
+  const targetLabel = opts.targetLabel || '目标词';
+  const partnerLabel = opts.partnerLabel || '易混词';
+  return `<section class="compare-card">
+    <div class="compare-head">
+      <span class="compare-title">${esc(title)}</span>
+      <span class="chip">拼写差异已标亮</span>
+    </div>
+    <div class="compare-cols">
+      <div class="compare-col is-target">
+        <div class="compare-col-top">
+          <span class="compare-role">${esc(targetLabel)}</span>
+          <button type="button" class="icon-btn small" data-action="speak-text" data-text="${esc(targetWord)}" title="朗读">🔊</button>
+        </div>
+        <div class="compare-word">${diff.target}</div>
+        ${targetIpa ? `<div class="compare-ipa">/${esc(targetIpa)}/</div>` : ''}
+        <div class="compare-meaning">${esc(wordMeaning(target))}</div>
+        ${target.note ? `<div class="compare-note">注：${esc(target.note)}</div>` : ''}
+      </div>
+      <div class="compare-col is-partner">
+        <div class="compare-col-top">
+          <span class="compare-role">${esc(partnerLabel)}</span>
+          <button type="button" class="icon-btn small" data-action="speak-text" data-text="${esc(partnerWord)}" title="朗读">🔊</button>
+        </div>
+        <div class="compare-word">${diff.other}</div>
+        ${partnerIpa ? `<div class="compare-ipa">/${esc(partnerIpa)}/</div>` : ''}
+        <div class="compare-meaning">${esc(wordMeaning(partner))}</div>
+        ${partner.note ? `<div class="compare-note">注：${esc(partner.note)}</div>` : ''}
+      </div>
+    </div>
+  </section>`;
+}
+
+function selfRatingHtml(p) {
+  return `<div class="self-rating">
+    <div class="self-rating-label">这句记得牢吗？点一下调整下次复习</div>
+    <div class="self-rating-row">
+      ${RATING_LIST.map((rating) => `
+        <button type="button" class="self-rate${p.selfRated === rating.key ? ' on' : ''}"
+                data-action="self-rate" data-rating="${rating.key}">${esc(rating.label)}</button>`).join('')}
+    </div>
+  </div>`;
+}
+
+/** 答题后的附加信息：搭配、例句、笔记、易混词对比、拼写诊断、自评。 */
+function renderAnswerExtras(item, record) {
+  const p = state.practice;
+  if (!p) return '';
+  const parts = [];
+  if (record && record.diagnosis) {
+    parts.push(`<div class="diag-badge">拼写诊断：${esc(record.diagnosis)}</div>`);
+  }
+  parts.push(phraseHtml(item));
+  parts.push(exampleBlockHtml(item));
+  parts.push(noteBannerHtml(item.note));
+  const partner = p.confusedWord || (item.mode === 'confusable' ? item.confusablePartner : null);
+  if (partner) {
+    const correct = Boolean(record && record.correct);
+    parts.push(renderConfusableCard(item, partner, {
+      title: correct ? '形近易混词对比' : '易混干扰词辨析',
+      targetLabel: correct ? '当前词' : '正确答案',
+      partnerLabel: correct ? '易混词' : (item.spell ? '误拼为' : '误选项'),
+    }));
+  }
+  if (settings.selfRatingEnabled()) parts.push(selfRatingHtml(p));
+  return `<div class="answer-extras">${parts.filter(Boolean).join('')}</div>`;
+}
+
+/** 闪卡：正面英文 + 音标，翻面看释义、搭配、例句、笔记与易混词。 */
+function flashcardHtml(p, item) {
+  const accent = settings.accent();
+  const ipa = wordPhonetic(item, accent);
+  const partner = item.confusablePartner;
+  const front = `
+    <div class="flashcard-face flashcard-front">
+      <div class="flashcard-top">
+        <span class="chip">${esc(item.pos || accentLabel(accent))}</span>
+        ${item.note ? '<span class="chip warm">有助记</span>' : ''}
+      </div>
+      <div class="flashcard-center">
+        <div class="flashcard-word">${esc(item.word)}</div>
+        ${ipa ? `<div class="flashcard-ipa">/${esc(ipa)}/</div>` : ''}
+        <button type="button" class="btn small ghost" data-action="speak">🔊 朗读发音</button>
+        ${item.firstTime ? '<button type="button" class="btn small text" data-action="skip-word">太简单，不再练</button>' : ''}
+      </div>
+      <div class="flashcard-hint">轻点卡片翻面查看释义 · 左滑忘 / 右滑过</div>
+    </div>`;
+  const back = `
+    <div class="flashcard-face flashcard-back">
+      <div class="flashcard-back-head">
+        <div>
+          <div class="flashcard-word small">${esc(item.word)}</div>
+          ${ipa ? `<div class="flashcard-ipa">/${esc(ipa)}/</div>` : ''}
+        </div>
+        <button type="button" class="btn small ghost" data-action="speak">🔊 发音</button>
+      </div>
+      <div class="flashcard-label">中文释义</div>
+      <div class="flashcard-meaning">${esc(item.meaning)}</div>
+      ${phraseHtml(item)}
+      ${exampleBlockHtml(item)}
+      ${noteBannerHtml(item.note)}
+      ${partner ? `
+        <button type="button" class="flashcard-partner" data-action="flashcard-compare">
+          <span>形近易混：<b>${esc(partner.word)}</b>（${esc(wordMeaning(partner))}）</span>
+          <span class="brand-link">${p.flashcardCompare ? '收起' : '对比'}</span>
+        </button>
+        ${p.flashcardCompare ? renderConfusableCard(item, partner) : ''}` : ''}
+    </div>`;
+  return `
+    <div class="flashcard-wrap" data-action="flip-card" role="button" tabindex="0" aria-label="闪卡，点击翻面">
+      <div class="flashcard${p.flashcardFlipped ? ' is-flipped' : ''}">
+        ${front}${back}
+      </div>
+    </div>
+    <div class="flashcard-actions">
+      <button type="button" class="btn ghost" data-action="flashcard-forgot">忘了 (左滑)</button>
+      <button type="button" class="btn ghost" data-action="flip-card">${p.flashcardFlipped ? '正面' : '翻面'}</button>
+      <button type="button" class="btn" data-action="flashcard-remembered">记得 (右滑)</button>
+    </div>`;
+}
+
+/** 闪卡手势：左滑＝忘了，右滑＝记得。 */
+function bindFlashcardGestures(el) {
+  if (!el || !('ontouchstart' in window)) return;
+  const card = el.querySelector('.flashcard-wrap');
+  if (!card) return;
+  let start = null;
+  let moved = false;
+  card.addEventListener('touchstart', (event) => {
+    if (event.touches.length !== 1) return;
+    if (event.target.closest('button, input, a')) return;
+    const touch = event.touches[0];
+    start = { x: touch.clientX, y: touch.clientY };
+    moved = false;
+  }, { passive: true });
+  card.addEventListener('touchmove', (event) => {
+    if (!start) return;
+    const touch = event.touches[0];
+    if (Math.abs(touch.clientX - start.x) > 12 || Math.abs(touch.clientY - start.y) > 12) moved = true;
+  }, { passive: true });
+  card.addEventListener('touchend', (event) => {
+    if (!start || moved) { start = null; return; }
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    flashcardSwipeAt = Date.now();
+    settleFlashcard(dx > 0);
+  }, { passive: true });
+  card.addEventListener('touchcancel', () => { start = null; }, { passive: true });
+}
+
 /** 进入新题、或答题后揭晓答案时朗读单词。 */
 function autoplayWord(item) {
   const p = state.practice;
   if (!p || !settings.ttsEnabled()) return;
-  const canHear = p.mode === 'en_zh' || p.mode === 'listen';
+  const canHear = HEARING_MODES.has(item.mode || p.mode);
   if (!canHear && !p.answered) return;
-  const key = `${p.index}:${p.answered ? 'a' : 'q'}`;
+  const key = `${p.index}:${p.answered ? 'a' : 'q'}:${p.items[p.index] ? p.items[p.index].wordId : ''}`;
   if (p.spokenKey === key) return;
   p.spokenKey = key;
   speakWord(item.word);
@@ -847,7 +1195,7 @@ function autoplayWord(item) {
 let speechWarned = false;
 
 function speakWord(text) {
-  const error = speak(text);
+  const error = speak(text, { accent: settings.accent(), rate: settings.speechRate() });
   if (error && !speechWarned) {
     speechWarned = true;
     toast(error);
@@ -860,24 +1208,52 @@ function questionElapsed(p) {
   return Math.max(0, Date.now() - p.questionAt);
 }
 
+/** 答错的题排到本轮末尾再练一次（同一轮同一词只追加一次，和 Android PracticeQueue 一致）。 */
+function requeueWrong(p, item) {
+  if (!p || !item) return;
+  if (p.mode === 'quick' || p.mode === 'flashcard') return;
+  if (!p.requeued) p.requeued = new Set();
+  if (p.requeued.has(item.wordId)) return;
+  p.requeued.add(item.wordId);
+  p.items.push({ ...item });
+}
+
 /** 「我不会」：直接记为答错，进错题本并揭晓答案。 */
 function markUnknown() {
   const p = state.practice;
   if (!p || p.answered) return;
   const item = p.items[p.index];
+  const itemMode = item.mode || p.mode;
   p.answered = true;
   p.choice = null;
+  p.confusedWord = null;
   const elapsedMs = questionElapsed(p);
   p.records.push({
     wordId: item.wordId, word: item.word, meaning: item.meaning,
     answer: item.answer, userAnswer: '我不会', correct: false, elapsedMs,
   });
+  requeueWrong(p, item);
   renderPractice();
   try {
-    repo.answer(item.wordId, p.mode, false, elapsedMs);
+    repo.answer(item.wordId, itemMode, false, elapsedMs);
   } catch (err) {
     toast(err.message);
   }
+}
+
+/** 结束本轮：记录结果并判定新解锁的成就。 */
+function finishPractice(p) {
+  if (!p) return;
+  let newlyUnlocked = [];
+  try { newlyUnlocked = repo.checkAchievements() || []; } catch { /* 成就失败不影响结果 */ }
+  state.result = {
+    mode: p.mode,
+    bookName: p.bookName,
+    records: p.records,
+    newlyUnlocked,
+  };
+  state.practice = null;
+  location.hash = '#/result';
 }
 
 /** 首练时点「不再练习此单词」：直接标成已掌握，移出本轮并跳到下一题。 */
@@ -896,9 +1272,7 @@ function markLearned() {
   // 跳过的正好是最后一题：有答题记录就进结果页，否则回首页
   if (!p.items.length || p.index >= p.items.length) {
     if (p.records.length) {
-      state.result = { mode: p.mode, bookName: p.bookName, records: p.records };
-      state.practice = null;
-      location.hash = '#/result';
+      finishPractice(p);
     } else {
       state.practice = null;
       location.hash = '#/';
@@ -909,6 +1283,10 @@ function markLearned() {
   p.choice = null;
   p.input = '';
   p.spokenKey = '';
+  p.confusedWord = null;
+  p.selfRated = null;
+  p.flashcardFlipped = false;
+  p.flashcardCompare = false;
   p.questionAt = Date.now();
   renderPractice();
 }
@@ -919,25 +1297,37 @@ function renderFeedback(item) {
   const text = ok
     ? `✓ 答对了\n${item.word} — ${item.meaning}`
     : `✗ 正确答案：${item.answer}\n你作答的是：${record ? record.userAnswer : ''}\n${item.word} — ${item.meaning}`;
-  return `<div class="feedback ${ok ? 'ok' : 'no'}">${esc(text)}</div>`;
+  return `<div class="feedback ${ok ? 'ok' : 'no'}">${esc(text)}</div>${renderAnswerExtras(item, record)}`;
 }
 
 async function answerOption(index) {
   const p = state.practice;
   if (!p || p.answered) return;
   const item = p.items[p.index];
+  const itemMode = item.mode || p.mode;
   p.answered = true;
   p.choice = index;
   const correct = index === item.correctOption;
   const userAnswer = item.options[index] || '';
+  const pickedWord = item.optionWords?.[index] || null;
+  let confusedWord = null;
+  if (itemMode === 'confusable') {
+    confusedWord = (pickedWord && pickedWord.id !== item.wordId)
+      ? pickedWord
+      : (item.confusablePartner || null);
+  } else if (!correct && pickedWord && areConfusable(item, pickedWord)) {
+    confusedWord = pickedWord;
+  }
+  p.confusedWord = confusedWord;
   const elapsedMs = questionElapsed(p);
   p.records.push({
     wordId: item.wordId, word: item.word, meaning: item.meaning,
     answer: item.answer, userAnswer, correct, elapsedMs,
   });
+  if (!correct) requeueWrong(p, item);
   renderPractice();
   try {
-    repo.answer(item.wordId, p.mode, correct, elapsedMs);
+    repo.answer(item.wordId, itemMode, correct, elapsedMs);
   } catch (err) {
     toast(err.message);
   }
@@ -947,19 +1337,28 @@ async function submitSpell() {
   const p = state.practice;
   if (!p || p.answered) return;
   const item = p.items[p.index];
+  const itemMode = item.mode || p.mode;
   const input = (document.getElementById('spellInput') || {}).value || p.input || '';
   if (!input.trim()) { toast('先输入你记得的英文'); return; }
   const correct = isAcceptable(input, item.answer, item.accept);
+  const diagnosis = correct ? '' : diagnose(input, item.answer);
+  if (!correct) {
+    p.confusedWord = repo.confusableForInput(item.wordId, input)
+      || (itemMode === 'confusable' ? item.confusablePartner : null);
+  } else {
+    p.confusedWord = itemMode === 'confusable' ? item.confusablePartner : null;
+  }
   const elapsedMs = questionElapsed(p);
   p.answered = true;
   p.input = input;
   p.records.push({
     wordId: item.wordId, word: item.word, meaning: item.meaning,
-    answer: item.answer, userAnswer: input, correct, elapsedMs,
+    answer: item.answer, userAnswer: input, correct, elapsedMs, diagnosis,
   });
+  if (!correct) requeueWrong(p, item);
   renderPractice();
   try {
-    repo.answer(item.wordId, p.mode, correct, elapsedMs);
+    repo.answer(item.wordId, itemMode, correct, elapsedMs);
   } catch (err) {
     toast(err.message);
   }
@@ -972,14 +1371,110 @@ function nextQuestion() {
   p.answered = false;
   p.choice = null;
   p.input = '';
+  p.selfRated = null;
+  p.confusedWord = null;
+  p.flashcardFlipped = false;
+  p.flashcardCompare = false;
+  p.spokenKey = '';
   p.questionAt = Date.now();
   if (p.index >= p.items.length) {
-    state.result = { mode: p.mode, bookName: p.bookName, records: p.records };
-    state.practice = null;
-    location.hash = '#/result';
+    finishPractice(p);
     return;
   }
   renderPractice();
+}
+
+/* ---------- 闪卡 / 自评 / 练习中笔记 ---------- */
+
+let flashcardSwipeAt = 0;
+
+function toggleFlashcardFlip() {
+  const p = state.practice;
+  if (!p || !p.items[p.index]?.flashcard) return;
+  if (Date.now() - flashcardSwipeAt < 320) return;
+  p.flashcardFlipped = !p.flashcardFlipped;
+  renderPractice();
+}
+
+/** 闪卡结算：右滑（记得）记对、左滑（忘了）记错并追加到本轮末尾。 */
+function settleFlashcard(remembered) {
+  const p = state.practice;
+  if (!p) return;
+  const item = p.items[p.index];
+  if (!item || !item.flashcard) return;
+  const elapsedMs = questionElapsed(p);
+  p.records.push({
+    wordId: item.wordId,
+    word: item.word,
+    meaning: item.meaning,
+    answer: item.answer,
+    userAnswer: remembered ? '记得' : '忘记',
+    correct: Boolean(remembered),
+    elapsedMs,
+  });
+  if (!remembered) {
+    if (!p.requeued) p.requeued = new Set();
+    if (!p.requeued.has(item.wordId)) {
+      p.requeued.add(item.wordId);
+      p.items.push({ ...item });
+    }
+  }
+  try {
+    repo.answer(item.wordId, 'flashcard', Boolean(remembered), elapsedMs);
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  p.index += 1;
+  p.answered = false;
+  p.choice = null;
+  p.input = '';
+  p.confusedWord = null;
+  p.selfRated = null;
+  p.flashcardFlipped = false;
+  p.flashcardCompare = false;
+  p.spokenKey = '';
+  p.questionAt = Date.now();
+  if (p.index >= p.items.length) {
+    finishPractice(p);
+    return;
+  }
+  renderPractice();
+}
+
+/** 三档自评：每道题只记一次，避免重复点击不断拉长/缩短间隔。 */
+function submitSelfRating(rating) {
+  const p = state.practice;
+  const item = p && p.items[p.index];
+  if (!p || !item || !p.answered) return;
+  if (p.selfRated) { toast('这道题已自评过了'); return; }
+  if (!settings.selfRatingEnabled()) return;
+  try {
+    repo.rateWord(item.wordId, rating);
+    p.selfRated = rating;
+    renderPractice();
+    const label = (RATING_LIST.find((entry) => entry.key === rating) || {}).label || rating;
+    toast(`已记录「${label}」，复习时间已调整`);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+/** 练习页打开个人笔记编辑。 */
+async function editPracticeNote() {
+  const p = state.practice;
+  const item = p && p.items[p.index];
+  if (!item) return;
+  const note = await editNoteDialog(item.word, item.note);
+  if (note === null) return;
+  try {
+    repo.setNote(item.wordId, note);
+    item.note = String(note || '').trim().slice(0, 300);
+    renderPractice();
+    toast(item.note ? '已保存笔记' : '已清空笔记');
+  } catch (err) {
+    toast(err.message);
+  }
 }
 
 /* ---------- 快速浏览 ---------- */
@@ -1014,6 +1509,8 @@ function quickAdvance() {
 function finishQuick() {
   const p = state.practice;
   if (!p) return;
+  let newlyUnlocked = [];
+  try { newlyUnlocked = repo.checkAchievements() || []; } catch { /* 成就失败不影响结果 */ }
   state.result = {
     mode: 'quick',
     bookName: p.bookName,
@@ -1021,6 +1518,7 @@ function finishQuick() {
     total: p.items.length,
     mastered: p.quickMastered,
     missed: p.quickMissed,
+    newlyUnlocked,
   };
   state.practice = null;
   location.hash = '#/result';
@@ -1121,7 +1619,14 @@ function renderResult() {
   const total = result.records.length;
   const correct = result.records.filter((r) => r.correct).length;
   const percent = total ? Math.round((correct * 100) / total) : 0;
-  const wrong = result.records.filter((r) => !r.correct);
+  const wrong = [];
+  const wrongSeen = new Set();
+  for (const record of result.records.filter((r) => !r.correct)) {
+    if (wrongSeen.has(record.wordId)) continue;
+    wrongSeen.add(record.wordId);
+    wrong.push(record);
+  }
+  const fast = result.records.filter((r) => r.correct && r.elapsedMs > 0 && r.elapsedMs <= 3000).length;
 
   // 这批词练完后的下次复习时间
   const ids = result.records.map((r) => r.wordId);
@@ -1132,9 +1637,15 @@ function renderResult() {
       ${pageHead('练习结果')}
       <div class="card result-card">
         <div class="score">${percent}%</div>
-        <div class="result-detail">答对 ${correct} / ${total} 题 · ${esc(modeLabel(result.mode))} · ${esc(result.bookName)}</div>
+        <div class="result-detail">答对 ${correct} / ${total} 题 · 秒答 ${fast} 题 · ${esc(modeLabel(result.mode))} · ${esc(result.bookName)}</div>
         <div class="bar on-light" style="margin-top:16px"><i style="width:${percent}%"></i></div>
       </div>
+
+      ${(result.newlyUnlocked || []).length ? `
+      <div class="card achievement-unlock">
+        <div class="achievement-unlock-title">新解锁成就</div>
+        ${result.newlyUnlocked.map((item) => `<div class="achievement-unlock-row">★ ${esc(item.title)} — ${esc(item.detail)}</div>`).join('')}
+      </div>` : ''}
 
       ${nextReview.total ? `
       <div class="card review-next">
@@ -1181,6 +1692,12 @@ function renderQuickResult(result) {
         <div class="bar on-light" style="margin-top:16px"><i style="width:${percent}%"></i></div>
       </div>
 
+      ${(result.newlyUnlocked || []).length ? `
+      <div class="card achievement-unlock">
+        <div class="achievement-unlock-title">新解锁成就</div>
+        ${result.newlyUnlocked.map((item) => `<div class="achievement-unlock-row">★ ${esc(item.title)} — ${esc(item.detail)}</div>`).join('')}
+      </div>` : ''}
+
       <div class="card quick-result-stats">
         <div><b>${mastered}</b><span>已掌握，不再出现</span></div>
         <div><b>${missed}</b><span>没掌握，留待再练</span></div>
@@ -1198,7 +1715,7 @@ function renderQuickResult(result) {
 async function retryWrong() {
   const result = state.result;
   if (!result) return;
-  const ids = result.records.filter((r) => !r.correct).map((r) => r.wordId);
+  const ids = [...new Set(result.records.filter((r) => !r.correct).map((r) => r.wordId))];
   if (!ids.length) return;
   state.mode = result.mode;
   await startPractice({ count: ids.length, start: 1, end: Number.MAX_SAFE_INTEGER }, ids);
@@ -1225,7 +1742,7 @@ async function renderList() {
 
   const sortTabs = isMistakes ? `
       <div class="seg-group">
-        ${[['recent', '最近答错'], ['wrong', '错得最多'], ['alpha', '按字母']].map(([key, label]) => `
+        ${[['recent', '最近答错'], ['wrong', '错得最多'], ['due', '最该复习'], ['alpha', '按字母']].map(([key, label]) => `
           <button class="seg${state.mistakeSort === key ? ' on' : ''}" data-action="mistake-sort" data-sort="${key}">${label}</button>`).join('')}
       </div>` : '';
 
@@ -1241,6 +1758,10 @@ async function renderList() {
       ${sortTabs}
       <div class="toolbar-row">
         <input id="searchInput" class="search" placeholder="${isMistakes ? '搜索错题单词或释义' : '搜索单词或释义'}" value="${esc(state.search)}">
+        <select id="posFilterSelect" class="field compact pos-filter" aria-label="按词性筛选">
+          ${[['', '全部词性'], ['n', '名词'], ['v', '动词'], ['adj', '形容词'], ['adv', '副词'], ['prep', '介词']].map(([key, label]) => `
+            <option value="${key}"${state.posFilter === key ? ' selected' : ''}>${label}</option>`).join('')}
+        </select>
       </div>
       <div class="list-meta" id="listMeta">${listMetaText(filter, data, book)}</div>
       <div id="listRows">${listRowsHtml(data, filter, book)}</div>
@@ -1306,10 +1827,14 @@ function bindLongPress() {
 
 async function loadListData(book, filter) {
   if (!book) return { words: [], counts: {} };
+  const byPos = (words) => (state.posFilter
+    ? words.filter((word) => matchesPosFilter(word.pos, state.posFilter))
+    : words);
   if (filter === 'mistakes') {
-    return repo.listMistakes(book.id, { sort: state.mistakeSort, query: state.search || '' });
+    const data = repo.listMistakes(book.id, { sort: state.mistakeSort, query: state.search || '' });
+    return { ...data, words: byPos(data.words) };
   }
-  return { words: repo.listWords(book.id, filter, state.search || '').words, counts: {} };
+  return { words: byPos(repo.listWords(book.id, filter, state.search || '').words), counts: {} };
 }
 
 function listMetaText(filter, data, book) {
@@ -1339,7 +1864,8 @@ function listRowsHtml(data, filter, book) {
       <div class="word-row${filter === 'mistakes' ? ' longpressable' : ''}"${longpress}>
         <div class="idx">${word.index == null ? '' : word.index}</div>
         <div class="body">
-          <div class="w">${esc(word.word)}</div>
+          <div class="w"><button type="button" class="word-link" data-action="word-detail"
+            data-id="${word.id}" title="查看词条详情">${esc(word.word)}</button></div>
           <div class="m">${esc(word.pos ? `${word.pos} ${word.meaning}` : word.meaning)}</div>
           ${extra}
         </div>
@@ -1460,6 +1986,220 @@ async function editWord(id) {
   } catch (err) {
     toast(err.message);
   }
+}
+
+/** 个人笔记编辑弹窗；返回保存后的文本，取消返回 null。清空也返回空字符串。 */
+function editNoteDialog(title, initial = '') {
+  return new Promise((resolve) => {
+    const overlay = openModal(`
+      <div class="about-card note-dialog" style="text-align:left">
+        <h3 style="margin-top:0">${esc(title)} · 助记笔记</h3>
+        <p class="hint" style="margin:0 0 12px">记录词根词缀、熟词僻义、谐音或易错提醒，最多 300 字。</p>
+        <div class="note-templates">
+          ${['词根词缀：', '熟词僻义：', '易错点：', '谐音助记：'].map((tag) => `
+            <button type="button" class="chip-btn" data-tag="${esc(tag)}">+ ${esc(tag.replace('：', ''))}</button>`).join('')}
+        </div>
+        <textarea id="noteInput" class="input note-input" maxlength="300"
+                  placeholder="写下词根词缀、熟词僻义、谐音或易错提醒…">${esc(initial || '')}</textarea>
+        <div class="note-count"><span id="noteCount">${String(initial || '').length}</span> / 300</div>
+        <div class="footer-actions" style="margin-top:14px">
+          <button type="button" class="btn ghost" data-close>取消</button>
+          <button type="button" class="btn" data-note-save>保存笔记</button>
+        </div>
+      </div>`);
+    const input = overlay.querySelector('#noteInput');
+    const count = overlay.querySelector('#noteCount');
+    const syncCount = () => { if (count) count.textContent = String(input.value.length); };
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener('keydown', onKey, true);
+      overlay.remove();
+      resolve(value);
+    };
+    const onKey = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(null);
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    input.addEventListener('input', syncCount);
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) finish(null);
+      if (event.target.closest('[data-close]')) { finish(null); return; }
+      const tag = event.target.closest('[data-tag]');
+      if (tag) {
+        const value = tag.dataset.tag || '';
+        if (!input.value.includes(value)) {
+          input.value = input.value.trim() ? `${input.value.trim()}\n${value}` : value;
+          input.value = input.value.slice(0, 300);
+          syncCount();
+        }
+        input.focus();
+        return;
+      }
+      if (event.target.closest('[data-note-save]')) finish(input.value.trim().slice(0, 300));
+    });
+    setTimeout(() => input.focus(), 0);
+  });
+}
+
+/** 词条详情：双口音音标、搭配、例句、笔记、形近易混词，以及一键练这个词。 */
+async function showWordDetail(wordId) {
+  let word;
+  let confusables = [];
+  try {
+    word = repo.word(wordId);
+    confusables = repo.confusableWords(wordId, 3, true);
+  } catch (err) {
+    toast(err.message);
+    return;
+  }
+  const pair = phoneticsOf(word);
+  let selected = confusables[0] || null;
+  const compareHtml = () => (selected ? renderConfusableCard(word, selected, {
+    title: '形近易混词对比辨析',
+    targetLabel: '目标词',
+    partnerLabel: '易混词',
+  }) : '');
+  const overlay = openModal(`
+    <div class="about-card word-detail-card" style="text-align:left">
+      <div class="word-detail-head">
+        <div>
+          <h3 style="margin:0">${esc(word.word)}</h3>
+          <div class="word-detail-tags">
+            ${word.pos ? `<span class="chip">${esc(word.pos)}</span>` : ''}
+            ${pair.us ? `<span class="chip mute">美 /${esc(pair.us)}/</span>` : ''}
+            ${pair.uk ? `<span class="chip mute">英 /${esc(pair.uk)}/</span>` : ''}
+            ${word.learned ? '<span class="chip ok">已掌握</span>' : ''}
+            ${word.note ? '<span class="chip warm">有笔记</span>' : ''}
+          </div>
+        </div>
+        <div class="word-detail-btns">
+          <button type="button" class="btn small ghost" data-action="detail-speak">🔊 发音</button>
+          <button type="button" class="btn small ghost ${word.starred ? 'star-on' : ''}" data-action="detail-star">${word.starred ? '★ 已星标' : '☆ 星标'}</button>
+        </div>
+      </div>
+      <div class="word-detail-meaning">${esc(word.pos ? `${word.pos} ${word.meaning}` : word.meaning)}</div>
+      ${phraseHtml(word)}
+      ${exampleBlockHtml(word)}
+      ${!word.exampleEn && settings.exampleAiEnabled()
+    ? '<button type="button" class="btn small ghost" data-action="detail-ai-example">AI 生成双语例句</button>'
+    : ''}
+      ${noteBannerHtml(word.note)}
+      ${confusables.length ? `
+        <div class="word-detail-section">形近易混词（点击对比）</div>
+        <div class="detail-chips" id="detailConfusableChips">
+          ${confusables.map((item) => `<button type="button" class="chip-btn${selected && selected.id === item.id ? ' on' : ''}"
+            data-detail-confusable="${item.id}">${esc(item.word)}</button>`).join('')}
+        </div>
+        <div id="detailCompare">${compareHtml()}</div>` : ''}
+      <div class="word-detail-actions">
+        <button type="button" class="btn" data-action="detail-practice">练这个词</button>
+        <button type="button" class="btn ghost" data-action="detail-note">编辑笔记</button>
+        <button type="button" class="btn ghost danger-text" data-action="detail-block">${word.blocked ? '恢复' : '屏蔽'}</button>
+      </div>
+    </div>`);
+
+  const bindSpeak = (root) => {
+    root.querySelectorAll('[data-action="speak-text"]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        speakWord(button.dataset.text || '');
+      });
+    });
+  };
+  bindSpeak(overlay);
+
+  overlay.addEventListener('click', async (event) => {
+    const chip = event.target.closest('[data-detail-confusable]');
+    if (chip) {
+      const id = Number(chip.dataset.detailConfusable);
+      selected = confusables.find((item) => item.id === id) || null;
+      overlay.querySelectorAll('[data-detail-confusable]').forEach((el) => {
+        el.classList.toggle('on', Number(el.dataset.detailConfusable) === id);
+      });
+      const holder = overlay.querySelector('#detailCompare');
+      if (holder) {
+        holder.innerHTML = compareHtml();
+        bindSpeak(holder);
+      }
+      return;
+    }
+    const actionEl = event.target.closest('[data-action]');
+    if (!actionEl) return;
+    const action = actionEl.dataset.action;
+    if (action === 'detail-speak') {
+      speakWord(word.word);
+    } else if (action === 'detail-star') {
+      try {
+        const star = !word.starred;
+        repo.setStar(word.id, star);
+        word = repo.word(word.id);
+        actionEl.classList.toggle('star-on', star);
+        actionEl.textContent = star ? '★ 已星标' : '☆ 星标';
+        toast(star ? '已加星标' : '已取消星标');
+        if (currentRouteName() === 'studied') await renderStudied(); else await refreshList();
+      } catch (err) { toast(err.message); }
+    } else if (action === 'detail-note' || action === 'note') {
+      const note = await editNoteDialog(word.word, word.note);
+      if (note === null) return;
+      try {
+        repo.setNote(word.id, note);
+        word = repo.word(word.id);
+        toast(note ? '已保存笔记' : '已清空笔记');
+        overlay.remove();
+        if (currentRouteName() === 'studied') await renderStudied(); else await refreshList();
+        showWordDetail(word.id);
+      } catch (err) { toast(err.message); }
+    } else if (action === 'detail-ai-example') {
+      if (!settings.exampleAiEnabled()) {
+        toast('请先在 设置 → 实验性功能 中开启 AI 例句生成');
+        return;
+      }
+      actionEl.disabled = true;
+      actionEl.textContent = '正在生成例句…';
+      try {
+        const sentence = await generateExample(word.word, word.pos ? `${word.pos} ${word.meaning}` : word.meaning);
+        repo.setExample(word.id, sentence.en, sentence.zh);
+        word = repo.word(word.id);
+        toast('已生成并保存双语例句');
+        overlay.remove();
+        if (currentRouteName() === 'studied') await renderStudied(); else await refreshList();
+        showWordDetail(word.id);
+      } catch (err) {
+        actionEl.disabled = false;
+        actionEl.textContent = 'AI 生成双语例句';
+        toast(err.message);
+      }
+    } else if (action === 'detail-practice') {
+      overlay.remove();
+      if (!availableModeKeys().includes(state.mode)) state.mode = 'en_zh';
+      await startPractice(
+        { count: 1, start: 1, end: Number.MAX_SAFE_INTEGER },
+        [word.id],
+        'all',
+        word.bookId === state.bookId ? currentBook().name : undefined,
+      );
+    } else if (action === 'detail-block') {
+      try {
+        const next = !word.blocked;
+        repo.setBlocked(word.id, next);
+        await reloadBooks();
+        overlay.remove();
+        toast(next ? `已屏蔽 ${word.word}` : `已恢复 ${word.word}`);
+        if (currentRouteName() === 'studied') await renderStudied(); else await renderList();
+      } catch (err) { toast(err.message); }
+    }
+  });
+}
+
+/** 当前路由名（#/ 后面第一段）。 */
+function currentRouteName() {
+  return location.hash.replace(/^#\/?/, '').split('/')[0] || '';
 }
 
 async function refreshList() {
@@ -1632,7 +2372,8 @@ function studiedRowsHtml(words) {
       <div class="word-row" data-letter="${initialOf(w.word)}">
         <div class="idx">${w.index == null ? '' : w.index}</div>
         <div class="body">
-          <div class="w">${esc(w.word)} ${tag}</div>
+          <div class="w"><button type="button" class="word-link" data-action="word-detail"
+            data-id="${w.id}" title="查看词条详情">${esc(w.word)}</button> ${tag}</div>
           <div class="m">${esc(w.pos ? `${w.pos} ${w.meaning}` : w.meaning)}</div>
           <div class="extra${overdue ? ' overdue' : ''}">${extra}</div>
         </div>
@@ -2462,12 +3203,221 @@ async function renderReport() {
   }
 }
 
+/* ---------- 成就徽章 ---------- */
+
+function formatDateStamp(timestamp) {
+  const d = new Date(timestamp);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+async function renderAchievements() {
+  let data;
+  try {
+    data = repo.achievements();
+  } catch (err) {
+    toast(err.message);
+    data = { items: [], snapshot: {}, newlyUnlocked: [] };
+  }
+  const items = data.items || [];
+  const unlocked = items.filter((item) => item.unlockedAt > 0).length;
+  app.innerHTML = `
+    <div class="center-col wide achievement-page">
+      ${pageHead('成就徽章', '', '#/settings', true)}
+      <section class="achievement-hero">
+        <div class="achievement-hero-label">已获得</div>
+        <div class="achievement-hero-count">${unlocked} / ${items.length}</div>
+        <div class="achievement-hero-sub">答完题自动判定，解锁后不会重复计入</div>
+      </section>
+      <div class="achievement-list">
+        ${items.map((item) => {
+    const isUnlocked = item.unlockedAt > 0;
+    return `
+          <div class="achievement-card${isUnlocked ? ' is-unlocked' : ''}">
+            <div class="achievement-head">
+              <div>
+                <div class="achievement-title">${isUnlocked ? '★ ' : ''}${esc(item.title)}</div>
+                <div class="achievement-detail">${esc(item.detail)}</div>
+              </div>
+              <span class="chip${isUnlocked ? ' ok' : ''}">${isUnlocked ? `解锁于 ${formatDateStamp(item.unlockedAt)}` : `${item.value} / ${item.target}`}</span>
+            </div>
+            <div class="bar on-light achievement-bar"><i style="width:${Math.round((item.progress || 0) * 100)}%"></i></div>
+          </div>`;
+  }).join('')}
+      </div>
+      <div class="hint" style="margin-top:14px">成就按全部词库累计：练过词数、连续打卡、掌握词数、3 秒内答对数。</div>
+    </div>`;
+}
+
+/* ---------- 词汇量自测 ---------- */
+
+function initVocabTest(bookId) {
+  const sample = repo.vocabTestSample(bookId, 30);
+  state.vocabTest = {
+    bookId,
+    words: sample.words,
+    totalPool: sample.totalPool,
+    index: 0,
+    known: 0,
+  };
+}
+
+function renderVocabTest() {
+  const book = currentBook();
+  if (!book) { location.hash = '#/'; return; }
+  if (!state.vocabTest || state.vocabTest.bookId !== book.id) initVocabTest(book.id);
+  const test = state.vocabTest;
+  if (!test.words.length) {
+    app.innerHTML = `
+      <div class="center-col">
+        ${pageHead('词汇量自测', '', '#/settings', true)}
+        <div class="empty">当前词库暂无足够词条</div>
+      </div>`;
+    return;
+  }
+  const total = test.words.length;
+  if (test.index >= total) {
+    const estimated = Math.trunc(test.totalPool * (test.known / total));
+    app.innerHTML = `
+      <div class="center-col vocab-test-page">
+        ${pageHead('词汇量自测', '', '#/settings', true)}
+        <div class="card vocab-result">
+          <div class="vocab-result-label">估算词汇量</div>
+          <div class="vocab-result-number">${estimated} <span>词</span></div>
+          <div class="vocab-result-sub">样本 ${total} 词中认识 ${test.known} 词（当前词库总计 ${test.totalPool} 词）</div>
+        </div>
+        <div class="footer-actions" style="margin-top:20px">
+          <button class="btn" data-action="vocab-restart">再测一次</button>
+          <button class="btn ghost" data-action="back" data-back="#/settings">返回设置</button>
+        </div>
+      </div>`;
+    return;
+  }
+  const word = test.words[test.index];
+  const pair = phoneticsOf(word);
+  const ipa = settings.accent() === 'UK' ? (pair.uk || pair.us) : (pair.us || pair.uk);
+  const percent = Math.round(((test.index + 1) / total) * 100);
+  app.innerHTML = `
+    <div class="center-col vocab-test-page">
+      ${pageHead('词汇量自测', `${speechSupported() ? `<button class="icon-btn" data-action="vocab-speak" title="朗读">🔊</button>` : ''}`, '#/settings', true)}
+      <div class="vocab-progress-text">第 ${test.index + 1} / ${total} 词 · 逐词判断是否认识</div>
+      <div class="bar on-light"><i style="width:${percent}%"></i></div>
+      <div class="card vocab-word-card">
+        <div class="vocab-word">${esc(word.word)}</div>
+        ${word.pos ? `<div class="vocab-pos">${esc(word.pos)}</div>` : ''}
+        ${ipa ? `<div class="vocab-ipa">/${esc(ipa)}/</div>` : ''}
+        <div class="hint" style="margin-top:14px">只凭印象判断，不必回忆完整释义</div>
+      </div>
+      <div class="vocab-actions">
+        <button class="btn ghost" data-action="vocab-unknown">不认识</button>
+        <button class="btn" data-action="vocab-known">认识</button>
+      </div>
+    </div>`;
+}
+
+/* ---------- 快速筛选组卷 ---------- */
+
+const CUSTOM_QUIZ_SOURCES = [
+  ['unlearned', '仅未学新词'],
+  ['starred', '仅星标'],
+  ['mistakes_all', '全部错题'],
+  ['mistakes_7d', '近 7 天错题'],
+  ['difficult', '难词低熟练'],
+  ['with_note', '带助记笔记'],
+  ['all', '整本词库'],
+];
+
+async function renderCustomQuiz() {
+  const book = currentBook();
+  if (!book) { location.hash = '#/'; return; }
+  const cq = state.customQuiz;
+  if (!availableModeKeys().includes(cq.mode)) cq.mode = availableModeKeys()[0] || 'en_zh';
+  const limit = [10, 20, 30, 50, 100].includes(cq.limit) ? cq.limit : 20;
+  let result = { ids: [], matched: 0 };
+  try {
+    result = repo.customQuiz({
+      bookId: book.id,
+      source: cq.source,
+      excludeKnown: cq.excludeKnown,
+      posFilter: cq.posFilter,
+      shuffleOrder: cq.shuffleOrder,
+    }, limit);
+  } catch (err) {
+    toast(err.message);
+  }
+  app.innerHTML = `
+    <div class="center-col wide custom-quiz-page">
+      ${pageHead('快速筛选组卷', '', '#/', true)}
+      <div class="hint" style="margin-bottom:12px">词库：${esc(book.name)} · 多条件组合精准开练</div>
+      <div class="card settings">
+        <div class="line">
+          <div><div class="title">词源范围</div><small>先选定从哪些词里抽</small></div>
+          <select id="customSource" class="field compact custom-select">
+            ${CUSTOM_QUIZ_SOURCES.map(([key, label]) => `<option value="${key}"${cq.source === key ? ' selected' : ''}>${label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="divider"></div>
+        <div class="line">
+          <div><div class="title">词性限定</div><small>动词筛选会包含 vt./vi.</small></div>
+          <select id="customPos" class="field compact custom-select">
+            ${[['', '全部'], ['n', '名词'], ['v', '动词'], ['adj', '形容词'], ['adv', '副词'], ['prep', '介词']].map(([key, label]) => `<option value="${key}"${cq.posFilter === key ? ' selected' : ''}>${label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="divider"></div>
+        <div class="line">
+          <div><div class="title">组卷题型</div><small>只出当前可用的题型</small></div>
+          <select id="customMode" class="field compact custom-select">
+            ${availableModeKeys().map((key) => `<option value="${key}"${cq.mode === key ? ' selected' : ''}>${esc((state.modes[key] || {}).label || key)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="divider"></div>
+        <div class="line">
+          <div><div class="title">抽取题量</div><small>命中 ${result.matched} 词</small></div>
+          <select id="customLimit" class="field compact custom-select">
+            ${[10, 20, 30, 50, 100].map((n) => `<option value="${n}"${limit === n ? ' selected' : ''}>${n} 词</option>`).join('')}
+          </select>
+        </div>
+        <div class="divider"></div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="title">排除已掌握单词</div>
+            <small>专注未掌握或待巩固词汇</small>
+          </div>
+          <label class="switch">
+            <input id="customExcludeKnown" type="checkbox" ${cq.excludeKnown ? 'checked' : ''}>
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </label>
+        </div>
+        <div class="setting-row" style="padding-bottom:0">
+          <div class="setting-text">
+            <div class="title">随机乱序出题</div>
+            <small>关闭则按词库自然顺序抽取</small>
+          </div>
+          <label class="switch">
+            <input id="customShuffle" type="checkbox" ${cq.shuffleOrder ? 'checked' : ''}>
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </label>
+        </div>
+      </div>
+      <div class="custom-quiz-summary">
+        <span class="chip">命中 ${result.matched} 词</span>
+        <span class="chip${result.ids.length ? ' ok' : ''}">本次开练 ${result.ids.length} 词</span>
+      </div>
+      <button class="btn block" style="margin-top:14px" data-action="custom-start" ${result.ids.length ? '' : 'disabled'}>
+        ${result.ids.length ? `立即开练 (${result.ids.length} 词)` : '暂无匹配单词'}
+      </button>
+    </div>`;
+}
+
 /* ---------- 设置 ---------- */
 
 async function renderSettings() {
   const version = (state.about && state.about.version) || repo.VERSION;
   const pref = themePref();
   const backupStatus = await backupStatusText();
+  const quota = settings.dailyQuotas();
+  const examSet = settings.examDate() > 0;
+  const examDays = settings.examDaysLeft();
+  const accentNow = settings.accent();
   app.innerHTML = `
     <div class="center-col wide settings-page">
       ${pageHead('设置', themeToggleHtml(pref), '#/', true)}
@@ -2511,6 +3461,78 @@ async function renderSettings() {
                 <input id="quickCountInput" class="input narrow" type="number" min="${settings.QUICK_COUNT_MIN}" max="${settings.QUICK_COUNT_MAX}" value="${settings.quickCount()}">
                 <span class="unit">词</span>
               </div>
+            </div>
+            <div class="divider"></div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">每日学习包题量</div>
+                <small>到期复习 ${quota.review} / 错题 ${quota.mistake} / 新词 ${quota.new} 题，今日学习包按它组合</small>
+              </div>
+              <button class="btn small ghost" data-action="open-quotas">调整</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">考试倒计时</div>
+                <small>${examSet
+    ? `${esc(settings.examName() || '考试倒计时')} · ${examDays > 0 ? `还剩 ${examDays} 天` : '考试日期已过'}`
+    : '设置考试名称与日期，首页给出每日建议词量'}</small>
+              </div>
+              <button class="btn small ghost" data-action="open-exam">${examSet ? '修改' : '设置'}</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">答完题后自评</div>
+                <small>答完可标 认识 / 模糊 / 忘了，用于调整下次复习时间</small>
+              </div>
+              <label class="switch" title="答完题后自评">
+                <input id="selfRatingInput" type="checkbox" ${settings.selfRatingEnabled() ? 'checked' : ''}>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">口音偏好</div>
+                <small>影响音标显示与朗读发音</small>
+              </div>
+              <button class="btn small ghost" data-action="toggle-accent" id="accentBtn">${accentNow === 'UK' ? '英式 UK' : '美式 US'}</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">朗读语速</div>
+                <small>系统语音的朗读速度</small>
+              </div>
+              <select id="speechRateInput" class="field compact rate-select" aria-label="朗读语速">
+                ${settings.SPEECH_RATES.map((rate) => `<option value="${rate}"${Math.abs(settings.speechRate() - rate) < 0.01 ? ' selected' : ''}>${rate}×</option>`).join('')}
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">每日复习提醒</div>
+                <small>网页版仅在页面打开时提醒；固定时间检查到期复习</small>
+              </div>
+              <div class="setting-actions">
+                <select id="reminderHourInput" class="field compact rate-select" aria-label="提醒时间">
+                  ${settings.REMINDER_HOURS.map((hour) => `<option value="${hour}"${settings.reminderHour() === hour ? ' selected' : ''}>${String(hour).padStart(2, '0')}:00</option>`).join('')}
+                </select>
+                <label class="switch" title="每日复习提醒">
+                  <input id="reminderInput" type="checkbox" ${settings.reminderEnabled() ? 'checked' : ''}>
+                  <span class="switch-track"><span class="switch-thumb"></span></span>
+                </label>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">词汇量自测</div>
+                <small>抽取 30 个词自评，估算当前词库的词汇量</small>
+              </div>
+              <button class="btn small ghost" data-action="vocab-test">开始自测</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">成就徽章</div>
+                <small>连续打卡、掌握词数、快速答对可解锁</small>
+              </div>
+              <button class="btn small ghost" data-action="achievements">查看</button>
             </div>
             <div class="divider"></div>
             <div class="setting-row">
@@ -2610,6 +3632,16 @@ async function renderSettings() {
                 <span class="switch-track"><span class="switch-thumb"></span></span>
               </label>
             </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">AI 生成双语例句</div>
+                <small>词条详情里可为没有例句的单词在线生成英文与中文例句并缓存到本机；关闭后不联网</small>
+              </div>
+              <label class="switch" title="开启 AI 例句生成">
+                <input id="exampleAiInput" type="checkbox" ${settings.exampleAiEnabled() ? 'checked' : ''}>
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </label>
+            </div>
             <div class="setting-row" style="padding-bottom:0">
               <div class="setting-text">
                 <div class="title">干扰项变化</div>
@@ -2653,6 +3685,15 @@ async function renderSettings() {
                 <small>GPLv3，词库来自开源项目</small>
               </div>
               <a class="btn small ghost" href="https://github.com/SpeakerC/worddrill-web/blob/main/LICENSE" target="_blank" rel="noopener">查看</a>
+            </div>
+            <div class="setting-row">
+              <div class="setting-text">
+                <div class="title">配色方案</div>
+                <small>${esc((PALETTES[palettePref()] || PALETTES.indigo).label)} · ${esc((PALETTES[palettePref()] || PALETTES.indigo).subtitle)}</small>
+              </div>
+              <select id="paletteSelect" class="field compact palette-select" aria-label="配色方案">
+                ${Object.entries(PALETTES).map(([key, item]) => `<option value="${key}"${palettePref() === key ? ' selected' : ''}>${esc(item.label)}</option>`).join('')}
+              </select>
             </div>
             <div class="setting-row" style="padding-bottom:0">
               <div class="setting-text">
@@ -2907,7 +3948,7 @@ function chooseMode(title) {
       <div class="about-card" style="text-align:left">
         <h3 style="margin-top:0">${esc(title)}</h3>
         <div class="mode-list">
-          ${Object.keys(state.modes).map((key) => {
+          ${availableModeKeys().map((key) => {
     const info = state.modes[key] || {};
     return `<button class="mode" data-mode="${key}">
               <span><b>${esc(info.label || key)}</b><small>${esc(info.desc || '')}</small></span>
@@ -2926,6 +3967,132 @@ function chooseMode(title) {
       if (event.target === overlay) { overlay.remove(); resolve(''); }
     });
   });
+}
+
+/** 每日学习包三类配额（到期复习 / 错题 / 新词）。 */
+function askQuotas() {
+  return new Promise((resolve) => {
+    const quota = settings.dailyQuotas();
+    const overlay = openModal(`
+      <div class="about-card" style="text-align:left">
+        <h3 style="margin-top:0">每日学习包题量</h3>
+        <p class="hint" style="margin:0 0 12px">自定义到期复习、错题巩固与新词的单日配额，0 表示该类别不出。</p>
+        <label class="hint" for="quotaReviewInput">到期复习配额（0 – ${settings.QUOTA_MAX}）</label>
+        <input id="quotaReviewInput" class="input" type="number" min="0" max="${settings.QUOTA_MAX}" value="${quota.review}">
+        <label class="hint" for="quotaMistakeInput" style="display:block;margin-top:12px">错题配额（0 – ${settings.QUOTA_MAX}）</label>
+        <input id="quotaMistakeInput" class="input" type="number" min="0" max="${settings.QUOTA_MAX}" value="${quota.mistake}">
+        <label class="hint" for="quotaNewInput" style="display:block;margin-top:12px">新词配额（0 – ${settings.QUOTA_MAX}）</label>
+        <input id="quotaNewInput" class="input" type="number" min="0" max="${settings.QUOTA_MAX}" value="${quota.new}">
+        <div class="footer-actions" style="margin-top:18px">
+          <button type="button" class="btn ghost" data-close>取消</button>
+          <button type="button" class="btn" data-quota-save>保存配额</button>
+        </div>
+      </div>`);
+    overlay.querySelector('[data-quota-save]').addEventListener('click', async () => {
+      const read = (id) => Number(overlay.querySelector(id).value);
+      const values = { review: read('#quotaReviewInput'), mistake: read('#quotaMistakeInput'), new: read('#quotaNewInput') };
+      if (Object.values(values).some((value) => !Number.isFinite(value) || value < settings.QUOTA_MIN || value > settings.QUOTA_MAX)) {
+        toast(`配额请填 ${settings.QUOTA_MIN} – ${settings.QUOTA_MAX}`);
+        return;
+      }
+      const saved = settings.setDailyQuotas(values);
+      overlay.remove();
+      toast(`学习包配额已保存：复习 ${saved.review} / 错题 ${saved.mistake} / 新词 ${saved.new}`);
+      if (currentRouteName() === 'settings') await renderSettings();
+      resolve(saved);
+    });
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay || event.target.closest('[data-close]')) resolve(null);
+    });
+  });
+}
+
+/** 考试倒计时：名称 + 距离考试天数（0 清除）。 */
+function askExam() {
+  return new Promise((resolve) => {
+    const days = settings.examDate() > Date.now()
+      ? Math.ceil((settings.examDate() - Date.now()) / 86400000)
+      : 30;
+    const overlay = openModal(`
+      <div class="about-card" style="text-align:left">
+        <h3 style="margin-top:0">考试倒计时</h3>
+        <p class="hint" style="margin:0 0 12px">设置考试节点，首页会自动计算剩余天数与每日建议词量。</p>
+        <label class="hint" for="examNameInput">考试名称（如 高考 / 四级）</label>
+        <input id="examNameInput" class="input" maxlength="40" placeholder="考试名称" value="${esc(settings.examName())}">
+        <label class="hint" for="examDaysInput" style="display:block;margin-top:12px">距离考试天数（填 0 表示清除）</label>
+        <input id="examDaysInput" class="input" type="number" min="0" max="9999" value="${days}">
+        <div class="footer-actions" style="margin-top:18px">
+          <button type="button" class="btn ghost" data-close>取消</button>
+          <button type="button" class="btn" data-exam-save>保存设置</button>
+        </div>
+      </div>`);
+    overlay.querySelector('[data-exam-save]').addEventListener('click', async () => {
+      const name = overlay.querySelector('#examNameInput').value.trim();
+      const dayCount = Number(overlay.querySelector('#examDaysInput').value);
+      if (!Number.isFinite(dayCount) || dayCount < 0 || dayCount > 9999 || !Number.isInteger(dayCount)) {
+        toast('天数请填 0 – 9999 的整数');
+        return;
+      }
+      if (dayCount <= 0) {
+        settings.setExam('', 0);
+      } else {
+        const target = new Date();
+        target.setHours(0, 0, 0, 0);
+        target.setDate(target.getDate() + dayCount);
+        settings.setExam(name, target.getTime());
+      }
+      overlay.remove();
+      toast(dayCount > 0 ? `考试倒计时已设置：还剩 ${dayCount} 天` : '已清除考试倒计时');
+      if (currentRouteName() === 'settings') await renderSettings();
+      resolve(true);
+    });
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay || event.target.closest('[data-close]')) resolve(null);
+    });
+  });
+}
+
+/* ---------- 每日复习提醒（网页只在页面打开时运行） ---------- */
+
+let reminderTimer = 0;
+
+function nextReminderTimestamp(hour, now = Date.now()) {
+  const target = new Date(now);
+  target.setHours(hour, 0, 0, 0);
+  if (target.getTime() <= now) target.setDate(target.getDate() + 1);
+  return target.getTime();
+}
+
+function showReviewReminder() {
+  let due = 0;
+  try { due = repo.dueReview(0, 'due').stats.due; } catch { /* 没数据 */ }
+  if (!due) return;
+  try {
+    const notice = new Notification('复习提醒', {
+      body: `今天有 ${due} 个单词到期`,
+      icon: './icon.png',
+      tag: 'worddrill-review',
+    });
+    notice.onclick = () => {
+      window.focus();
+      location.hash = '#/';
+      notice.close();
+    };
+  } catch (err) {
+    console.warn('复习提醒发送失败：', err);
+  }
+}
+
+/** 预约下一次提醒；浏览器只在页面打开时才能触发，关闭页面不会后台提醒。 */
+function setupReviewReminder() {
+  if (reminderTimer) { clearTimeout(reminderTimer); reminderTimer = 0; }
+  if (!settings.reminderEnabled()) return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const delay = Math.max(0, nextReminderTimestamp(settings.reminderHour()) - Date.now());
+  reminderTimer = setTimeout(() => {
+    showReviewReminder();
+    setupReviewReminder();
+  }, delay);
 }
 
 function askGoal() {
@@ -3072,6 +4239,108 @@ app.addEventListener('click', async (event) => {
       break;
     case 'start':
       await startPracticeFromHome();
+      break;
+    case 'start-pack':
+      await startDailyPack();
+      break;
+    case 'custom-quiz':
+      location.hash = '#/custom-quiz';
+      break;
+    case 'custom-start': {
+      const book = currentBook();
+      if (!book) break;
+      const cq = state.customQuiz;
+      let data;
+      try {
+        data = repo.customQuiz({
+          bookId: book.id,
+          source: cq.source,
+          excludeKnown: cq.excludeKnown,
+          posFilter: cq.posFilter,
+          shuffleOrder: cq.shuffleOrder,
+        }, cq.limit);
+      } catch (err) { toast(err.message); break; }
+      if (!data.ids.length) { toast('没有符合条件的单词'); break; }
+      state.mode = cq.mode;
+      prefs.set('worddrill.mode', state.mode);
+      await startPractice(
+        { count: data.ids.length, start: 1, end: Number.MAX_SAFE_INTEGER },
+        data.ids,
+        'all',
+        '自选组卷',
+      );
+      break;
+    }
+    case 'open-quotas':
+      await askQuotas();
+      break;
+    case 'open-exam':
+      await askExam();
+      break;
+    case 'toggle-accent': {
+      const next = settings.accent() === 'UK' ? 'US' : 'UK';
+      settings.setAccent(next);
+      const label = next === 'UK' ? '英式 UK' : '美式 US';
+      if (target.id === 'accentBtn') target.textContent = label;
+      if (currentRouteName() === 'settings') await renderSettings();
+      toast(`发音与音标已切换为${label}`);
+      break;
+    }
+    case 'achievements':
+      location.hash = '#/achievements';
+      break;
+    case 'vocab-test':
+      state.vocabTest = null;
+      location.hash = '#/vocab-test';
+      break;
+    case 'vocab-known':
+    case 'vocab-unknown': {
+      const test = state.vocabTest;
+      if (!test) break;
+      if (action === 'vocab-known') test.known += 1;
+      test.index += 1;
+      renderVocabTest();
+      break;
+    }
+    case 'vocab-restart': {
+      const book = currentBook();
+      if (book) initVocabTest(book.id);
+      renderVocabTest();
+      break;
+    }
+    case 'vocab-speak': {
+      const test = state.vocabTest;
+      const word = test && test.words[test.index];
+      if (word) speakWord(word.word);
+      break;
+    }
+    case 'word-detail':
+      await showWordDetail(Number(target.dataset.id));
+      break;
+    case 'flip-card':
+      toggleFlashcardFlip();
+      break;
+    case 'flashcard-forgot':
+      flashcardSwipeAt = Date.now();
+      settleFlashcard(false);
+      break;
+    case 'flashcard-remembered':
+      flashcardSwipeAt = Date.now();
+      settleFlashcard(true);
+      break;
+    case 'flashcard-compare': {
+      const p = state.practice;
+      if (p) { p.flashcardCompare = !p.flashcardCompare; renderPractice(); }
+      break;
+    }
+    case 'self-rate':
+      submitSelfRating(target.dataset.rating);
+      break;
+    case 'note':
+      await editPracticeNote();
+      break;
+    case 'speak-text':
+      speakWord(target.dataset.text || '');
       break;
     case 'list':
       state.listFilter = 'all';
@@ -3350,7 +4619,7 @@ app.addEventListener('click', async (event) => {
   }
 });
 
-app.addEventListener('change', (event) => {
+app.addEventListener('change', async (event) => {
   if (event.target.id === 'goalInput') {
     const value = Number(event.target.value);
     if (!Number.isFinite(value) || value < settings.GOAL_MIN || value > settings.GOAL_MAX) {
@@ -3370,6 +4639,10 @@ app.addEventListener('change', (event) => {
   if (event.target.id === 'ttsInput') {
     settings.setTtsEnabled(event.target.checked);
     if (event.target.checked) speakWord('hello');
+    if (!event.target.checked && TTS_MODES.has(state.mode)) {
+      state.mode = 'en_zh';
+      prefs.set('worddrill.mode', state.mode);
+    }
     toast(event.target.checked ? '已开启朗读' : '已关闭朗读');
   }
   if (event.target.id === 'autobackupInput') {
@@ -3398,6 +4671,89 @@ app.addEventListener('change', (event) => {
   if (event.target.id === 'smartParseInput') {
     settings.setSmartParseEnabled(event.target.checked);
     toast(event.target.checked ? '已开启 AI 智能整理，导入页可用' : '已关闭 AI 智能整理');
+  }
+  if (event.target.id === 'exampleAiInput') {
+    settings.setExampleAiEnabled(event.target.checked);
+    toast(event.target.checked ? '已开启 AI 例句生成，可在词条详情里使用' : '已关闭 AI 例句生成');
+  }
+  if (event.target.id === 'selfRatingInput') {
+    settings.setSelfRatingEnabled(event.target.checked);
+    toast(event.target.checked ? '已开启答完题后自评' : '已关闭答完题后自评');
+  }
+  if (event.target.id === 'speechRateInput') {
+    const value = settings.setSpeechRate(event.target.value);
+    toast(`朗读语速 ${value}×`);
+  }
+  if (event.target.id === 'paletteSelect') {
+    const value = setPalette(event.target.value);
+    toast(`配色方案：${(PALETTES[value] || PALETTES.indigo).label}`);
+    if (currentRouteName() === 'settings') await renderSettings();
+  }
+  if (event.target.id === 'reminderHourInput') {
+    const hour = settings.setReminderHour(event.target.value);
+    if (settings.reminderEnabled()) setupReviewReminder();
+    toast(`每日提醒时间：${String(hour).padStart(2, '0')}:00`);
+  }
+  if (event.target.id === 'reminderInput') {
+    if (event.target.checked) {
+      if (typeof Notification === 'undefined') {
+        event.target.checked = false;
+        settings.setReminderEnabled(false);
+        toast('当前浏览器不支持通知');
+      } else {
+        let permission = Notification.permission;
+        if (permission === 'default') {
+          try { permission = await Notification.requestPermission(); } catch { permission = 'denied'; }
+        }
+        if (permission !== 'granted') {
+          event.target.checked = false;
+          settings.setReminderEnabled(false);
+          setupReviewReminder();
+          toast('未获得通知权限，无法开启提醒');
+        } else {
+          settings.setReminderEnabled(true);
+          setupReviewReminder();
+          toast('已开启每日复习提醒（需保持页面打开）');
+        }
+      }
+    } else {
+      settings.setReminderEnabled(false);
+      setupReviewReminder();
+      toast('已关闭每日复习提醒');
+    }
+  }
+  if (event.target.id === 'customSource') {
+    state.customQuiz.source = event.target.value;
+    await renderCustomQuiz();
+  }
+  if (event.target.id === 'customPos') {
+    state.customQuiz.posFilter = event.target.value;
+    await renderCustomQuiz();
+  }
+  if (event.target.id === 'customMode') {
+    state.customQuiz.mode = event.target.value;
+    state.mode = event.target.value;
+    prefs.set('worddrill.mode', state.mode);
+    await renderCustomQuiz();
+  }
+  if (event.target.id === 'customLimit') {
+    state.customQuiz.limit = Number(event.target.value) || 20;
+    await renderCustomQuiz();
+  }
+  if (event.target.id === 'customExcludeKnown') {
+    state.customQuiz.excludeKnown = event.target.checked;
+    await renderCustomQuiz();
+  }
+  if (event.target.id === 'customShuffle') {
+    state.customQuiz.shuffleOrder = event.target.checked;
+    await renderCustomQuiz();
+  }
+  if (event.target.id === 'posFilterSelect') {
+    state.posFilter = event.target.value || '';
+    state.listLimit = LIST_PAGE;
+    if (location.hash.includes('list') || location.hash.includes('starred') || location.hash.includes('mistakes')) {
+      await renderList();
+    }
   }
   if (event.target.closest('[data-import-field]')) commitImportEdit();
 });
@@ -3440,6 +4796,27 @@ document.addEventListener('keydown', (event) => {
     return;
   }
 
+  if (p.mode === 'flashcard') {
+    if (!typing && event.key === 'ArrowLeft') {
+      event.preventDefault();
+      flashcardSwipeAt = Date.now();
+      settleFlashcard(false);
+      return;
+    }
+    if (!typing && event.key === 'ArrowRight') {
+      event.preventDefault();
+      flashcardSwipeAt = Date.now();
+      settleFlashcard(true);
+      return;
+    }
+    if (!typing && (event.key === ' ' || event.key === 'Enter')) {
+      event.preventDefault();
+      toggleFlashcardFlip();
+      return;
+    }
+    return;
+  }
+
   if (/^[1-4]$/.test(event.key) && !p.answered && !typing) {
     answerOption(Number(event.key) - 1);
     return;
@@ -3476,7 +4853,7 @@ async function registerServiceWorker() {
 
 /** 安卓 APK 的版本与下载地址，设置页和首页底部的下载按钮共用。 */
 function androidApkUrl() {
-  const version = '1.6.8';
+  const version = '2.0.0-rc1';
   return {
     version,
     url: `https://gitee.com/MTeaCase/worddrill/releases/download/v${version}/WordDrill-${version}.apk`,
@@ -3497,24 +4874,3 @@ boot().catch((err) => {
     <h2>启动失败</h2><p>${esc(err.message)}</p>
     <p class="hint">确认浏览器允许本地存储后刷新重试。</p></div>`;
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
