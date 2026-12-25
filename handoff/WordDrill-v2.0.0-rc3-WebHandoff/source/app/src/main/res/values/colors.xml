@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        配色：Material 3 Expressive 的「色调容器 + 高饱和主色」，参照 HarmonyOS 官网那种
+        亮蓝 + 大留白的观感。primary 用于图标/动作，容器色只做底板，避免整页发灰。
+    -->
+    <color name="brand">#2A5BE8</color>
+    <color name="brand_dark">#13205E</color>
+    <color name="brand_container">#DFE7FF</color>
+    <color name="brand_soft">#EDF1FF</color>
+    <color name="accent">#C97A00</color>
+    <color name="star">#B26A00</color>
+    <color name="bg">#F2F4FA</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_variant">#F1F3FA</color>
+    <!-- 卡片里再嵌一层的底板（分段小卡、进度槽），比 surface 略深一点点 -->
+    <color name="surface_container">#F7F9FE</color>
+    <color name="text_primary">#111318</color>
+    <color name="text_secondary">#565D70</color>
+    <!-- 提示文字要满足 4.5:1（在 bg 上是 4.78，在 surface_variant 上是 4.70） -->
+    <color name="text_hint">#656D7C</color>
+    <color name="divider">#E7EAF3</color>
+    <!-- 辅色：淡紫 / 青 / 黄 / 薄荷绿。主色仍是蓝，这几种只做图标底板和点缀 -->
+    <color name="violet">#6C63F0</color>
+    <color name="violet_container">#EAE6FF</color>
+    <color name="cyan">#0F8FA8</color>
+    <color name="cyan_container">#DCF6FA</color>
+    <color name="mint_container">#E4F6EC</color>
+    <color name="mint">#187A4B</color>
+    <!-- 液态玻璃：半透明白卡 + 半透明白描边，放在渐变背景上会透出底色 -->
+    <color name="glass_card">#CCFFFFFF</color>
+    <color name="glass_dialog">#F7FFFFFF</color>
+    <color name="glass_stroke">#A6FFFFFF</color>
+    <color name="glass_sheen">#59FFFFFF</color>
+    <!-- 页面背景：上冷下暖的极浅渐变 + 两团光晕（参考 biodrill 的沉浸光感背景） -->
+    <color name="window_start">#F7FAFF</color>
+    <color name="window_center">#EEF4FE</color>
+    <color name="window_end">#FBF9F4</color>
+    <color name="bloom_cool">#3A6E8BFF</color>
+    <color name="bloom_warm">#2AC97A00</color>
+    <!-- 状态栏 / 导航栏取渐变两端的颜色，和背景接得上 -->
+    <color name="bg_top">#F7FAFF</color>
+    <color name="bg_bottom">#FBF9F4</color>
+    <!-- 语义底板：暖色（提醒/考试/成就）、绿色（备份数据）、红色（删除） -->
+    <color name="warm_bg">#FBEFD9</color>
+    <!-- 语义色同时用于「文字 / 描边 / 底色 + 白字」，所以取值要保证白字和正文都够看 -->
+    <color name="correct">#187A4B</color>
+    <color name="correct_bg">#E4F6EC</color>
+    <color name="wrong">#B93636</color>
+    <color name="wrong_bg">#FDEBEB</color>
+    <!-- 语义色徽章上的字母：浅色下白字，深色下换深字（深色模式语义色是浅色） -->
+    <color name="on_correct">#FFFFFF</color>
+    <color name="on_wrong">#FFFFFF</color>
+    <color name="warn">#A8620A</color>
+    <color name="white">#FFFFFF</color>
+    <!-- hero 卡片：浅色用品牌蓝配白字，深色用深底配浅字，避免夜间白字压浅蓝 -->
+    <color name="hero_bg">#4553E4</color>
+    <color name="hero_bg_deep">#6A4BE8</color>
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_sub">#EDF0FF</color>
+    <!-- 描边色：比 Material 默认的灰紫更干净，留给输入框和关闭态开关 -->
+    <color name="outline">#8A93A8</color>
+</resources>

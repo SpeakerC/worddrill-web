@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 书架上一排书：练过 500 个词 -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M5,7.2h2.8V18H5zM8.6,7.2h2.8V18H8.6zM12.2,7.2h2.8V18h-2.8zM15.8,7.2h2.8V18h-2.8zM3.4,18.8h17.2v1.4H3.4z" />
+</vector>

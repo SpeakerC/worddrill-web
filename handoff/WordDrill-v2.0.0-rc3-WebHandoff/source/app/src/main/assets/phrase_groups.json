@@ -1,0 +1,362 @@
+[
+  {"head":"turn","items":[
+    {"en":"turn down","zh":"拒绝；调小","exEn":"She ____ the invitation politely.","exZh":"她礼貌地拒绝了邀请。"},
+    {"en":"turn up","zh":"出现；调大","exEn":"He finally ____ half an hour late.","exZh":"他最终迟到了半小时才出现。"},
+    {"en":"turn out","zh":"结果是；证明是","exEn":"The plan ____ to be a great success.","exZh":"这个计划结果非常成功。"},
+    {"en":"turn over","zh":"移交；翻阅","exEn":"He will ____ the key to the new manager.","exZh":"他将把钥匙移交给新经理。"}
+  ]},
+  {"head":"take","items":[
+    {"en":"take off","zh":"起飞；脱下；突然成功","exEn":"The plane will ____ in ten minutes.","exZh":"飞机十分钟后起飞。"},
+    {"en":"take up","zh":"开始从事；占据","exEn":"Learning painting will ____ much of your spare time.","exZh":"学画画会占据你很多业余时间。"},
+    {"en":"take over","zh":"接管；接任","exEn":"She is ready to ____ her father's business.","exZh":"她准备接管父亲的生意。"},
+    {"en":"take in","zh":"吸收；理解；欺骗","exEn":"I could hardly ____ what he was saying.","exZh":"我几乎无法理解他说的话。"}
+  ]},
+  {"head":"put","items":[
+    {"en":"put off","zh":"推迟；延期","exEn":"We had to ____ the meeting until Friday.","exZh":"我们不得不把会议推迟到周五。"},
+    {"en":"put out","zh":"扑灭；发布","exEn":"Firefighters quickly ____ the wildfire.","exZh":"消防员迅速扑灭了野火。"},
+    {"en":"put up","zh":"张贴；搭建；提供住宿","exEn":"They decided to ____ a notice on the wall.","exZh":"他们决定在墙上张贴一则通知。"},
+    {"en":"put away","zh":"收起来；放好","exEn":"Please ____ your books before dinner.","exZh":"晚饭前请把书收好。"}
+  ]},
+  {"head":"look","items":[
+    {"en":"look up","zh":"查阅；仰望","exEn":"You can ____ the new word in the dictionary.","exZh":"你可以在词典里查阅这个生词。"},
+    {"en":"look into","zh":"调查；审查","exEn":"Police promised to ____ the cause of the accident.","exZh":"警方承诺调查事故原因。"},
+    {"en":"look after","zh":"照顾；照料","exEn":"She stayed home to ____ her sick grandmother.","exZh":"她留在家里照顾生病的祖母。"},
+    {"en":"look through","zh":"浏览；快速翻阅","exEn":"I like to ____ the morning news over coffee.","exZh":"我喜欢喝咖啡时浏览早间新闻。"}
+  ]},
+  {"head":"give","items":[
+    {"en":"give up","zh":"放弃；停止","exEn":"Never ____ your dream no matter how hard it gets.","exZh":"无论多难都不要放弃你的梦想。"},
+    {"en":"give in","zh":"屈服；让步","exEn":"After long debate, he refused to ____.","exZh":"长时间争论后，他拒绝屈服。"},
+    {"en":"give out","zh":"分发；耗尽；发出","exEn":"Volunteers began to ____ water to the runners.","exZh":"志愿者开始向跑步者分发饮用水。"},
+    {"en":"give away","zh":"赠送；泄露","exEn":"Please don't ____ the ending of the movie.","exZh":"请不要剧透电影结局。"}
+  ]},
+  {"head":"break","items":[
+    {"en":"break down","zh":"出故障；分解；崩溃","exEn":"Our car suddenly ____ on the highway.","exZh":"我们的车在高速上突然抛锚了。"},
+    {"en":"break out","zh":"（战争、火灾等）爆发","exEn":"A fire ____ in the old warehouse last night.","exZh":"昨晚那座旧仓库发生了火灾。"},
+    {"en":"break into","zh":"强行闯入；突然开始","exEn":"Thieves tried to ____ the shop after midnight.","exZh":"小偷试图在半夜闯入商店。"},
+    {"en":"break through","zh":"突破；取得进展","exEn":"Scientists hope to ____ in cancer research.","exZh":"科学家希望在癌症研究上取得突破。"}
+  ]},
+  {"head":"get","items":[
+    {"en":"get over","zh":"克服；从……中恢复","exEn":"It took her months to ____ the shock.","exZh":"她花了好几个月才从震惊中缓过来。"},
+    {"en":"get through","zh":"接通电话；通过；完成","exEn":"I tried calling twice but couldn't ____.","exZh":"我打了两次电话都没接通。"},
+    {"en":"get along","zh":"相处融洽；进展","exEn":"The new classmates ____ well with each other.","exZh":"新同学之间相处得很融洽。"},
+    {"en":"get down to","zh":"开始认真做","exEn":"Let's ____ work before the deadline.","exZh":"趁着截止日期前，我们开始认真工作吧。"}
+  ]},
+  {"head":"set","items":[
+    {"en":"set up","zh":"建立；设立；搭建","exEn":"They plan to ____ a local reading club.","exZh":"他们计划创办一个本地读书会。"},
+    {"en":"set off","zh":"出发；引起；引爆","exEn":"We will ____ early tomorrow morning.","exZh":"我们明天一早就出发。"},
+    {"en":"set out","zh":"启程；开始着手","exEn":"She ____ to prove her theory wrong.","exZh":"她着手证明自己的理论是错的。"},
+    {"en":"set aside","zh":"留出；把……放在一边","exEn":"Try to ____ thirty minutes a day for reading.","exZh":"试着每天留出三十分钟阅读。"}
+  ]},
+  {"head":"make","items":[
+    {"en":"make up","zh":"编造；弥补；组成","exEn":"He tried to ____ an excuse for being late.","exZh":"他试图为迟到编造一个借口。"},
+    {"en":"make out","zh":"辨认出；理解","exEn":"I could barely ____ the sign in the fog.","exZh":"我在雾中几乎辨认不出那个标志。"},
+    {"en":"make for","zh":"走向；有助于","exEn":"Dark clouds forced us to ____ shelter.","exZh":"乌云迫使我们朝避雨处走去。"},
+    {"en":"make up for","zh":"弥补；补偿","exEn":"Hard work can ____ a lack of talent.","exZh":"努力可以弥补天赋的不足。"}
+  ]},
+  {"head":"come","items":[
+    {"en":"come across","zh":"偶然遇见；被理解","exEn":"I ____ an old photo inside the drawer.","exZh":"我在抽屉里偶然发现了一张老照片。"},
+    {"en":"come up with","zh":"想出；提出（主意）","exEn":"She managed to ____ a clever solution.","exZh":"她想出了一个巧妙的解决办法。"},
+    {"en":"come about","zh":"发生；产生","exEn":"How did such a misunderstanding ____?","exZh":"这样的误会是怎么产生的？"},
+    {"en":"come out","zh":"出版；显现；结果是","exEn":"His new novel will ____ next spring.","exZh":"他的新小说将于明年春天出版。"}
+  ]},
+  {"head":"bring","items":[
+    {"en":"bring up","zh":"抚养；提出（话题）","exEn":"She was asked to ____ the budget issue.","exZh":"她被要求提出预算问题。"},
+    {"en":"bring about","zh":"导致；引起","exEn":"New technology has ____ huge changes.","exZh":"新技术带来了巨大变化。"},
+    {"en":"bring out","zh":"使显现；推出","exEn":"This lighting helps ____ the painting's colors.","exZh":"这束灯光衬托出了画作的色彩。"},
+    {"en":"bring back","zh":"带回；使回忆起","exEn":"The song can ____ childhood memories.","exZh":"这首歌能唤起童年的回忆。"}
+  ]},
+  {"head":"call","items":[
+    {"en":"call off","zh":"取消","exEn":"The match was ____ due to heavy rain.","exZh":"由于大雨，比赛被取消了。"},
+    {"en":"call for","zh":"需要；要求；呼吁","exEn":"This crisis ____ immediate action.","exZh":"这场危机需要立即采取行动。"},
+    {"en":"call on","zh":"拜访（某人）；号召","exEn":"The teacher will ____ students to answer.","exZh":"老师将点名请学生回答。"},
+    {"en":"call up","zh":"打电话给；唤起（记忆）","exEn":"Let me ____ Tom to confirm the time.","exZh":"我给汤姆打个电话确认时间。"}
+  ]},
+  {"head":"cut","items":[
+    {"en":"cut off","zh":"切断；隔绝","exEn":"The storm ____ power to the whole village.","exZh":"暴风雨切断了全村的电力。"},
+    {"en":"cut down","zh":"削减；砍倒","exEn":"We should ____ on sugary drinks.","exZh":"我们应该减少含糖饮料的摄入。"},
+    {"en":"cut in","zh":"插嘴；超车切入","exEn":"It's rude to ____ while others are speaking.","exZh":"别人说话时插嘴很不礼貌。"},
+    {"en":"cut out","zh":"剪掉；停止；删除","exEn":"He decided to ____ late-night snacks.","exZh":"他决定戒掉夜宵。"}
+  ]},
+  {"head":"hold","items":[
+    {"en":"hold back","zh":"抑制；阻碍；隐瞒","exEn":"She could hardly ____ her tears.","exZh":"她几乎忍不住眼泪。"},
+    {"en":"hold on","zh":"坚持住；稍等","exEn":"Please ____ for a moment on the line.","exZh":"请别挂断，稍等一下。"},
+    {"en":"hold up","zh":"延误；支撑；举起","exEn":"Heavy traffic may ____ our flight arrival.","exZh":"交通拥堵可能会耽误我们赶飞机。"},
+    {"en":"hold out","zh":"伸出；坚持；维持","exEn":"Our supplies will ____ for three more days.","exZh":"我们的补给还能维持三天。"}
+  ]},
+  {"head":"run","items":[
+    {"en":"run out of","zh":"用光；耗尽","exEn":"We are about to ____ printer paper.","exZh":"我们的打印纸快用光了。"},
+    {"en":"run into","zh":"偶遇；遭遇（困难）","exEn":"I happened to ____ my former coach downtown.","exZh":"我在市中心碰巧遇到了以前的教练。"},
+    {"en":"run over","zh":"碾过；快速浏览/复习","exEn":"Let's ____ the main points one more time.","exZh":"我们把要点再快速过一遍。"},
+    {"en":"run away","zh":"逃跑；躲避","exEn":"The scared puppy tried to ____.","exZh":"受惊的小狗试图跑开。"}
+  ]},
+  {"head":"fall","items":[
+    {"en":"fall behind","zh":"落后","exEn":"If you skip class, you will ____ quickly.","exZh":"如果你翘课，很快就会落后。"},
+    {"en":"fall apart","zh":"崩溃；散架","exEn":"The old chair is starting to ____.","exZh":"这把旧椅子开始散架了。"},
+    {"en":"fall back on","zh":"依靠；求助于","exEn":"She has savings to ____ in emergencies.","exZh":"紧急情况下她可以动用积蓄。"},
+    {"en":"fall for","zh":"爱上；轻信（圈套）","exEn":"Don't ____ that obvious online scam.","exZh":"别轻信那个明显的网络骗局。"}
+  ]},
+  {"head":"keep","items":[
+    {"en":"keep up with","zh":"跟上（进度/节奏）","exEn":"He walked fast, and I struggled to ____ him.","exZh":"他走得很快，我费力才跟上。"},
+    {"en":"keep off","zh":"避开；勿踏；不碰","exEn":"The sign says to ____ the freshly cut grass.","exZh":"告示牌写着请勿践踏新修剪的草坪。"},
+    {"en":"keep back","zh":"保留；隐瞒；克制","exEn":"Are you trying to ____ the truth from us?","exZh":"你是不是在向我们隐瞒真相？"},
+    {"en":"keep on","zh":"继续做","exEn":"Despite the rain, they decided to ____ hiking.","exZh":"尽管下着雨，他们决定继续徒步。"}
+  ]},
+  {"head":"carry","items":[
+    {"en":"carry out","zh":"执行；实施（实验/计划）","exEn":"Researchers will ____ a nationwide survey.","exZh":"研究人员将开展一项全国调查。"},
+    {"en":"carry on","zh":"继续；进行下去","exEn":"Please ____ with your work while I'm away.","exZh":"我不在时请继续你的工作。"},
+    {"en":"carry away","zh":"使激动得失去自制","exEn":"Don't get ____ by the sudden praise.","exZh":"别被突如其来的夸奖冲昏头脑。"},
+    {"en":"carry through","zh":"把……进行到底；度过难关","exEn":"Her courage helped her ____ the hard winter.","exZh":"她的勇气帮她挺过了寒冬。"}
+  ]},
+  {"head":"hand","items":[
+    {"en":"hand in","zh":"上交（作业/报告）","exEn":"Students must ____ their essays by Friday.","exZh":"学生必须在周五前上交作文。"},
+    {"en":"hand out","zh":"分发；散发","exEn":"The host started to ____ welcome brochures.","exZh":"主持人开始分发欢迎手册。"},
+    {"en":"hand down","zh":"传给后代；传授","exEn":"This recipe was ____ from my grandmother.","exZh":"这个食谱是我祖母传下来的。"},
+    {"en":"hand over","zh":"移交；交出","exEn":"He refused to ____ the confidential folder.","exZh":"他拒绝交出机密文件夹。"}
+  ]},
+  {"head":"stand","items":[
+    {"en":"stand for","zh":"代表；象征；容忍","exEn":"What do these three letters ____?","exZh":"这三个字母代表什么？"},
+    {"en":"stand out","zh":"突出；显眼","exEn":"Her clear presentation made her ____.","exZh":"她清晰的演讲使她脱颖而出。"},
+    {"en":"stand by","zh":"支持；袖手旁观；待命","exEn":"True friends will ____ you in tough times.","exZh":"真正的朋友会在困难时期支持你。"},
+    {"en":"stand up for","zh":"维护；为……辩护","exEn":"You should learn to ____ yourself.","exZh":"你应该学会维护自己。"}
+  ]},
+  {"head":"pick","items":[
+    {"en":"pick up","zh":"捡起；学会；顺路接人","exEn":"Children ____ new languages remarkably fast.","exZh":"孩子学新语言快得出奇。"},
+    {"en":"pick out","zh":"挑选出；辨认出","exEn":"She helped me ____ a gift for Mom.","exZh":"她帮我挑了一份送给妈妈的礼物。"},
+    {"en":"pick on","zh":"找茬；欺负","exEn":"Stop trying to ____ the youngest kid.","exZh":"别再欺负最小的那个孩子了。"},
+    {"en":"pick at","zh":"挑剔地吃；一点点抠","exEn":"He wasn't hungry and could only ____ his salad.","exZh":"他不饿，只是勉强拨弄了几口沙拉。"}
+  ]},
+  {"head":"work","items":[
+    {"en":"work out","zh":"解决；计算出；锻炼身体","exEn":"Everything will ____ fine in the end.","exZh":"最终一切都会顺利解决的。"},
+    {"en":"work on","zh":"致力于；继续改进","exEn":"I need to ____ my pronunciation every morning.","exZh":"我需要每天早上练习发音。"},
+    {"en":"work up","zh":"激发（情绪/食欲）","exEn":"A brisk walk helps ____ an appetite.","exZh":"快步走有助于增进食欲。"},
+    {"en":"work against","zh":"对……不利；妨碍","exEn":"Procrastination always tends to ____ your goals.","exZh":"拖延总是妨碍你的目标达成。"}
+  ]},
+  {"head":"go","items":[
+    {"en":"go over","zh":"复习；仔细检查","exEn":"Always ____ your answers before submitting.","exZh":"交卷前务必再检查一遍答案。"},
+    {"en":"go through","zh":"经历；浏览；通过","exEn":"The startup had to ____ a tough first year.","exZh":"这家初创公司经历了艰难的第一年。"},
+    {"en":"go off","zh":"响起；变质；爆炸；离开","exEn":"My alarm didn't ____ this morning.","exZh":"我今早的闹钟没响。"},
+    {"en":"go ahead","zh":"前进；继续；请便","exEn":"May I borrow your pen? — Sure, ____.","exZh":"我能借一下你的笔吗？——当然，用吧。"}
+  ]},
+  {"head":"pass","items":[
+    {"en":"pass away","zh":"去世；消逝","exEn":"The renowned composer ____ peacefully.","exZh":"那位著名作曲家安详地去世了。"},
+    {"en":"pass out","zh":"昏倒；分发","exEn":"It was so hot that one spectator nearly ____.","exZh":"天气太热，一位观众差点昏倒。"},
+    {"en":"pass down","zh":"世代相传","exEn":"Traditional crafts are ____ through generations.","exZh":"传统手工艺代代相传。"},
+    {"en":"pass up","zh":"放弃/错过（机会）","exEn":"Don't ____ such a rare chance to study abroad.","exZh":"别错过这样难得的留学机会。"}
+  ]},
+  {"head":"pull","items":[
+    {"en":"pull over","zh":"靠边停车","exEn":"The officer asked the driver to ____.","exZh":"警察要求司机靠边停车。"},
+    {"en":"pull through","zh":"渡过难关；康复","exEn":"Doctors are confident he will ____.","exZh":"医生有信心他能挺过来。"},
+    {"en":"pull off","zh":"成功完成（难事）","exEn":"Nobody expected the team to ____ that comeback.","exZh":"没人料到这支队伍能完成逆转。"},
+    {"en":"pull out","zh":"撤出；驶出","exEn":"The company decided to ____ of the deal.","exZh":"公司决定退出这笔交易。"}
+  ]},
+  {"head":"throw","items":[
+    {"en":"throw away","zh":"扔掉；浪费（机会）","exEn":"Don't ____ recyclable glass bottles.","exZh":"不要把可回收玻璃瓶扔掉。"},
+    {"en":"throw up","zh":"呕吐；突然放弃","exEn":"The bumpy boat ride made him ____.","exZh":"颠簸的船程让他吐了。"},
+    {"en":"throw out","zh":"提出（想法）；逐出；扔掉","exEn":"She decided to ____ a bold new proposal.","exZh":"她决定提出一个大胆的新提案。"},
+    {"en":"throw off","zh":"摆脱；匆匆脱下","exEn":"He managed to ____ the flu within days.","exZh":"他在几天内就摆脱了流感。"}
+  ]},
+  {"head":"wear","items":[
+    {"en":"wear out","zh":"穿破；使精疲力竭","exEn":"Hiking all afternoon will ____ your shoes.","exZh":"徒步一下午会把鞋磨破的。"},
+    {"en":"wear off","zh":"（效果/疼痛）逐渐消退","exEn":"The painkiller will ____ in a few hours.","exZh":"止痛药几小时后就会失效。"},
+    {"en":"wear down","zh":"逐渐消耗；磨平","exEn":"Constant criticism can ____ one's confidence.","exZh":"不断批评会消磨人的信心。"},
+    {"en":"wear on","zh":"（时间）慢慢过去","exEn":"As the evening began to ____, guests left.","exZh":"随着夜色渐深，客人们陆续离开。"}
+  ]},
+  {"head":"let","items":[
+    {"en":"let down","zh":"使失望；放下","exEn":"I promised I wouldn't ____ my teammates.","exZh":"我答应过不会让队友失望。"},
+    {"en":"let out","zh":"发出（声音）；释放；放大（衣服）","exEn":"She couldn't help but ____ a deep sigh.","exZh":"她忍不住发出了一声长叹。"},
+    {"en":"let off","zh":"免除惩罚；燃放","exEn":"The judge decided to ____ the first-time offender.","exZh":"法官决定从轻发落初犯者。"},
+    {"en":"let alone","zh":"更不用说","exEn":"He can't walk a mile, ____ run a marathon.","exZh":"他走一英里都难，更不用说跑马拉松了。"}
+  ]},
+  {"head":"pay","items":[
+    {"en":"pay off","zh":"得到回报；还清债务","exEn":"All those late nights of study finally ____.","exZh":"那些熬夜学习终于得到了回报。"},
+    {"en":"pay back","zh":"偿还；报复","exEn":"I'll ____ the loan as soon as I get paid.","exZh":"我一发工资就把借款还清。"},
+    {"en":"pay for","zh":"为……付出代价；付款","exEn":"Careless driving may force you to ____ a mistake.","exZh":"粗心驾驶会让你为错误付出代价。"},
+    {"en":"pay attention to","zh":"注意；重视","exEn":"Please ____ the safety instructions.","exZh":"请注意阅读安全须知。"}
+  ]},
+  {"head":"leave","items":[
+    {"en":"leave out","zh":"遗漏；排除在外","exEn":"Make sure not to ____ any important detail.","exZh":"务必不要遗漏任何重要细节。"},
+    {"en":"leave behind","zh":"留下；遗忘携带；超过","exEn":"Check your seat so you don't ____ your phone.","exZh":"检查座位以免把手机落下。"},
+    {"en":"leave off","zh":"停止；中断","exEn":"Let's pick up where we ____ yesterday.","exZh":"我们从昨天停下的地方继续吧。"},
+    {"en":"leave alone","zh":"别打扰；听任不管","exEn":"Please ____ the wet paint until it dries.","exZh":"油漆未干，请勿碰触。"}
+  ]},
+  {"head":"lay","items":[
+    {"en":"lay off","zh":"解雇；暂时停用","exEn":"The factory had to ____ dozens of workers.","exZh":"工厂不得不裁减数十名工人。"},
+    {"en":"lay out","zh":"安排；展开；阐述","exEn":"The architect will ____ the floor plan clearly.","exZh":"建筑师将清晰地展示平面图。"},
+    {"en":"lay down","zh":"放下；制定（规则）","exEn":"Strict guidelines were ____ for lab safety.","exZh":"实验室安全制定了严格规范。"},
+    {"en":"lay aside","zh":"留存；暂时搁置","exEn":"Let's ____ our differences and cooperate.","exZh":"我们搁置分歧，共同合作吧。"}
+  ]},
+  {"head":"draw","items":[
+    {"en":"draw up","zh":"起草（合同/计划）；停住","exEn":"Lawyers helped ____ the final agreement.","exZh":"律师协助起草了最终协议。"},
+    {"en":"draw back","zh":"退缩；撤回","exEn":"Never ____ when facing a fair challenge.","exZh":"面对公平的挑战时切勿退缩。"},
+    {"en":"draw on","zh":"利用；凭藉；临近","exEn":"Writers often ____ real-life experiences.","exZh":"作家经常汲取现实生活经验。"},
+    {"en":"draw out","zh":"拉长；引出（话语）；提取","exEn":"She knew how to ____ shy speakers.","exZh":"她懂得如何引导害羞的发言者开口。"}
+  ]},
+  {"head":"drop","items":[
+    {"en":"drop in","zh":"顺便拜访","exEn":"Feel free to ____ whenever you're in town.","exZh":"你来城里时随时可以顺道来坐坐。"},
+    {"en":"drop out","zh":"退学；退出比赛","exEn":"An ankle injury forced him to ____ of the race.","exZh":"脚踝受伤迫使他退出了比赛。"},
+    {"en":"drop off","zh":"打盹；减少；顺路放下","exEn":"Could you ____ this parcel at the post office?","exZh":"能顺路把这个包裹送到邮局吗？"},
+    {"en":"drop behind","zh":"落后；拖欠","exEn":"He missed two weeks and started to ____.","exZh":"他缺席了两周，开始落后了。"}
+  ]},
+  {"head":"hang","items":[
+    {"en":"hang on","zh":"紧紧抓住；坚持；稍等","exEn":"____ tight while the bus turns the corner.","exZh":"公交转弯时请抓紧。"},
+    {"en":"hang out","zh":"闲逛；常待在一起","exEn":"They like to ____ at the neighborhood cafe.","exZh":"他们喜欢在社区咖啡馆消磨时光。"},
+    {"en":"hang up","zh":"挂断电话；悬挂","exEn":"Please don't ____ before I finish speaking.","exZh":"请在我说完前不要挂电话。"},
+    {"en":"hang back","zh":"犹豫不前；畏缩","exEn":"Several shy kids chose to ____ by the door.","exZh":"几个害羞的孩子犹豫着留在门边。"}
+  ]},
+  {"head":"blow","items":[
+    {"en":"blow up","zh":"爆炸；充气；发火","exEn":"He tried to ____ the balloon quickly.","exZh":"他试图迅速把气球吹起来。"},
+    {"en":"blow out","zh":"吹灭；（轮胎）爆裂","exEn":"Make a wish and ____ the candles.","exZh":"许个愿，然后吹灭蜡烛。"},
+    {"en":"blow away","zh":"刮走；使大为惊叹","exEn":"Her violin solo completely ____ the audience.","exZh":"她的小提琴独奏惊艳了全场观众。"},
+    {"en":"blow over","zh":"（风波/争吵）平息过去","exEn":"Give it a week and this rumor will ____.","exZh":"过一周这股谣言自然就会平息。"}
+  ]},
+  {"head":"stick","items":[
+    {"en":"stick to","zh":"坚持（原则/计划）","exEn":"It's wise to ____ your daily study schedule.","exZh":"坚持你的每日学习计划是明智的。"},
+    {"en":"stick out","zh":"突出；伸出；显眼","exEn":"The bright red roof makes the cabin ____.","exZh":"鲜红的屋顶让小屋格外显眼。"},
+    {"en":"stick around","zh":"留在原地；继续逗留","exEn":"Please ____ after class for five minutes.","exZh":"下课后请留下来五分钟。"},
+    {"en":"stick up for","zh":"支持；捍卫","exEn":"He always tries to ____ his younger sister.","exZh":"他总是维护自己的妹妹。"}
+  ]},
+  {"head":"send","items":[
+    {"en":"send out","zh":"发出（信号/邀请）；长出","exEn":"The committee will ____ invitations tomorrow.","exZh":"委员会将于明天发出邀请函。"},
+    {"en":"send for","zh":"派人去请；函购","exEn":"We need to ____ a technician immediately.","exZh":"我们需要马上派人请技术员来。"},
+    {"en":"send off","zh":"送行；寄出","exEn":"The whole family went to the station to ____ him.","exZh":"全家人去车站为他送行。"},
+    {"en":"send back","zh":"退回；送回","exEn":"The dish was cold, so they decided to ____ it.","exZh":"菜凉了，他们决定退回重做。"}
+  ]},
+  {"head":"show","items":[
+    {"en":"show up","zh":"如约出现；露面","exEn":"Only half the invited guests ____ on time.","exZh":"受邀客人只有一半准时露面。"},
+    {"en":"show off","zh":"炫耀；卖弄","exEn":"He loves to ____ his new sports watch.","exZh":"他喜欢炫耀自己的新运动手表。"},
+    {"en":"show around","zh":"带……参观","exEn":"Let me ____ you the new library building.","exZh":"我带你参观一下新图书馆大楼。"},
+    {"en":"show out","zh":"送（客人）出门","exEn":"The receptionist kindly ____ the visitor.","exZh":"前台礼貌地将访客送出门。"}
+  ]},
+  {"head":"clear","items":[
+    {"en":"clear up","zh":"（天气）放晴；澄清；整理","exEn":"The fog should ____ before noon.","exZh":"雾应该在中午前散去放晴。"},
+    {"en":"clear out","zh":"清空；溜走","exEn":"It's time to ____ the cluttered attic.","exZh":"是时候清空杂乱的阁楼了。"},
+    {"en":"clear away","zh":"清除；收拾掉","exEn":"Workers moved in to ____ the fallen branches.","exZh":"工人前来清理掉落的树枝。"},
+    {"en":"clear off","zh":"离开；还清；清除","exEn":"She worked hard to ____ her student debt.","exZh":"她努力工作还清了助学贷款。"}
+  ]},
+  {"head":"back","items":[
+    {"en":"back up","zh":"支持；备份；倒车","exEn":"Always ____ important project files.","exZh":"务必备份重要的项目文件。"},
+    {"en":"back out","zh":"反悔；退出（协议）","exEn":"They tried to ____ at the very last minute.","exZh":"他们在最后一刻试图反悔退出。"},
+    {"en":"back down","zh":"退让；撤回主张","exEn":"Neither side was willing to ____.","exZh":"双方都不愿意让步。"},
+    {"en":"back off","zh":"退开；停止纠缠","exEn":"Give him space and ____ for a while.","exZh":"给他点空间，先别逼得太紧。"}
+  ]},
+  {"head":"check","items":[
+    {"en":"check in","zh":"办理入住/登机；签到","exEn":"Guests may ____ after two o'clock.","exZh":"客人下午两点后可以办理入住。"},
+    {"en":"check out","zh":"结账退房；查看；借阅","exEn":"You should ____ that documentary tonight.","exZh":"今晚你应该去看看那部纪录片。"},
+    {"en":"check up on","zh":"查看核实；关注近况","exEn":"She dropped by to ____ her elderly neighbor.","exZh":"她顺道去看望了年迈的邻居。"},
+    {"en":"check off","zh":"勾选完成","exEn":"It feels great to ____ each completed task.","exZh":"逐项勾选已完成的任务感觉真棒。"}
+  ]},
+  {"head":"figure","items":[
+    {"en":"figure out","zh":"弄明白；计算出","exEn":"I finally ____ how the shortcut works.","exZh":"我终于弄明白这个快捷键怎么用了。"},
+    {"en":"figure on","zh":"指望；预计","exEn":"We didn't ____ such heavy snow in April.","exZh":"我们没料到四月会下这么大的雪。"},
+    {"en":"figure in","zh":"把……计算在内","exEn":"Remember to ____ travel expenses too.","exZh":"别忘了把差旅费也算进去。"},
+    {"en":"figure up","zh":"算出总数","exEn":"Let's ____ the total cost of the trip.","exZh":"我们来算算这趟旅行的总费用。"}
+  ]},
+  {"head":"step","items":[
+    {"en":"step up","zh":"加快；提升；站出来","exEn":"The team needs to ____ its training intensity.","exZh":"球队需要加大训练强度。"},
+    {"en":"step down","zh":"辞职；退位","exEn":"The director chose to ____ after ten years.","exZh":"主管在任职十年后决定辞职。"},
+    {"en":"step in","zh":"介入；插手帮助","exEn":"A mediator had to ____ to resolve the dispute.","exZh":"一名调解员不得不介入解决争端。"},
+    {"en":"step back","zh":"后退；冷静审视","exEn":"Take a moment to ____ and review the data.","exZh":"退一步冷静下来重新看看数据。"}
+  ]},
+  {"head":"live","items":[
+    {"en":"live up to","zh":"达到（期望/标准）","exEn":"The sequel failed to ____ our expectations.","exZh":"续集没能达到我们的预期。"},
+    {"en":"live on","zh":"以……为生；继续存在","exEn":"The writer's stories will ____ forever.","exZh":"这位作家的故事将永远流传下去。"},
+    {"en":"live through","zh":"经历（灾难/时期）而存活","exEn":"They managed to ____ the severe drought.","exZh":"他们设法熬过了严重的干旱。"},
+    {"en":"live off","zh":"依赖……生活","exEn":"He could no longer ____ his parents' savings.","exZh":"他不能再靠父母的积蓄过日子了。"}
+  ]},
+  {"head":"die","items":[
+    {"en":"die out","zh":"灭绝；逐渐消失","exEn":"Many rare languages are starting to ____.","exZh":"许多稀有语言正濒临消亡。"},
+    {"en":"die down","zh":"（风声/掌声/喧嚣）平息","exEn":"Wait until the applause begins to ____.","exZh":"等掌声渐渐平息下来。"},
+    {"en":"die off","zh":"陆续死去；先后灭绝","exEn":"The coral reefs began to ____ rapidly.","exZh":"珊瑚礁开始迅速成片死亡。"},
+    {"en":"die for","zh":"渴望极了","exEn":"I am ____ a cold cup of lemonade right now.","exZh":"我现在特别想喝一杯冰柠檬水。"}
+  ]},
+  {"head":"add","items":[
+    {"en":"add up","zh":"加起来；说得通；有道理","exEn":"His explanation simply doesn't ____.","exZh":"他的解释根本说不通。"},
+    {"en":"add up to","zh":"合计达；意味着","exEn":"Small daily savings ____ a large sum.","exZh":"每天攒一点也能凑成一笔大数目。"},
+    {"en":"add to","zh":"增加；加重","exEn":"Heavy wind only ____ the firefighters' trouble.","exZh":"大风只会加重消防员的困难。"},
+    {"en":"add in","zh":"把……加入其中","exEn":"Don't forget to ____ a pinch of sea salt.","exZh":"别忘了再加一小撮海盐。"}
+  ]},
+  {"head":"think","items":[
+    {"en":"think over","zh":"仔细考虑","exEn":"Please ____ my offer before deciding.","exZh":"做决定前请仔细考虑我的提议。"},
+    {"en":"think up","zh":"想出（点子/借口）","exEn":"Kids can always ____ creative games.","exZh":"孩子们总能想出有创意的游戏。"},
+    {"en":"think through","zh":"通盘考虑；想透彻","exEn":"We need to ____ the long-term risks.","exZh":"我们需要通盘考虑长期风险。"},
+    {"en":"think back on","zh":"回想起","exEn":"She often likes to ____ her college days.","exZh":"她经常喜欢回想起大学时光。"}
+  ]},
+  {"head":"hear","items":[
+    {"en":"hear from","zh":"收到某人的来信/消息","exEn":"I hope to ____ you very soon.","exZh":"希望很快能收到你的消息。"},
+    {"en":"hear of","zh":"听说过（某事/某人）","exEn":"Have you ever ____ that mountain village?","exZh":"你听说过那个山村吗？"},
+    {"en":"hear out","zh":"耐心地听完（某人说话）","exEn":"Just ____ me before you judge.","exZh":"下判断前先听我把话说完。"},
+    {"en":"hear about","zh":"得知（具体消息/详情）","exEn":"I was thrilled to ____ your promotion.","exZh":"得知你升职的消息我太开心了。"}
+  ]},
+  {"head":"agree","items":[
+    {"en":"agree with","zh":"同意（某人意见）；适应","exEn":"The spicy food didn't ____ my stomach.","exZh":"辛辣食物让我的肠胃不太适应。"},
+    {"en":"agree on","zh":"在……上达成一致","exEn":"We couldn't ____ a final travel date.","exZh":"我们在最终出行日期上没达成一致。"},
+    {"en":"agree to","zh":"同意（提议/条件/计划）","exEn":"The landlord finally ____ our request.","exZh":"房东最终同意了我们的请求。"},
+    {"en":"agree upon","zh":"经协商确定","exEn":"Both parties will ____ a fair contract.","exZh":"双方将协商确定一份公平合同。"}
+  ]},
+  {"head":"result","items":[
+    {"en":"result in","zh":"导致；造成（结果）","exEn":"Lack of sleep can ____ poor focus.","exZh":"睡眠不足会导致注意力不集中。"},
+    {"en":"result from","zh":"起因于；由……造成","exEn":"Most mistakes ____ rushing through the work.","exZh":"大多数错误源于做事过于仓促。"},
+    {"en":"as a result","zh":"因此；结果","exEn":"It snowed heavily; ____, schools closed.","exZh":"雪下得很大；因此学校停课了。"},
+    {"en":"in the result","zh":"结果；归根到底","exEn":"____, honesty always wins respect.","exZh":"归根到底，诚实总能赢得尊重。"}
+  ]},
+  {"head":"consist","items":[
+    {"en":"consist of","zh":"由……组成（无被动）","exEn":"The team ____ five skilled engineers.","exZh":"这个团队由五名经验丰富的工程师组成。"},
+    {"en":"consist in","zh":"在于；存在于","exEn":"True happiness ____ peace of mind.","exZh":"真正的幸福在于内心的平静。"},
+    {"en":"consist with","zh":"与……一致；相符合","exEn":"His actions must ____ his promises.","exZh":"他的行动必须与承诺相一致。"},
+    {"en":"be made up of","zh":"由……构成（同义辨析）","exEn":"The quiz ____ twenty multiple-choice items.","exZh":"这场测验由二十道选择题构成。"}
+  ]},
+  {"head":"care","items":[
+    {"en":"care about","zh":"关心；在意","exEn":"She deeply ____ environmental protection.","exZh":"她非常关心环境保护。"},
+    {"en":"care for","zh":"照料；喜欢（多用于否定）","exEn":"I don't really ____ overly sweet desserts.","exZh":"我不太喜欢过甜的甜点。"},
+    {"en":"take care of","zh":"照顾；处理；负责","exEn":"Please ____ the booking details today.","exZh":"今天请把预订细节处理好。"},
+    {"en":"with care","zh":"小心地；仔细地","exEn":"Handle this fragile glass vase ____.","exZh":"搬动这个易碎玻璃花瓶时请小心。"}
+  ]},
+  {"head":"account","items":[
+    {"en":"account for","zh":"占（比例）；解释说明","exEn":"Online sales ____ nearly half our revenue.","exZh":"线上销售占了我们近一半的营收。"},
+    {"en":"on account of","zh":"因为；由于","exEn":"The ferry halted ____ the dense fog.","exZh":"由于大雾，轮渡停航了。"},
+    {"en":"take into account","zh":"把……考虑进去","exEn":"We must ____ the seasonal demand.","exZh":"我们必须把季节性需求考虑进去。"},
+    {"en":"on no account","zh":"决不；无论如何不","exEn":"____ should you reveal your password.","exZh":"你决不能透露自己的密码。"}
+  ]},
+  {"head":"in","items":[
+    {"en":"in turn","zh":"依次；反过来","exEn":"Each member spoke ____ about the project.","exZh":"每位成员依次就该项目发了言。"},
+    {"en":"in return","zh":"作为回报","exEn":"She helped him move; ____, he cooked dinner.","exZh":"她帮他搬家；作为回报，他做了晚饭。"},
+    {"en":"in case","zh":"以防万一","exEn":"Bring an umbrella ____ it rains later.","exZh":"带把伞，以防等会儿下雨。"},
+    {"en":"in fact","zh":"事实上；其实","exEn":"He looks calm; ____, he's quite nervous.","exZh":"他看起来镇定，其实相当紧张。"}
+  ]},
+  {"head":"out","items":[
+    {"en":"out of date","zh":"过时的；过期的","exEn":"The map in the glove box is ____.","exZh":"手套箱里的那张地图已经过时了。"},
+    {"en":"out of order","zh":"出故障；秩序混乱","exEn":"Sorry, the elevator is temporarily ____.","exZh":"抱歉，电梯暂时出故障了。"},
+    {"en":"out of question","zh":"毫无疑问；没问题","exEn":"His dedication to the craft is ____.","exZh":"他对这门手艺的投入毫无疑问。"},
+    {"en":"out of the question","zh":"绝不可能；免谈","exEn":"Buying a yacht on this budget is ____.","exZh":"用这点预算买游艇绝不可能。"}
+  ]},
+  {"head":"on","items":[
+    {"en":"on purpose","zh":"故意地；有意地","exEn":"I assure you I didn't bump you ____.","exZh":"我向你保证我不是故意撞你的。"},
+    {"en":"on average","zh":"平均来说","exEn":"Students read three novels per term ____.","exZh":"学生们平均每学期读三本小说。"},
+    {"en":"on behalf of","zh":"代表（某人/团体）","exEn":"She accepted the award ____ the whole team.","exZh":"她代表整个团队领奖。"},
+    {"en":"on the whole","zh":"总体而言；大体上","exEn":"____, the conference ran very smoothly.","exZh":"总体而言，会议进行得非常顺利。"}
+  ]},
+  {"head":"at","items":[
+    {"en":"at first","zh":"起初；一开始","exEn":"____, the software seemed a bit complex.","exZh":"起初，这个软件看起来有点复杂。"},
+    {"en":"at last","zh":"终于；最终","exEn":"____, the rescue boat reached the shore.","exZh":"救援船终于抵达了岸边。"},
+    {"en":"at least","zh":"至少","exEn":"Drink ____ eight glasses of water daily.","exZh":"每天至少喝八杯水。"},
+    {"en":"at once","zh":"立刻；同时","exEn":"Please stop talking and listen ____.","exZh":"请立刻停止说话并听讲。"}
+  ]},
+  {"head":"by","items":[
+    {"en":"by chance","zh":"偶然；碰巧","exEn":"We discovered the cozy bakery purely ____.","exZh":"我们纯属偶然发现了那家温馨面包店。"},
+    {"en":"by means of","zh":"通过；借助于","exEn":"They crossed the canyon ____ a cable car.","exZh":"他们乘坐缆车穿过了峡谷。"},
+    {"en":"by no means","zh":"决不；一点也不","exEn":"The test was ____ as easy as expected.","exZh":"这次考试一点也不像预想的那么简单。"},
+    {"en":"by the way","zh":"顺便提一下","exEn":"____, did you receive my email yesterday?","exZh":"顺便问一下，你昨天收到我的邮件了吗？"}
+  ]},
+  {"head":"point","items":[
+    {"en":"point out","zh":"指出（错误/事实）","exEn":"Thank you for helping ____ the typo.","exZh":"谢谢你帮我指出那个拼写错误。"},
+    {"en":"point to","zh":"指向；表明","exEn":"All clues ____ an inside error.","exZh":"所有线索都指向内部失误。"},
+    {"en":"to the point","zh":"切中要害；简明扼要","exEn":"Her feedback was brief and right ____.","exZh":"她的反馈简短且切中要害。"},
+    {"en":"on the point of","zh":"正要；即将","exEn":"He was ____ leaving when the bell rang.","exZh":"铃响时他正要离开。"}
+  ]},
+  {"head":"head","items":[
+    {"en":"head for","zh":"朝……出发/前往","exEn":"Let's ____ the airport before rush hour.","exZh":"趁着早高峰前我们去机场吧。"},
+    {"en":"head off","zh":"阻止；截住；出发","exEn":"Quick planning helped ____ a bigger delay.","exZh":"迅速规划避免了一场更大的延误。"},
+    {"en":"ahead of","zh":"在……之前；领先于","exEn":"They finished the bridge ____ schedule.","exZh":"他们提前完成了大桥建设。"},
+    {"en":"keep one's head","zh":"保持冷静","exEn":"It's crucial to ____ during an emergency.","exZh":"紧急时刻保持冷静至关重要。"}
+  ]}
+]

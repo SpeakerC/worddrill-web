@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 圆形徽章 + 对勾：掌握 50 词 -->
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M12,2.4a7.6,7.6 0 1 0 0,15.2 7.6,7.6 0 0 0 0,-15.2zM8.3,9.8l1.5,-1.5 2.2,2.2 4.2,-4.2 1.5,1.5 -5.7,5.7z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M9.2,17.4L7.6,22l4.4,-2.1 4.4,2.1 -1.6,-4.6a9,9 0 0 1 -7.6,0z" />
+</vector>

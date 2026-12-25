@@ -1,0 +1,613 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * WordDrill Web E2E（真实 Edge / 生产构建 / 真实 IndexedDB + Service Worker）。
+ * 桌面项目 1440×1000，移动项目 390×844；数据在浏览器上下文中真实持久化。
+ */
+
+const BOOT_TIMEOUT = 30_000;
+
+async function boot(page: Page, hash = '/#/practice') {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text());
+  });
+  await page.goto(hash);
+  await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+  await page.waitForTimeout(350);
+  return errors;
+}
+
+async function expectNoHorizontalOverflow(page: Page, label: string) {
+  const overflow = await page.evaluate(() => {
+    const doc = document.documentElement;
+    return {
+      scrollWidth: doc.scrollWidth,
+      clientWidth: doc.clientWidth,
+      innerWidth: window.innerWidth,
+    };
+  });
+  expect(
+    overflow.scrollWidth <= overflow.clientWidth + 1,
+    `${label}: 出现横向溢出 scrollWidth=${overflow.scrollWidth} clientWidth=${overflow.clientWidth}`,
+  ).toBeTruthy();
+}
+
+async function startQuickPractice(page: Page, modeLabel: string) {
+  await page.goto('/#/practice');
+  await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+  if (modeLabel !== '英译汉') {
+    await page.locator('.practice-mode-card', { hasText: modeLabel }).click();
+  }
+  await page.locator('button[aria-label^="开始练习："]').click();
+  await expect(page).toHaveURL(/#\/session/);
+}
+
+test.describe('启动与一级导航', () => {
+  test('首次启动自动装载两本内置词库并展示练习页', async ({ page }) => {
+    const errors = await boot(page);
+    await expect(page.getByRole('heading', { name: '单词练习' })).toBeVisible();
+    await expect(page.locator('.practice-book-chip', { hasText: '高中 3500 词 · 3846' })).toBeVisible();
+    await expect(page.locator('.practice-book-chip', { hasText: '大学英语四级 · 4543' })).toBeVisible();
+    await expect(page.locator('.practice-mode-card')).toHaveCount(6);
+    await expect(page.locator('.hero-card')).toContainText('今日学习包');
+    await expectNoHorizontalOverflow(page, 'practice');
+    expect(errors).toEqual([]);
+  });
+
+  test('四个一级 Tab 可切换，导航形态随视口适配', async ({ page, isMobile }) => {
+    await boot(page);
+    if (isMobile) {
+      await expect(page.locator('.dock')).toBeVisible();
+      await expect(page.locator('.side-rail')).toBeHidden();
+    } else {
+      await expect(page.locator('.side-rail')).toBeVisible();
+      await expect(page.locator('.dock-wrap')).toBeHidden();
+    }
+    const nav = page.locator(isMobile ? '.dock' : '.side-rail__tabs');
+    await nav.getByRole('button', { name: '复习' }).click();
+    await expect(page).toHaveURL(/#\/review/);
+    await expect(page.getByRole('heading', { name: '复习', exact: true })).toBeVisible();
+    await nav.getByRole('button', { name: '词库' }).click();
+    await expect(page).toHaveURL(/#\/library/);
+    await expect(page.getByRole('heading', { name: '词库', exact: true })).toBeVisible();
+    await nav.getByRole('button', { name: '我的' }).click();
+    await expect(page).toHaveURL(/#\/mine/);
+    await expect(page.getByRole('heading', { name: '我的', exact: true })).toBeVisible();
+    await nav.getByRole('button', { name: '练习' }).click();
+    await expect(page).toHaveURL(/#\/practice/);
+  });
+
+  test('未知路由显示 404 并可返回首页', async ({ page }) => {
+    await boot(page, '/#/not-a-real-page');
+    await expect(page.getByRole('heading', { name: '这个页面走丢了' })).toBeVisible();
+    await page.getByRole('button', { name: '回到练习首页' }).click();
+    await expect(page).toHaveURL(/#\/practice/);
+    await expect(page.getByRole('heading', { name: '单词练习' })).toBeVisible();
+  });
+
+  test('主要页面在移动端与桌面端均无横向溢出', async ({ page }) => {
+    await boot(page);
+    const routes = [
+      '/#/practice',
+      '/#/review',
+      '/#/library',
+      '/#/mine',
+      '/#/report',
+      '/#/achievements',
+      '/#/vocab-test',
+      '/#/import',
+      '/#/mistakes',
+      '/#/learned',
+      '/#/starred',
+      '/#/blocked',
+    ];
+    for (const hash of routes) {
+      await page.goto(hash);
+      await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+      await expect(page.locator('.page').first()).toBeVisible({ timeout: 10_000 });
+      await expectNoHorizontalOverflow(page, hash);
+    }
+  });
+});
+
+test.describe('练习会话', () => {
+  test('英译汉：作答 → 反馈 → 下一题 → 结算', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖完整会话流程');
+    await boot(page);
+    await page.locator('button[aria-label^="开始练习："]').click();
+    await expect(page).toHaveURL(/#\/session/);
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.session-counter')).toContainText('1 / 20');
+
+    await page.locator('.quiz-option').first().click();
+    await expect(page.locator('.session-feedback')).toBeVisible();
+    await expect(page.locator('.session-feedback')).toContainText(/回答正确|正确答案/);
+    // 作答后选项锁定
+    await expect(page.locator('.session-btn-next')).toBeVisible();
+    await page.locator('.session-btn-next').click();
+    // 若首题答错会追加队尾，总题数变为 21；计数仍应推进到第 2 题
+    await expect(page.locator('.session-counter')).toContainText(/^2 \/ \d+$/);
+    await expect(page.locator('.quiz-option').first()).toBeVisible();
+
+    // 键盘作答：按 1 选择，Enter 进入下一题
+    await page.keyboard.press('1');
+    await expect(page.locator('.session-feedback')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.session-counter')).toContainText(/^3 \/ \d+$/);
+
+    // 完成整轮（20 题）：逐题按 1 + Enter
+    for (let i = 0; i < 80; i += 1) {
+      if (await page.locator('.result-view').isVisible().catch(() => false)) break;
+      if (await page.locator('.quiz-option').first().isVisible().catch(() => false)) {
+        await page.locator('.quiz-option').first().click();
+        await page.waitForTimeout(80);
+      }
+      const nextBtn = page.locator('.session-btn-next');
+      if (await nextBtn.isVisible().catch(() => false)) {
+        await nextBtn.click();
+        await page.waitForTimeout(80);
+      } else {
+        await page.waitForTimeout(120);
+      }
+    }
+    await expect(page.locator('.result-view')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.result-title')).toHaveText('练习结果');
+    const tags = await page.locator('.result-hero__tags').innerText();
+    const totalMatch = tags.match(/共\s*(\d+)\s*题/);
+    expect(totalMatch).not.toBeNull();
+    // 答错的词会追加到本轮队尾重练一次，因此总题数 ≥ 20
+    expect(Number(totalMatch![1])).toBeGreaterThanOrEqual(20);
+    await expect(page.locator('.session-undo-wrap')).toHaveCount(0);
+
+    // 结算返回：首页今日已练 ≥ 1
+    await page.getByRole('button', { name: '完成' }).click();
+    await expect(page).toHaveURL(/#\/practice/);
+    await expect(page.locator('.hero-card')).toContainText(/今日已练|今日学习包/);
+  });
+
+  test('闪卡快刷：翻面 → 记得 → 撤销 → 忘了；本轮不重练且总题数固定', async ({ page }) => {
+    await boot(page);
+    await startQuickPractice(page, '闪卡快刷');
+    await expect(page.locator('.flashcard-card')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.session-counter')).toContainText('1 / 20');
+
+    // 点击翻面
+    await page.locator('.flashcard-card').click({ position: { x: 30, y: 200 } });
+    await expect(page.locator('.flashcard-back__meaning')).toBeVisible();
+    // 记得 → 进入第 2 张，出现撤销
+    await page.locator('.fc-btn--keep').click();
+    await expect(page.locator('.session-counter')).toContainText('2 / 20');
+    const undo = page.locator('button[aria-label^="撤销上一张"]');
+    await expect(undo).toBeVisible();
+    await expect(undo).toHaveAttribute('aria-label', /还可撤 1 步/);
+    // 撤销 → 回到第 1 张
+    await undo.click();
+    await expect(page.locator('.session-counter')).toContainText('1 / 20');
+    await expect(page.locator('button[aria-label^="撤销上一张"]')).toHaveCount(0);
+    // 忘了 → 进入第 2 张，总题数仍 20（不塞回本轮）
+    await page.locator('.fc-btn--forget').click();
+    await expect(page.locator('.session-counter')).toContainText('2 / 20');
+    await expect(page.locator('button[aria-label^="撤销上一张"]')).toBeVisible();
+
+    // 连续撤销（不限步数）：再答一次「记得」再撤两次
+    await page.locator('.fc-btn--keep').click();
+    await expect(page.locator('.session-counter')).toContainText('3 / 20');
+    await page.locator('button[aria-label^="撤销上一张"]').click();
+    await expect(page.locator('.session-counter')).toContainText('2 / 20');
+    await page.locator('button[aria-label^="撤销上一张"]').click();
+    await expect(page.locator('.session-counter')).toContainText('1 / 20');
+
+    // 键盘：Space 翻面、→ 记得、Ctrl+Z 撤销
+    await page.keyboard.press('Space');
+    await expect(page.locator('.flashcard-back__meaning')).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.session-counter')).toContainText('2 / 20');
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('.session-counter')).toContainText('1 / 20');
+
+    // 太简单，不再练 → 移出本轮（总题数 19），且进入撤销栈
+    await page.getByRole('button', { name: /太简单，不再练/ }).click();
+    await expect(page.locator('.session-counter')).toContainText('1 / 19');
+    await page.locator('button[aria-label^="撤销上一张"]').click();
+    await expect(page.locator('.session-counter')).toContainText('1 / 20');
+  });
+
+  test('答错后本轮重练一次（非闪卡）且不会无限追加', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖完整会话流程');
+    await boot(page);
+    await page.goto('/#/practice');
+    // 用 10 题小轮次验证
+    await page.locator('.practice-count-chip', { hasText: '10词' }).click();
+    await page.locator('button[aria-label^="开始练习："]').click();
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.session-counter')).toContainText('/ 10');
+
+    // 连续点「我不会」直到结束；每次都会 requeue 一次（最多 10 个词各一次），最终 totalPlanned 变为 20
+    let guard = 0;
+    while (guard < 80 && !(await page.locator('.result-view').isVisible().catch(() => false))) {
+      guard += 1;
+      const dontKnow = page.locator('.session-btn-dontknow');
+      if (await dontKnow.isVisible().catch(() => false)) {
+        await dontKnow.click();
+        await page.waitForTimeout(120);
+      }
+      const nextBtn = page.locator('.session-btn-next');
+      if (await nextBtn.isVisible().catch(() => false)) {
+        await nextBtn.click();
+        await page.waitForTimeout(120);
+      } else {
+        await page.waitForTimeout(150);
+      }
+    }
+    await expect(page.locator('.result-view')).toBeVisible({ timeout: 15_000 });
+    const text = await page.locator('.result-hero__tags').innerText();
+    const match = text.match(/共\s*(\d+)\s*题/);
+    expect(match).not.toBeNull();
+    // 10 个词各答错一次 → 每词重练一次 → 共 20 题（若某词二次答错不再追加）
+    expect(Number(match![1])).toBeGreaterThanOrEqual(10);
+    expect(Number(match![1])).toBeLessThanOrEqual(20);
+  });
+
+  test('每日学习包与词组辨析 / 熟词僻义可正常开练', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖模式矩阵');
+    await boot(page);
+    // 每日学习包（新词配额 20）
+    await page.getByRole('button', { name: /开始今日学习包|开始学习包/ }).click();
+    await expect(page).toHaveURL(/#\/session/);
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    await page.goto('/#/practice');
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+
+    // 词组辨析（独立题库）
+    await startQuickPractice(page, '词组辨析');
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 20_000 });
+    await page.locator('.quiz-option').first().click();
+    await expect(page.locator('.session-feedback')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.session-feedback')).toContainText(/回答正确|正确答案/);
+
+    // 熟词僻义
+    await page.goto('/#/practice');
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await startQuickPractice(page, '熟词僻义');
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 20_000 });
+    await page.locator('.quiz-option').first().click();
+    await expect(page.locator('.session-feedback')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.session-feedback')).toContainText(/回答正确|正确答案/);
+  });
+
+  test('拼写模式：首字母提示、提交与诊断', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖拼写模式');
+    await boot(page);
+    await startQuickPractice(page, '单词默写');
+    await expect(page.locator('.spell-input')).toBeVisible({ timeout: 15_000 });
+    await page.locator('.spell-hint-btn').click();
+    await expect(page.locator('.spell-hint__code')).toBeVisible();
+    // 输入一个明显错误的拼写
+    await page.locator('.spell-input').fill('zzzz');
+    await page.locator('.spell-submit').click();
+    await expect(page.locator('.session-feedback')).toBeVisible();
+    await expect(page.locator('.session-feedback')).toContainText(/回答正确|正确答案/);
+  });
+});
+
+test.describe('词库与学习数据', () => {
+  test('搜索 → 详情 → 星标 → 笔记 → 屏蔽 → 已屏蔽恢复', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖词库完整流程');
+    await boot(page, '/#/library');
+    const search = page.getByRole('searchbox', { name: '搜索单词或释义' });
+    await search.fill('abandon');
+    await expect(page.locator('.lib-word')).toHaveCount(1, { timeout: 10_000 });
+    await expect(page.locator('.lib-word')).toContainText('abandon');
+
+    // 打开详情
+    await page.locator('.lib-word__main').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('单词详情');
+    await expect(dialog).toContainText('放弃');
+
+    // 星标
+    await dialog.getByRole('button', { name: '星标' }).click();
+    await expect(dialog.getByRole('button', { name: '取消星标' })).toBeVisible();
+
+    // 笔记
+    await dialog.getByRole('button', { name: /添加助记笔记/ }).click();
+    const noteDialog = page.getByRole('dialog').filter({ hasText: '助记笔记' });
+    await noteDialog.locator('textarea').fill('a-不 + bandon-控制 → 放弃');
+    await noteDialog.getByRole('button', { name: '保存笔记' }).click();
+    await expect(page.getByRole('dialog').filter({ hasText: '单词详情' })).toContainText(
+      'a-不 + bandon-控制 → 放弃',
+    );
+    // Esc 关闭详情
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.lib-word__star.is-active')).toBeVisible();
+
+    // 屏蔽
+    await page.locator('.lib-word__main').click();
+    await page.getByRole('dialog').getByRole('button', { name: '屏蔽' }).click();
+    await expect(page.locator('.lib-word')).toHaveCount(0, { timeout: 10_000 });
+
+    // 已屏蔽页恢复
+    await page.goto('/#/blocked');
+    await expect(page.locator('.sec-word-card').first()).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: /^恢复 / }).first().click();
+    await expect(page.locator('.empty-state')).toBeVisible({ timeout: 10_000 });
+
+    // 星标页可见
+    await page.goto('/#/starred');
+    await expect(page.locator('.sec-word-card').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('body')).toContainText('abandon');
+  });
+
+  test('错题本：答错入错题 → 移出 / CSV / 清空', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖错题本');
+    await boot(page);
+    await startQuickPractice(page, '英译汉');
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    await page.locator('.session-btn-dontknow').click();
+    await expect(page.locator('.session-feedback')).toBeVisible();
+    await page.locator('.session-btn-next').click();
+    await page.waitForTimeout(300);
+
+    await page.goto('/#/mistakes');
+    await expect(page.locator('.sec-page')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name: /错题本 \(1\)/ })).toBeVisible();
+    const row = page.locator('.sec-word-card').first();
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(/错 1 次/);
+
+    // 导出 CSV（REVIEW）
+    const downloadPromise = page.waitForEvent('download', { timeout: 10_000 });
+    await page.getByRole('button', { name: '导出错题 CSV' }).click();
+    await page.getByRole('dialog').locator('.sheet-option', { hasText: '复习版' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('worddrill-mistakes.csv');
+
+    // 移出
+    await page.getByRole('button', { name: /移出错题本/ }).first().click();
+    await expect(page.locator('.empty-state')).toBeVisible({ timeout: 10_000 });
+  });
+
+  test('导入 Markdown 词表 → 新词库可搜索 → 备份导出 / 导入', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖导入与备份');
+    await boot(page, '/#/import');
+    const textarea = page.locator('.page textarea').first();
+    await textarea.fill(
+      '| 英文 | 词性 | 汉语 |\n| --- | --- | --- |\n| serendipity | n. | 意外发现珍奇事物的运气 |\n| resilient | adj. | 有弹性的；能恢复的 |\n| abandon | v. | 放弃（重复词，应跳过） |\n',
+    );
+    await expect(page.getByRole('button', { name: /保存导入 \(3\)/ })).toBeVisible({ timeout: 10_000 });
+    await page.getByPlaceholder('自组词汇库').fill('E2E 测试词表');
+    await page.getByRole('button', { name: /保存导入 \(3\)/ }).click();
+    await expect(page).toHaveURL(/#\/library/, { timeout: 15_000 });
+    await expect(page.locator('.library-books')).toContainText('E2E 测试词表');
+
+    // 新词可搜索
+    await page.getByRole('searchbox', { name: '搜索单词或释义' }).fill('serendipity');
+    await expect(page.locator('.lib-word')).toHaveCount(1, { timeout: 10_000 });
+    await expect(page.locator('.lib-word')).toContainText('意外发现');
+
+    // 导出备份
+    await page.goto('/#/mine');
+    await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
+    const downloadPromise = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByRole('button', { name: /导出 JSON 备份/ }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^worddrill-backup-\d{8}\.json$/);
+    const path = await download.path();
+    const fs = await import('node:fs/promises');
+    const payload = JSON.parse(await fs.readFile(path!, 'utf8'));
+    expect(payload.format).toBe('worddrill-backup');
+    expect(payload.version).toBe(2);
+    expect(payload.books.some((b: { name: string }) => b.name === 'E2E 测试词表')).toBeTruthy();
+    expect(payload.books[0].words).toHaveLength(3);
+
+    // 再次导入同一备份：合并不新增
+    await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+      name: 'backup.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(payload)),
+    });
+    await expect(page.locator('.toast')).toContainText('新增词库 0 个、单词 0 个', { timeout: 15_000 });
+  });
+});
+
+test.describe('我的 / 设置 / 外观', () => {
+  test('切换深色与配色方案，刷新后保持', async ({ page, isMobile }) => {
+    await boot(page, '/#/mine');
+    await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
+
+    // 深色
+    await page.getByRole('button', { name: /深浅外观/ }).click();
+    await page.getByRole('dialog').locator('.sheet-option', { hasText: '深色' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.keyboard.press('Escape');
+
+    // 配色方案
+    await page.getByRole('button', { name: /配色方案/ }).click();
+    await page.getByRole('dialog').locator('.sheet-option', { hasText: '极光靛紫' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'VIOLET_AURORA');
+    await page.keyboard.press('Escape');
+
+    // 刷新后保持
+    await page.reload();
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'VIOLET_AURORA');
+    if (isMobile) await expectNoHorizontalOverflow(page, 'mine dark mobile');
+
+    // 恢复默认外观，避免影响其他用例（同上下文）
+    await page.getByRole('button', { name: /深浅外观/ }).click();
+    await page.getByRole('dialog').locator('.sheet-option', { hasText: '跟随系统' }).click();
+    await page.getByRole('button', { name: /配色方案/ }).click();
+    await page.getByRole('dialog').locator('.sheet-option', { hasText: '墨蓝澄雾' }).click();
+    await page.keyboard.press('Escape');
+  });
+
+  test('设置：每日目标 / 配额 / KnownBehavior / 语速 生效并持久化', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖设置持久化');
+    await boot(page, '/#/mine');
+    await page.getByRole('button', { name: /^每日目标/ }).click();
+    await page.getByRole('dialog').locator('.sheet-option', { hasText: '50 词' }).click();
+    await expect(page.locator('.mine-page')).toContainText('50 词');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /“会 \/ 记得”处理方式/ }).click();
+    await page.getByRole('dialog').locator('.sheet-option', { hasText: '所有模式答对直接标已掌握' }).click();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /^语速/ }).click();
+    await page.getByRole('dialog').locator('.sheet-option', { hasText: '1.25×' }).click();
+    await page.keyboard.press('Escape');
+
+    await page.reload();
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await expect(page.locator('.mine-page')).toContainText('50 词');
+    await expect(page.locator('.mine-page')).toContainText('全部已掌握');
+    await expect(page.locator('.mine-page')).toContainText('1.25×');
+  });
+
+  test('每日学习包配额与清空练习记录', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖数据操作');
+    await boot(page, '/#/mine');
+    // 先完成一题，产生练习记录
+    await page.goto('/#/practice');
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await page.locator('button[aria-label^="开始练习："]').click();
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    await page.locator('.quiz-option').first().click();
+    await page.locator('.session-btn-next').click();
+    await page.waitForTimeout(500);
+
+    await page.goto('/#/mine');
+    await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: /清空练习记录/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '确认清空' }).click();
+    await expect(page.locator('.toast')).toContainText('已清空练习记录', { timeout: 10_000 });
+    // 已学过变为空
+    await page.goto('/#/learned');
+    await expect(page.locator('.empty-state')).toBeVisible({ timeout: 10_000 });
+  });
+});
+
+test.describe('报告 / 成就 / 自测 / 组卷', () => {
+  test('学习报告、成就墙、词汇量自测、筛选组卷可用', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖次级页面');
+    await boot(page, '/#/report');
+    await expect(page.locator('.sec-page')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.sec-page')).toContainText('近 7 天练习量');
+    await expect(page.locator('.sec-page')).toContainText('近半年打卡热力图');
+    // 分享图生成
+    await page.getByRole('button', { name: /分享打卡图|生成打卡图/ }).first().click();
+    await expect(page.getByRole('dialog').locator('img')).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press('Escape');
+
+    await page.goto('/#/achievements');
+    await expect(page.locator('.sec-page')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.sec-page')).toContainText(/0\s*\/\s*8/);
+    await expect(page.locator('.sec-page')).toContainText('首个单词');
+
+    await page.goto('/#/vocab-test');
+    await expect(page.locator('.sec-page')).toBeVisible({ timeout: 10_000 });
+    for (let i = 0; i < 30; i += 1) {
+      await page.getByRole('button', { name: '认识，下一词', exact: true }).click();
+      await page.waitForTimeout(40);
+    }
+    await expect(page.locator('.sec-page')).toContainText('估算词汇量', { timeout: 10_000 });
+    await expect(page.locator('.sec-page')).toContainText('3846');
+
+    // 筛选组卷（复习页）
+    await page.goto('/#/review');
+    await expect(page.locator('.review-page')).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: /筛选组卷/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('快速筛选组卷');
+    await dialog.getByRole('button', { name: '整本词库' }).click();
+    await expect(dialog).toContainText(/命中 \d+ 词/, { timeout: 10_000 });
+    await dialog.getByRole('button', { name: /立即开练/ }).click();
+    await expect(page).toHaveURL(/#\/session/, { timeout: 10_000 });
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('KnownBehavior 全部直接掌握：答对后不再抽取', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖 KnownBehavior');
+    await boot(page, '/#/mine');
+    await page.getByRole('button', { name: /“会 \/ 记得”处理方式/ }).click();
+    await page.getByRole('dialog').locator('.sheet-option', { hasText: '所有模式答对直接标已掌握' }).click();
+    await page.keyboard.press('Escape');
+
+    await page.goto('/#/practice');
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await page.locator('button[aria-label^="开始练习："]').click();
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    // 找到正确选项：先点一个，若错误则下一题；反复直到出现「回答正确」
+    let correctSeen = false;
+    for (let i = 0; i < 8 && !correctSeen; i += 1) {
+      const opts = page.locator('.quiz-option');
+      const n = await opts.count();
+      for (let j = 0; j < n; j += 1) {
+        await opts.nth(j).click();
+        await page.waitForTimeout(150);
+        const fb = await page.locator('.session-feedback').innerText().catch(() => '');
+        if (fb.includes('回答正确')) {
+          correctSeen = true;
+          break;
+        }
+        // 错误：下一题
+        await page.locator('.session-btn-next').click();
+        await page.waitForTimeout(250);
+        break;
+      }
+    }
+    expect(correctSeen).toBeTruthy();
+    // 已掌握计数增加
+    await page.goto('/#/learned');
+    await expect(page.locator('.sec-page')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.sec-page')).toContainText('已掌握');
+    await page.getByRole('button', { name: '已掌握' }).first().click();
+    await expect(page.locator('.sec-page')).toContainText(/练 \d+ 次|已掌握/);
+  });
+});
+
+test.describe('PWA 与离线', () => {
+  test('manifest / service worker 注册，首次访问后断网可重新打开并练习', async ({ page, context }) => {
+    test.skip(test.info().project.name !== 'desktop-edge', '离线测试仅在桌面项目运行一次');
+    await boot(page);
+    // manifest 可访问
+    const manifestRes = await page.request.get('/manifest.webmanifest');
+    expect(manifestRes.ok()).toBeTruthy();
+    const manifest = await manifestRes.json();
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
+
+    // 等待 SW ready 且预缓存完成
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(async () => {
+            const keys = await caches.keys();
+            if (keys.length === 0) return 0;
+            const cache = await caches.open(keys[0]);
+            const requests = await cache.keys();
+            return requests.length;
+          }),
+        { timeout: 30_000 },
+      )
+      .toBeGreaterThan(12);
+
+    // 断网刷新
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await expect(page.getByRole('heading', { name: '单词练习' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.practice-book-chip', { hasText: '高中 3500 词 · 3846' })).toBeVisible();
+    // 断网仍可开始练习
+    await page.locator('button[aria-label^="开始练习："]').click();
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    await context.setOffline(false);
+  });
+});

@@ -1,0 +1,190 @@
+# WordDrill Web · QA 验收报告（v2.0.0-rc3）
+
+> 执行时间：2026-12-25 ~ 2026-12-26（Asia/Shanghai）
+> 构建环境：Windows 11 · Node v24.22.0 · npm 11.19.1 · Microsoft Edge（Playwright channel `msedge`）· Playwright 1.66.1
+> 运行环境：Vite 8.4.6 生产构建 + `vite preview`（http://127.0.0.1:4178）；GH Pages 子路径校验使用本地静态服务（http://127.0.0.1:4180/worddrill/）
+> 浏览器数据：真实 Chromium IndexedDB、localStorage、Service Worker；E2E 每个用例独立浏览器上下文（首次启动真实 seed 8,389 词）。
+
+## 1. 结论
+
+| 项目 | 结果 |
+| --- | --- |
+| 类型检查 `npm run typecheck`（含测试） | ✅ 通过（0 error） |
+| 类型检查 `npm run typecheck:app`（仅 src） | ✅ 通过 |
+| 单元测试 `npm test` | ✅ **262 / 262 通过**（18 文件，~8s） |
+| 生产构建 `npm run build` | ✅ 通过（JS 548 KB / gzip 171 KB；CSS 133 KB / gzip 25 KB；字体 5 个 woff2） |
+| E2E（桌面 1440×1000） | ✅ **18 / 18 通过** |
+| E2E（移动 390×844） | ✅ **6 / 6 通过** |
+| GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、数据、Hash 路由、SW 作用域、断网刷新） |
+| 截图验收 | ✅ 51 张（桌面/移动、浅/深、5 套配色、GH Pages） |
+| Impeccable 机械检测 | 文件扫描 5 条 advisory（bounce-easing，设计系统有意保留）；URL 扫描 2 条 warning（已分析，见 §7） |
+| 阻断级缺陷 | 0 |
+
+> 说明：E2E 在最终源码（含 `--text-hint` 微调与文案/布局修正）上运行；最后一轮完整 E2E 结果见 §3。
+
+## 2. 单元 / 集成测试
+
+### 2.1 领域算法（`src/domain/*.test.ts`，12 文件 / 145 用例）
+
+| 测试文件 | 用例数 | 覆盖 |
+| --- | ---: | --- |
+| `models.test.ts` | 10 | 元数据/枚举/默认值、`createWord`/`makeQuizItem`、日期/词库 ID 约定 |
+| `scheduler.test.ts` | 10 | SM-2 变体等级/间隔/ease/三档自评；`nextDueAt` 用当前 ease；边界 clamp |
+| `streak.test.ts` | 8 | 连续打卡（今日未打卡回溯昨日）、封顶 3650、日期工具 |
+| `text.test.ts` | 6 | `Pos` 归一化/词性匹配；编辑距离/长度相似 |
+| `confusable.test.ts` | 29 | 归一化、coreGloss、posUnits、Damerau-Levenshtein、同族、正交/释义评分、歧义、干扰项与形近词、`Pool` 索引 |
+| `quizEngine.test.ts` | 39 | 12 模式出题、选项/正确项对齐、MIXED 稳定、TTS/rich 回退、拼写诊断/hint/accept/fast、CONFUSABLE/FLASHCARD/EX_SPELL/FORM |
+| `wordForms.test.ts` | 4 | 不规则过去式/复数 + 规则推导 |
+| `queue.test.ts` | 8 | `plannedTotal`、requeue、insert/remove、`next()` 状态机 |
+| `specialPractice.test.ts` | 15 | 真实资产 60 组 / 207 条；负 ID；词库匹配复用正 ID；僻义干扰项排除 |
+| `markdown.test.ts` | 5 | 表头/分隔/序号列/2–3 列/去重 |
+| `achievements.test.ts` | 5 | 8 项定义、阈值、进度 |
+| `performance.test.ts` | 6 | 8.4k 词库：Pool 索引、CONFUSABLE/MIXED/EN_ZH 构建性能与等价性 |
+
+### 2.2 数据层（`tests/unit/data/*.test.ts`，3 文件 / 37 用例）
+
+| 文件 | 用例数 | 覆盖 |
+| --- | ---: | --- |
+| `store.test.ts` | 21 | 首次 seed、幂等、answerWord 五表、错题连对 2 次移出、直接掌握、负数 ID、快照回滚（含 daily 行恢复/删除、event 删除）、setKnown/rateWord、星标/笔记/例句/屏蔽、导入富化、删库、成就、备份合并/覆盖、自动快照保留数、内置重部署（ID 复用/新增/删除） |
+| `selectors.test.ts` | 10 | 可见序号、范围抽词、每日包去重、掌握度五桶、已学分层、7 种组卷范围、学习摘要/预测/题型/平均用时、成就快照、错题 4 排序、CSV 三格式（BOM/表头/转义） |
+| `backup.test.ts` | 6 | 导出字段（仅自建书 + 跨库进度/笔记）、Android 样例导入合并、改名映射、known/blocked 清理、roundtrip、覆盖恢复清空自建与旧进度、非法 JSON 中文报错 |
+
+### 2.3 练习会话（`tests/unit/session/practiceSession.test.ts`，55 用例）
+
+覆盖：标准/每日包/到期/指定词/词组/僻义启动；首轮 4 题 + 后台分块；闪卡不重练 + 不限步数撤销（记得/忘了/太简单）+ 异步快照 LIFO 恢复；非闪卡每词每轮重排一次；KnownBehavior 三档；拼写诊断/提示；形近词；自评；星标/笔记；TTS 自动/显式朗读与失败提示；结算等待写入 + 成就检查 + 清空撤销栈；`start()` 重置与并发保护；负 ID 合成题不污染进度。
+
+### 2.4 次级页面（`tests/unit/ui-secondary/`，2 文件 / 25 用例）
+
+- `texts.test.ts`（15）：AI 提示词与 Android `strings.xml` 逐字节一致、帮助/隐私/许可/关于解析、日期/考试/语速/配色预览/URL 拆分。
+- `pages.smoke.test.ts`（10）：SSR 渲染 8 个次级页面 + 关键文案/无障碍标签。
+
+## 3. E2E（Playwright + 真实 Edge）
+
+命令：`npx playwright test`（自动先 `npm run build`，复用 `vite preview` 4178；配置见 `playwright.config.ts`）。
+结果：**桌面 18 通过、移动 6 通过**（移动端跳过 12 个桌面专用流程用例）。HTML 报告：`docs/playwright-report/index.html`。
+
+### 3.1 桌面用例（18）
+
+| # | 场景 | 关键断言 |
+| ---: | --- | --- |
+| 1 | 首次启动 seed | 两本内置词库计数 3846 / 4543；6 张精选模式卡；无 console/page error；无横向溢出 |
+| 2 | 一级 Tab 切换 | 桌面显示 Rail、隐藏 Dock；四 Tab 路由与标题 |
+| 3 | 未知路由 | 404 卡片 → 回到练习 |
+| 4 | 全部页面无横向溢出 | 12 条路由逐页检查 `scrollWidth <= clientWidth + 1` |
+| 5 | 英译汉完整会话 | 作答 → 反馈 → 下一题；键盘 `1` + `Enter`；答错重排使总题数 ≥20；结算页标签/无撤销；完成回首页 |
+| 6 | 闪卡快刷 | 点击翻面；记得 → 撤销（不限步数）；忘了不重练；键盘 Space/→/Ctrl+Z；太简单移出（19）并可撤销回 20 |
+| 7 | 非闪卡答错重练 | 10 题全「我不会」→ 结果总题数 10–20 且各词最多重排一次 |
+| 8 | 每日学习包 + 词组辨析 + 熟词僻义 | 三种启动均出题并作答；独立题库无需词库 |
+| 9 | 拼写模式 | 首字母提示、错误拼写提交、诊断反馈 |
+| 10 | 词库完整流程 | 搜索 abandon → 详情 → 星标 → 笔记保存 → 刷新列表星标态 → 屏蔽 → 已屏蔽页恢复 → 星标页可见 |
+| 11 | 错题本 | 我不会 → 错题本 (1) → 导出 CSV（BOM/文件名）→ 移出 → 空态 |
+| 12 | 导入 Markdown + 备份 | 3 条解析 → 新建词库 → 新词可搜 → 导出 JSON 校验字段 → 再次导入提示新增 0 |
+| 13 | 深色 + 配色持久化 | 切深色/极光靛紫 → `html[data-theme]`/`data-palette` → reload 保持 → 恢复默认 |
+| 14 | 设置持久化 | 每日目标 50 / KnownBehavior 全部直接掌握 / 语速 1.25× → reload 保持 |
+| 15 | 清空练习记录 | 完成一题 → 清空 → 已学过空态 |
+| 16 | 报告/成就/自测/组卷 | 报告图表与分享图弹层；成就 0/8；词汇量自测 30 词 → 估算 3846；筛选组卷命中并开练 |
+| 17 | KnownBehavior 全部直接掌握 | 答对后进入已掌握筛选 |
+| 18 | PWA 离线 | manifest 字段；SW ready + 预缓存 >12 项；断网 reload 仍进入练习并出题 |
+
+### 3.2 移动端用例（6）
+
+启动 seed 与无溢出、Tab 导航（Dock 可见/Rail 隐藏）、12 路由无横向溢出、深色/配色切换与刷新保持、词库搜索/详情底部卡片（由桌面流程覆盖逻辑）、PWA 以外的主要页面渲染。移动端完整走查另由 `scripts/capture-screenshots.mjs` 覆盖 15 张截图与 0 console error。
+
+### 3.3 覆盖说明（诚实边界）
+
+- 12 种模式在**单元测试**（`quizEngine.test.ts` 等）全部覆盖出题/判分；E2E 真实浏览器覆盖：EN_ZH、FLASHCARD、PHRASE_DISTINCTION、RARE_MEANING、ZH_EN_SPELL、每日学习包（EN_ZH）、筛选组卷、MIXED（单测）、CONFUSABLE（单测 + 控制器）、EX_SPELL/FORM/LISTEN_*（单测 + 模式卡可用性/禁用逻辑）。
+- 未逐项 E2E 的交互：AI 智能解析/例句真实网络成功路径（依赖外部服务/CORS，单测覆盖解析/分片/错误处理；E2E 验证了导入与错误提示）、浏览器通知真实弹出（依赖系统权限）、Web Share 系统分享（回退下载已测）。
+- 这些在 `docs/acceptance.md` 与 §6 中标注。
+
+## 4. GitHub Pages 部署验证
+
+`npm run verify:gh-pages`（`scripts/verify-gh-pages.mjs`）：
+1. 本地 HTTP 服务将 `dist/` 挂载于 `/worddrill/`（模拟 `https://<user>.github.io/worddrill/`）。
+2. 打开 `http://127.0.0.1:4180/worddrill/` → 自动跳转 `/#/practice`，内置词库 3846 词加载成功。
+3. SW 注册作用域 = `http://127.0.0.1:4180/worddrill/`，active。
+4. 子路径下 `/#/library` 搜索 abandon 正常。
+5. 等待预缓存 → 断网刷新 → 仍进入练习页。
+6. 截图：`docs/screenshots/gh-pages-subpath.png`。
+
+另外，Actions 工作流 `.github/workflows/deploy-pages.yml` 执行 `npm ci → typecheck → test → build → upload artifact → deploy-pages`；完整部署说明见 `docs/DEPLOY.md`。
+
+## 5. 构建产物
+
+| 产物 | 大小 |
+| --- | --- |
+| `dist/index.html` | 2.0 KB（gzip 1.0 KB） |
+| `dist/assets/index-*.js` | 548 KB（gzip 171 KB） |
+| `dist/assets/index-*.css` | 133 KB（gzip 25 KB） |
+| 字体（5 个 woff2） | 8–25 KB |
+| `public/data/*` | 词库 794 KB + 945 KB；题库 39 KB + 41 KB；文档/映射 ~18 KB |
+| `dist/` 总体 | 约 2.6 MB（未压缩，含 1.8 MB 数据资产） |
+
+> 单 JS 包 548 KB 是 Vite 默认分包提示来源；应用为本地 SPA，首屏一次加载后可离线，未做路由级拆包（避免离线 SW 预缓存复杂化）。如后续需要，可按路由 `React.lazy` 拆包。
+
+## 6. QA 过程中发现并修复的问题
+
+| # | 问题 | 严重度 | 修复 |
+| ---: | --- | --- | --- |
+| 1 | **结算页 Hero 被压扁**：`.result-view__scroll` 为可滚动 flex 列，子项默认 `flex-shrink:1`，正确率/环形图被挤到 50px 高 | 高（视觉阻断） | `session.css` 增加 `.result-view__scroll > * { flex: 0 0 auto; }`；复测 Hero 高 183px，截图 `desktop-07-result.png` |
+| 2 | **离线刷新资源 MISS**：SW 预缓存 JS/CSS 但 `caches.match(request)` 因静态服务 `Vary: Accept-Encoding` 不匹配，断网白屏 | 高（PWA 阻断） | SW 全部 `caches.match(..., { ignoreVary: true })`；预缓存解析 `index.html` 中 hash 资源与 CSS 字体；版本 `-4`；E2E PWA 与 GH Pages 离线均通过 |
+| 3 | **移动端词库页头部挤压**：「组卷」竖排换行、副标题「词」掉行 | 中（移动视觉） | `.min-w-0` 工具类、`.tab-page-header > :first-child { flex:1 }`、副标题单行省略；≤520px「组卷」收为图标按钮（aria-label/title 保留）；截图 `mobile-03-library.png` |
+| 4 | **词库卡片释义重复词性**（`v.` 徽章 + 正文又 `v. ...`） | 中 | 词库卡片与详情正文在 `pos` 非空时显示原始 `meaning`（与 Android Library 一致），徽章单独承载词性 |
+| 5 | **词详情标题与正文重复释义** | 低 | 详情弹层移除副标题释义，正文仅显示一次 |
+| 6 | **闪卡撤销按钮文本断言**：徽章 `aria-hidden`，按钮 innerText 为空 | 测试问题 | 改为断言 `aria-label` 含「还可撤 1 步」；并确认「太简单」按 Android 语义移出本轮（19）且可撤销回 20 |
+| 7 | **E2E 不稳定**：`CONFUSABLE` 小词池随机选中无搭档词导致只出 1 题（Android 同语义） | 测试问题 | 测试词池改为 3 个互为形近的词；控制器语义保持 Android 一致 |
+| 8 | **`--text-hint` 在渐变底上偏淡**（检测器报 3.4:1） | 低（可访问性） | light `--text-hint` `#687084 → #5f6779`（白底 5.67、页面底 5.2）；练习页模式脚注改 12px + secondary；见 §7 |
+| 9 | 词库页 `a` 卡片词性重复（数据中 `pos=art.` 而正文 `art. 一（个…）`） | 低 | 同 #4 修复 |
+| 10 | 旧 SW 版本与构建 hash 不一致导致离线测试读旧资源 | 测试环境 | SW `VERSION` 升级；预缓存按当前 index 解析；`verify:gh-pages` 独立端口避免串缓存 |
+
+## 7. Impeccable 机械检测
+
+命令（按技能要求，UI 完成后执行一次）：
+
+```bash
+# 文件扫描
+impeccable detect worddrill-web-rebuild/src --json
+# URL 扫描（生产预览 1440×1000）
+impeccable detect http://127.0.0.1:4178 --viewport 1440x1000 --json
+```
+
+- **文件扫描**：5 条，全部为 `advisory / bounce-easing`（`--ease-spring` 用于 Tab 图标微弹、开关 thumb、按压回弹、闪卡翻面）。
+  - 判定：**有意保留**。来源设计系统 `pressScale`（`Spring(StiffnessMediumLow, dampingRatio=0.8)`）与 Dock 选中 `Spring(DampingRatioMediumBouncy)` 的微弹；幅度 ≤1.18×、时长 180–380ms，不产生位移/布局抖动；`prefers-reduced-motion` 下全部停用。属于产品触感而非"弹跳噱头"。
+- **URL 扫描**：2 条 warning（均为首页首屏）：
+  1. `low-contrast 3.9:1 — #5f6779 on #d0d7eb (gradient on body)`（调整前为 3.4:1）：`#d0d7eb` 为检测器对多层渐变/bloom 的最坏估算；实际页面底为 `#f3f5fa`~`#f7f8fc`，`#5f6779` 实际对比 5.2–5.67。已将 light hint 从 `#687084` 压深到 `#5f6779`，并把练习页模式脚注改用 secondary（6.5+）。剩余为检测器渐变估算口径差异，不再进一步压暗以免 hint 与 secondary 失去层级。
+  2. `tiny-text 11.5px body text`：为元信息标签（eyebrow、徽章、计数、行内辅助说明），沿用 Android 11–12sp 标注层级；正文 13–16px、按钮 13–15px、输入 14px、移动端输入 ≥16px。已把练习页模式脚注提到 12px；其余标注维持 11.5px 以保持密度与视觉层级。
+- 原始输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`（留档）。
+
+## 8. 已知限制与未覆盖项
+
+1. **Web Speech**：依赖系统/浏览器英语语音；无语音环境会提示诊断信息；自动朗读可能被自动播放策略拦截（点读按钮强制触发）。无 Android 离线语音包。
+2. **复习提醒**：仅页面或已安装 PWA 打开时检查（每分钟），无法在浏览器关闭后定时；设置页与帮助中明确说明。
+3. **AI 接口**：`api.zzlltt.xyz` / `worddrill-ai.netlify.app` 需允许站点来源 CORS；失败有中文提示，不影响本地导入/练习；未在 E2E 中依赖真实网络。
+4. **会话恢复**：刷新会丢失进行中的队列（启动参数存 sessionStorage 可恢复启动，但进度/撤销栈在内存）；结算页不可撤销（与 Android 一致）。
+5. **未迁移**：APK 更新/签名/ABI、离线语音包、桌面小组件、旧版 SQLite 迁移（仅 `worddrill-backup` v2 互通）；见 `docs/acceptance.md` §H。
+6. **E2E 覆盖**：见 §3.3；12 模式逻辑由单测覆盖，E2E 覆盖核心用户旅程与关键不变量。
+7. **真实设备**：E2E 使用 Edge 桌面与移动视口模拟（390×844 + 触摸），未在真实 iOS Safari / Android Chrome 上做人工走查；Safari 的 `backdrop-filter`、Web Speech、IndexedDB 行为理论兼容但未实测。
+8. **GitHub Pages 实际远程部署**：本环境无法推送远程仓库；已通过 `verify:gh-pages` 在本地完整模拟子路径 + SW + 离线，并校验 Actions 工作流语法与构建命令；实际首次发布需用户启用 Pages（Actions 源）后确认。
+
+## 9. 复现步骤
+
+```bash
+cd worddrill-web-rebuild
+npm ci
+npm run typecheck
+npm test
+npm run build
+npm run preview          # 终端 A：http://127.0.0.1:4178
+npm run test:e2e         # 终端 B：桌面 + 移动 E2E（自动 build）
+npm run verify:gh-pages  # 子路径 + SW + 离线
+npm run screenshots      # 需 preview 运行中
+```
+
+## 10. 产物索引
+
+- 截图：`docs/screenshots/`（51 张；命名见 `docs/visual-review.md`）
+- E2E HTML 报告：`docs/playwright-report/index.html`
+- 检测输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`
+- 验收对照：`docs/acceptance.md`
+- 视觉审查：`docs/visual-review.md`
+- 部署说明：`docs/DEPLOY.md`
+- 交付包：`deliverables/WordDrill-Web-v2.0.0-rc3.zip`

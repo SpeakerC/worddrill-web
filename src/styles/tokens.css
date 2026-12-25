@@ -1,0 +1,334 @@
+/* ==========================================================================
+   WordDrill v2 Design Tokens · 5 palettes × light/dark
+   源自 handoff/design-system/theme/Color.kt 与 DESIGN_SYSTEM.md；
+   对少量文本色做了 WCAG AA 对比度校正（text-hint、accent、coral brand、on-brand）。
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --font-sans: 'Manrope Variable', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC',
+    sans-serif;
+  --font-display: 'Manrope Variable', 'Manrope', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  /* Layout & shape */
+  --screen-pad: 20px;
+  --card-gap: 12px;
+  --section-gap: 20px;
+  --radius-hero: 24px;
+  --radius-card: 24px;
+  --radius-small: 16px;
+  --radius-sheet: 28px;
+  --radius-icon: 13px;
+  --radius-pill: 999px;
+  --row-icon: 40px;
+  --max-content: 1040px;
+  --dock-height: 64px;
+  --rail-width: 88px;
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+
+  /* Shared constants */
+  --white: #ffffff;
+  --scrim: rgba(12, 15, 24, 0.42);
+  --shadow-dock: 0 10px 34px rgba(18, 27, 48, 0.14), 0 2px 8px rgba(18, 27, 48, 0.06);
+  --shadow-sheet: 0 -18px 60px rgba(12, 18, 32, 0.22);
+  --focus-ring: 0 0 0 3px rgba(40, 70, 168, 0.38);
+  --on-danger: #ffffff;
+  --glass-highlight: rgba(255, 255, 255, 0.6);
+  --hero-overlay: rgba(255, 255, 255, 0.16);
+  --hero-overlay-strong: rgba(255, 255, 255, 0.24);
+  --hero-line: rgba(255, 255, 255, 0.16);
+  --hero-sheen: rgba(255, 255, 255, 0.14);
+  --success-glow: rgba(91, 208, 142, 1);
+
+  /* ===== Light · INDIGO_MIST（默认） ===== */
+  color-scheme: light;
+  --brand: #2846a8;
+  --brand-dark: #131d3d;
+  --brand-container: #e5ecfa;
+  --brand-soft: #f0f3fc;
+  --on-brand: #ffffff;
+  --accent: #965a10;
+  --star: #b5781a;
+  --bg: #f3f5fa;
+  --surface: #ffffff;
+  --surface-variant: #f0f2f7;
+  --surface-container: #f7f8fc;
+  --text-primary: #12151e;
+  --text-secondary: #565e70;
+  --text-hint: #5f6779;
+  --divider: #e6eaf2;
+  --violet: #47548f;
+  --violet-container: #eceff9;
+  --cyan: #266d7c;
+  --cyan-container: #e6f2f5;
+  --mint: #167953;
+  --mint-container: #e7f5ee;
+  --warm-bg: #f7f1e6;
+  --glass-card: rgba(255, 255, 255, 0.86);
+  --glass-dialog: rgba(255, 255, 255, 0.95);
+  --glass-stroke: #e4e9f2;
+  --window-start: #f7f8fc;
+  --window-center: #f1f4fa;
+  --window-end: #f5f6fa;
+  --bloom-cool: rgba(40, 70, 168, 0.11);
+  --bloom-warm: rgba(71, 84, 143, 0.07);
+  --correct: #167953;
+  --correct-bg: #e7f5ee;
+  --wrong: #c23b3b;
+  --wrong-bg: #fdeeee;
+  --warn: #965a10;
+  --hero-bg: #18223c;
+  --hero-bg-deep: #273a6b;
+  --hero-text: #ffffff;
+  --hero-sub: #dce4fa;
+  --outline: #8b93a7;
+  --switch-track: #d8deea;
+  --switch-thumb: #ffffff;
+  --glass-highlight: rgba(255, 255, 255, 0.6);
+}
+
+/* Light palette overrides */
+:root[data-palette='AZURE_SKY'] {
+  --brand: #1668e3;
+  --brand-dark: #0c3678;
+  --brand-container: #dfeeff;
+  --brand-soft: #eef5ff;
+  --on-brand: #ffffff;
+  --accent: #a85f05;
+  --star: #cf7d10;
+  --bg: #f3f8ff;
+  --surface-variant: #ecf3fc;
+  --surface-container: #f6faff;
+  --divider: #e1eaf5;
+  --glass-stroke: #dce7f5;
+  --window-start: #f5f9ff;
+  --window-center: #edf4fe;
+  --window-end: #f7faff;
+  --bloom-cool: rgba(22, 104, 227, 0.15);
+  --bloom-warm: rgba(6, 182, 212, 0.1);
+  --hero-bg: #0f3d99;
+  --hero-bg-deep: #1e7be8;
+  --hero-sub: #dcebff;
+  --focus-ring: 0 0 0 3px rgba(22, 104, 227, 0.38);
+}
+
+:root[data-palette='FOREST_JADE'] {
+  --brand: #0d8266;
+  --brand-dark: #064234;
+  --brand-container: #dcf5ee;
+  --brand-soft: #ecf9f5;
+  --on-brand: #ffffff;
+  --accent: #9a6210;
+  --star: #b87519;
+  --bg: #f2f8f5;
+  --surface-variant: #eaf3ef;
+  --surface-container: #f5faf8;
+  --divider: #dfece6;
+  --glass-stroke: #dae9e2;
+  --window-start: #f3faf7;
+  --window-center: #ecf5f1;
+  --window-end: #f7faf9;
+  --bloom-cool: rgba(13, 130, 102, 0.13);
+  --bloom-warm: rgba(16, 185, 129, 0.1);
+  --hero-bg: #0c4036;
+  --hero-bg-deep: #15735e;
+  --hero-sub: #d5f2e9;
+  --focus-ring: 0 0 0 3px rgba(13, 130, 102, 0.38);
+}
+
+:root[data-palette='CORAL_SUNSET'] {
+  /* 原 #D9522B 白字对比度 4.04，略压暗至 #C74421 以通过 AA（白字 4.91） */
+  --brand: #c74421;
+  --brand-dark: #6b210d;
+  --brand-container: #ffe6de;
+  --brand-soft: #fff3ee;
+  --on-brand: #ffffff;
+  --accent: #a85b0d;
+  --star: #c97514;
+  --bg: #fdf6f3;
+  --surface-variant: #faeee9;
+  --surface-container: #fff9f6;
+  --divider: #f2e2dc;
+  --glass-stroke: #f0ddd6;
+  --window-start: #fff7f4;
+  --window-center: #fcf0eb;
+  --window-end: #fff9f7;
+  --bloom-cool: rgba(217, 82, 43, 0.13);
+  --bloom-warm: rgba(245, 158, 11, 0.1);
+  --hero-bg: #7d2418;
+  --hero-bg-deep: #d4522d;
+  --hero-sub: #ffe1d6;
+  --focus-ring: 0 0 0 3px rgba(199, 68, 33, 0.38);
+}
+
+:root[data-palette='VIOLET_AURORA'] {
+  --brand: #6644dc;
+  --brand-dark: #2c1873;
+  --brand-container: #ede7ff;
+  --brand-soft: #f5f2ff;
+  --on-brand: #ffffff;
+  --accent: #a54b70;
+  --star: #c97b16;
+  --bg: #f6f4fc;
+  --surface-variant: #efebf9;
+  --surface-container: #f9f7fe;
+  --divider: #e6e0f4;
+  --glass-stroke: #e1daf2;
+  --window-start: #f8f6fe;
+  --window-center: #f0ecfb;
+  --window-end: #f9f7fd;
+  --bloom-cool: rgba(102, 68, 220, 0.14);
+  --bloom-warm: rgba(236, 72, 153, 0.09);
+  --hero-bg: #2d1b6e;
+  --hero-bg-deep: #6340d4;
+  --hero-sub: #e4dcff;
+  --focus-ring: 0 0 0 3px rgba(102, 68, 220, 0.38);
+}
+
+/* ===== Dark（默认 INDIGO_MIST） ===== */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --brand: #8aa4ff;
+  --brand-dark: #dce4ff;
+  --brand-container: #232c50;
+  --brand-soft: #1b223b;
+  --on-brand: #0a143a;
+  --accent: #e0a956;
+  --star: #e8b048;
+  --bg: #0c0e14;
+  --surface: #151821;
+  --surface-variant: #1f2330;
+  --surface-container: #1c202b;
+  --text-primary: #edf0f7;
+  --text-secondary: #a2a9bc;
+  --text-hint: #8a92a6;
+  --divider: #272c3a;
+  --violet: #a6b2f5;
+  --violet-container: #242b4f;
+  --cyan: #72c5d6;
+  --cyan-container: #14313a;
+  --mint: #56c78f;
+  --mint-container: #152e23;
+  --warm-bg: #312817;
+  --glass-card: rgba(21, 25, 36, 0.84);
+  --glass-dialog: rgba(20, 24, 34, 0.96);
+  --glass-stroke: rgba(255, 255, 255, 0.12);
+  --window-start: #0a0c12;
+  --window-center: #0d1018;
+  --window-end: #10131c;
+  --bloom-cool: rgba(91, 123, 240, 0.16);
+  --bloom-warm: rgba(51, 65, 85, 0.08);
+  --correct: #56c78f;
+  --correct-bg: #152e23;
+  --wrong: #ea746d;
+  --wrong-bg: #36191b;
+  --warn: #e0a956;
+  --hero-bg: #19223e;
+  --hero-bg-deep: #27345e;
+  --hero-text: #f1f4ff;
+  --hero-sub: #c0cbeb;
+  --outline: #697287;
+  --scrim: rgba(0, 0, 0, 0.58);
+  --shadow-dock: 0 12px 38px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.32);
+  --shadow-sheet: 0 -18px 60px rgba(0, 0, 0, 0.5);
+  --switch-track: #343a4b;
+  --switch-thumb: #f2f4fa;
+  --on-danger: #2a0f10;
+  --glass-highlight: rgba(255, 255, 255, 0.18);
+}
+
+:root[data-theme='dark'][data-palette='AZURE_SKY'] {
+  --brand: #6ba6ff;
+  --brand-dark: #dcebff;
+  --brand-container: #172d52;
+  --brand-soft: #11213d;
+  --bg: #090e16;
+  --surface: #121824;
+  --surface-variant: #1b2434;
+  --surface-container: #161e2c;
+  --glass-card: rgba(18, 24, 36, 0.84);
+  --glass-dialog: rgba(18, 24, 36, 0.96);
+  --window-start: #080c14;
+  --window-center: #0b111d;
+  --window-end: #0e1522;
+  --bloom-cool: rgba(59, 130, 246, 0.18);
+  --bloom-warm: rgba(6, 182, 212, 0.11);
+  --hero-bg: #0f306b;
+  --hero-bg-deep: #1b53ad;
+  --hero-sub: #c2daff;
+  --focus-ring: 0 0 0 3px rgba(107, 166, 255, 0.42);
+}
+
+:root[data-theme='dark'][data-palette='FOREST_JADE'] {
+  --brand: #4cd4b0;
+  --brand-dark: #d6f7ee;
+  --brand-container: #13382f;
+  --brand-soft: #0f2b24;
+  --bg: #08100e;
+  --surface: #111b18;
+  --surface-variant: #1a2823;
+  --surface-container: #15221e;
+  --glass-card: rgba(17, 27, 24, 0.84);
+  --glass-dialog: rgba(17, 27, 24, 0.96);
+  --window-start: #070e0c;
+  --window-center: #0a1411;
+  --window-end: #0d1915;
+  --bloom-cool: rgba(16, 185, 129, 0.16);
+  --bloom-warm: rgba(20, 184, 166, 0.09);
+  --hero-bg: #0c342c;
+  --hero-bg-deep: #155c4e;
+  --hero-sub: #bdebe0;
+  --focus-ring: 0 0 0 3px rgba(76, 212, 176, 0.4);
+}
+
+:root[data-theme='dark'][data-palette='CORAL_SUNSET'] {
+  --brand: #ff8f6e;
+  --brand-dark: #ffe2d9;
+  --brand-container: #452018;
+  --brand-soft: #331812;
+  --bg: #120b0a;
+  --surface: #1c1311;
+  --surface-variant: #281c19;
+  --surface-container: #221714;
+  --glass-card: rgba(28, 19, 17, 0.84);
+  --glass-dialog: rgba(28, 19, 17, 0.96);
+  --window-start: #100a09;
+  --window-center: #150d0b;
+  --window-end: #1a110e;
+  --bloom-cool: rgba(249, 115, 22, 0.17);
+  --bloom-warm: rgba(239, 68, 68, 0.11);
+  --hero-bg: #5e1d15;
+  --hero-bg-deep: #9c3a21;
+  --hero-sub: #ffd5c9;
+  --focus-ring: 0 0 0 3px rgba(255, 143, 110, 0.42);
+}
+
+:root[data-theme='dark'][data-palette='VIOLET_AURORA'] {
+  --brand: #a992ff;
+  --brand-dark: #e6dfff;
+  --brand-container: #2b2054;
+  --brand-soft: #1f173e;
+  --bg: #0c0a14;
+  --surface: #151223;
+  --surface-variant: #201c34;
+  --surface-container: #1a172b;
+  --glass-card: rgba(21, 18, 35, 0.84);
+  --glass-dialog: rgba(21, 18, 35, 0.96);
+  --window-start: #0a0812;
+  --window-center: #0e0b1a;
+  --window-end: #120f21;
+  --bloom-cool: rgba(139, 92, 246, 0.18);
+  --bloom-warm: rgba(236, 72, 153, 0.1);
+  --hero-bg: #251957;
+  --hero-bg-deep: #4b32a3;
+  --hero-sub: #d8ceff;
+  --focus-ring: 0 0 0 3px rgba(169, 146, 255, 0.42);
+}

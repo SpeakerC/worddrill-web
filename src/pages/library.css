@@ -1,0 +1,454 @@
+/* ==========================================================================
+   Library page · search, filters, word grid, detail sheet, manage sheet
+   ========================================================================== */
+
+.library-inner {
+  max-width: 1180px;
+}
+
+.library-subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lib-quiz-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 32%, transparent);
+  font-size: 13px;
+  font-weight: 650;
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard);
+}
+
+.lib-quiz-btn:hover {
+  background: var(--brand-container);
+}
+
+.lib-quiz-btn:active {
+  transform: scale(0.95);
+}
+
+.library-search-row {
+  margin-bottom: 12px;
+}
+
+.library-search {
+  max-width: 100%;
+}
+
+.library-books {
+  padding-bottom: 8px;
+  margin-bottom: 4px;
+}
+
+.library-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 0 10px;
+  animation: reveal-up 200ms var(--ease-decel) both;
+}
+
+.library-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--brand);
+  background: var(--brand-container);
+  border: 1px solid color-mix(in srgb, var(--brand) 26%, transparent);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.library-filter-chip:hover {
+  background: color-mix(in srgb, var(--brand-container) 70%, var(--brand) 12%);
+}
+
+.library-clear-all {
+  font-size: 12px;
+}
+
+.library-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 2px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.library-list-count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-list-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-hint);
+  white-space: nowrap;
+}
+
+.library-empty {
+  padding: 6px;
+}
+
+/* Word grid ---------------------------------------------------------------- */
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+@media (min-width: 768px) {
+  .library-grid {
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 12px;
+  }
+}
+
+.lib-word {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-radius: 20px;
+  background: var(--glass-card);
+  border: 1px solid var(--glass-stroke);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  transition:
+    border-color var(--dur-base) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+  animation: card-in 260ms var(--ease-decel) both;
+}
+
+.lib-word:hover {
+  border-color: color-mix(in srgb, var(--brand) 34%, var(--glass-stroke));
+  background: color-mix(in srgb, var(--glass-card) 82%, var(--brand-soft));
+}
+
+.lib-word.is-starred {
+  border-color: color-mix(in srgb, var(--star) 34%, var(--glass-stroke));
+}
+
+.lib-word__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 4px 13px 15px;
+  text-align: left;
+  color: inherit;
+  border-radius: 20px 0 0 20px;
+}
+
+.lib-word__main:active {
+  transform: scale(0.992);
+}
+
+.lib-word__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lib-word__word {
+  font-size: 17.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.lib-word__flags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.lib-word__known {
+  display: inline-grid;
+  place-items: center;
+  color: var(--correct);
+}
+
+.lib-word__meaning {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.lib-word__note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--accent);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lib-word__phrase {
+  display: block;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-variant) 66%, transparent);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-word__star {
+  flex: none;
+  width: 46px;
+  display: grid;
+  place-items: center;
+  color: var(--text-hint);
+  border-radius: 0 20px 20px 0;
+  transition:
+    color var(--dur-base) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+
+.lib-word__star:hover {
+  color: var(--star);
+  background: color-mix(in srgb, var(--warm-bg) 62%, transparent);
+}
+
+.lib-word__star:active {
+  transform: scale(0.88);
+}
+
+.lib-word__star.is-active {
+  color: var(--star);
+}
+
+.library-more {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0 8px;
+}
+
+.library-more__done {
+  font-size: 12px;
+  color: var(--text-hint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Word detail sheet -------------------------------------------------------- */
+.word-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.word-detail__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.word-detail__title-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.word-detail__word {
+  font-size: 27px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.word-detail__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.word-detail__actions {
+  display: flex;
+  gap: 7px;
+  flex: none;
+}
+
+.word-detail__meaning {
+  font-size: 15.5px;
+  line-height: 1.6;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+
+.word-detail__phrase {
+  align-self: flex-start;
+  white-space: normal;
+  height: auto;
+  line-height: 1.5;
+}
+
+.word-detail__example {
+  display: flex;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-variant) 58%, transparent);
+}
+
+.word-detail__example-bar {
+  width: 3px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--brand);
+}
+
+.word-detail__example-en {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.word-detail__example-zh {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.word-detail__ai-btn {
+  align-self: flex-start;
+}
+
+.word-detail__confuse {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.word-detail__confuse-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+/* Filter / manage sheets --------------------------------------------------- */
+.lib-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lib-letter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  gap: 6px;
+}
+
+.lib-letter-grid .chip {
+  padding: 5px 4px;
+  min-height: 34px;
+}
+
+.lib-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lib-manage-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--surface-container);
+  border: 1px solid var(--divider);
+}
+
+.lib-manage-row__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.lib-manage-row__name {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-manage-row__meta {
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.lib-manage-hint {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-hint);
+}
+
+@media (max-width: 520px) {
+  .library-actions {
+    gap: 6px;
+    flex: none;
+  }
+  .lib-quiz-btn {
+    padding: 0 10px;
+    min-height: 40px;
+  }
+  .lib-quiz-btn span {
+    display: none;
+  }
+  .lib-word__word {
+    font-size: 17px;
+  }
+}

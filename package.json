@@ -1,0 +1,40 @@
+{
+  "name": "worddrill-web",
+  "private": true,
+  "version": "2.0.0-rc3",
+  "type": "module",
+  "description": "WordDrill 单词练习 · Web 重构版",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5178",
+    "typecheck": "tsc --noEmit",
+    "typecheck:app": "tsc --noEmit -p tsconfig.app.json",
+    "build": "tsc --noEmit -p tsconfig.app.json && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4178",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "npm run build && playwright test",
+    "test:all": "npm run test && npm run test:e2e",
+    "e2e": "playwright test",
+    "icons": "node scripts/convert-icons.mjs",
+    "render:icons": "node scripts/render-icons.mjs",
+    "verify:gh-pages": "node scripts/verify-gh-pages.mjs",
+    "screenshots": "node scripts/capture-screenshots.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

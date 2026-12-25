@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.DS_Store
+Thumbs.db
+*.log
+
+# 测试与验收产物（可按需提交截图）
+docs/test-artifacts/
+docs/playwright-report/
+test-results/
+playwright-report/
+
+# 本地交付包
+deliverables/*.zip

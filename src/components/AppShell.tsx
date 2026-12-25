@@ -1,0 +1,162 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAppState, clearNotice, setThemeMode } from '../data/store';
+import { Icon, type IconName } from './icons';
+import { Toast } from './ui';
+
+export interface ShellTab {
+  path: string;
+  label: string;
+  icon: IconName;
+}
+
+export const SHELL_TABS: ShellTab[] = [
+  { path: '/practice', label: '练习', icon: 'navPractice' },
+  { path: '/review', label: '复习', icon: 'navReview' },
+  { path: '/library', label: '词库', icon: 'navLibrary' },
+  { path: '/mine', label: '我的', icon: 'navMine' },
+];
+
+function useIsDark(themeMode: 'SYSTEM' | 'LIGHT' | 'DARK'): boolean {
+  const [prefersDark, setPrefersDark] = useState(
+    () => (typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : false),
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setPrefersDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  if (themeMode === 'DARK') return true;
+  if (themeMode === 'LIGHT') return false;
+  return prefersDark;
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const state = useAppState();
+  const notice = state.notice;
+  const activePath = location.pathname;
+  const isMainTab = SHELL_TABS.some((t) => t.path === activePath);
+  const showRail = activePath !== '/session';
+  const showDock = isMainTab;
+  const activeTabPath = (() => {
+    if (isMainTab) return activePath;
+    if (activePath === '/import') return '/library';
+    if (
+      ['/mistakes', '/learned', '/starred', '/blocked', '/report', '/achievements', '/vocab-test'].includes(
+        activePath,
+      )
+    ) {
+      return '/review';
+    }
+    return '';
+  })();
+  const isDark = useIsDark(state.settings.themeMode);
+
+  useEffect(() => {
+    if (!notice) return;
+    const id = notice.id;
+    const timer = window.setTimeout(() => {
+      if (state.notice?.id === id) clearNotice();
+    }, 3600);
+    return () => window.clearTimeout(timer);
+  }, [notice, state.notice?.id]);
+
+  const goTab = (tab: ShellTab) => {
+    if (tab.path === activePath) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    navigate(tab.path);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const toggleTheme = () => {
+    setThemeMode(isDark ? 'LIGHT' : 'DARK');
+  };
+
+  return (
+    <div className="app-shell">
+      {showRail ? (
+        <aside className="side-rail" aria-label="主导航">
+          <button
+            type="button"
+            className="side-rail__brand"
+            aria-label="WordDrill 首页"
+            onClick={() => goTab(SHELL_TABS[0])}
+            style={{ background: 'transparent', padding: 0 }}
+          >
+            <Icon name="logo" size={46} aria-hidden />
+          </button>
+          <nav className="side-rail__tabs" aria-label="主导航">
+            {SHELL_TABS.map((tab) => {
+              const active = tab.path === activeTabPath;
+              return (
+                <button
+                  key={tab.path}
+                  type="button"
+                  className={`rail-tab${active ? ' is-active' : ''}`}
+                  onClick={() => goTab(tab)}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={tab.label}
+                >
+                  <span className="rail-tab__icon">
+                    <Icon name={tab.icon} size={22} aria-hidden />
+                  </span>
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+          <div className="side-rail__foot">
+            <button
+              type="button"
+              className="rail-theme-btn"
+              onClick={toggleTheme}
+              aria-label={isDark ? '切换到浅色外观' : '切换到深色外观'}
+              title={isDark ? '切换到浅色外观' : '切换到深色外观'}
+            >
+              <Icon name="palette" size={18} aria-hidden />
+            </button>
+            <span className="rail-version" aria-hidden>
+              v2.0.0-rc3 · WEB
+            </span>
+          </div>
+        </aside>
+      ) : null}
+
+      <div className={`app-main${showRail ? ' app-main--rail' : ''}${showDock ? '' : ' app-main--no-dock'}`}>
+        {children}
+      </div>
+
+      {showDock ? (
+        <div className="dock-wrap">
+          <nav className="dock" aria-label="主导航">
+            {SHELL_TABS.map((tab) => {
+              const active = tab.path === activePath;
+              return (
+                <button
+                  key={tab.path}
+                  type="button"
+                  className={`dock-tab${active ? ' is-active' : ''}`}
+                  onClick={() => goTab(tab)}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={tab.label}
+                >
+                  <span className="dock-tab__icon">
+                    <Icon name={tab.icon} size={21} aria-hidden />
+                  </span>
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      ) : null}
+
+      {notice ? <Toast message={notice.message} /> : null}
+    </div>
+  );
+}

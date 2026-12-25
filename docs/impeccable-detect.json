@@ -1,0 +1,60 @@
+[
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "D:\\USER\\DOCUMENTS\\deepseek-harness\\default-workspace\\worddrill-web-rebuild\\src\\pages\\practice.css",
+    "line": 780,
+    "snippet": "animation: var(--ease-spring)",
+    "advisory": true,
+    "importedBy": [
+      "PracticePage.tsx"
+    ]
+  },
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "D:\\USER\\DOCUMENTS\\deepseek-harness\\default-workspace\\worddrill-web-rebuild\\src\\styles\\base.css",
+    "line": 308,
+    "snippet": "animation: var(--ease-spring)",
+    "advisory": true
+  },
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "D:\\USER\\DOCUMENTS\\deepseek-harness\\default-workspace\\worddrill-web-rebuild\\src\\styles\\base.css",
+    "line": 434,
+    "snippet": "animation: var(--ease-spring)",
+    "advisory": true
+  },
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "D:\\USER\\DOCUMENTS\\deepseek-harness\\default-workspace\\worddrill-web-rebuild\\src\\styles\\components.css",
+    "line": 1289,
+    "snippet": "animation: var(--ease-spring)",
+    "advisory": true
+  },
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "D:\\USER\\DOCUMENTS\\deepseek-harness\\default-workspace\\worddrill-web-rebuild\\src\\styles\\tokens.css",
+    "line": 32,
+    "snippet": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+    "advisory": true
+  }
+]

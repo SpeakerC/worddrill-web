@@ -1,0 +1,518 @@
+/* ==========================================================================
+   Review page · 复习
+   Mirrors Android ReviewScreen.kt: due review card, 4-segment mastery bar with
+   legend, grouped settings lists. Desktop: 2-col (left due/mastery/forecast,
+   right 复习与词本 + 统计与挑战).
+   ========================================================================== */
+
+.review-page {
+  min-height: 100%;
+}
+
+.review-inner {
+  max-width: 820px;
+}
+
+@media (min-width: 1024px) {
+  .review-inner {
+    max-width: 1096px;
+    padding-top: 26px;
+  }
+}
+
+.review-page .tab-page-header {
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+@media (min-width: 1024px) {
+  .review-page .tab-page-header {
+    margin-bottom: 22px;
+  }
+}
+
+.review-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.review-quiz-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+
+.review-quiz-btn:hover {
+  background: var(--brand-container);
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+}
+
+.review-quiz-btn:active {
+  transform: scale(0.96);
+}
+
+.review-book-badge {
+  min-height: 38px;
+  max-width: 190px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-primary);
+  background: var(--glass-card);
+  border: 1px solid var(--glass-stroke);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.review-book-badge__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .review-book-badge {
+    max-width: 132px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .review-quiz-btn {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
+
+/* Grid ------------------------------------------------------------------- */
+.review-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.review-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review-col--right {
+  gap: 18px;
+}
+
+@media (min-width: 1024px) {
+  .review-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 388px) minmax(0, 1fr);
+    column-gap: 28px;
+    row-gap: 0;
+    align-items: start;
+  }
+
+  .review-col {
+    gap: 14px;
+  }
+
+  .review-col--right {
+    gap: 20px;
+  }
+}
+
+/* Due review card -------------------------------------------------------- */
+.review-due {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 17px 15px;
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 58%),
+    var(--glass-card);
+}
+
+.review-due__top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.review-due__info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.review-due__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.review-due__label svg {
+  color: var(--brand);
+}
+
+.review-due__number-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.review-due__number {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-due__unit {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.review-due__cta {
+  flex: none;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+
+.review-due__cta svg {
+  width: 16px;
+  height: 16px;
+}
+
+.review-due__hint {
+  position: relative;
+  z-index: 1;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--divider);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* Mastery card ----------------------------------------------------------- */
+.review-mastery {
+  padding: 15px 17px 16px;
+  border-radius: 22px;
+}
+
+.review-mastery__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.review-mastery__title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.review-mastery__total {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--text-hint);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-mastery__pct {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--correct);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.review-mastery__bar {
+  display: flex;
+  width: 100%;
+  height: 11px;
+  margin: 12px 0 12px;
+  border-radius: 999px;
+  background: var(--surface-variant);
+  overflow: hidden;
+}
+
+.review-mastery__seg {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  transition: width 520ms var(--ease-decel);
+}
+
+.review-mastery__seg--mastered {
+  background: var(--correct);
+}
+
+.review-mastery__seg--familiar {
+  background: var(--cyan);
+}
+
+.review-mastery__seg--learning {
+  background: var(--brand);
+}
+
+.review-mastery__seg--fresh {
+  background: var(--surface-variant);
+}
+
+.review-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.review-legend__pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-variant) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--divider) 55%, transparent);
+}
+
+.review-legend__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.review-legend__text {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Forecast card ---------------------------------------------------------- */
+.review-forecast {
+  padding: 14px 16px 12px;
+  border-radius: 22px;
+}
+
+.review-forecast__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.review-forecast__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.review-forecast__title svg {
+  color: var(--brand);
+}
+
+.review-forecast__caption {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.review-forecast__chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 12px;
+}
+
+.review-forecast__col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.review-forecast__count {
+  height: 14px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 14px;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-forecast__track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 54px;
+  border-bottom: 1px dashed var(--divider);
+}
+
+.review-forecast__bar {
+  display: block;
+  width: 100%;
+  max-width: 24px;
+  border-radius: 7px 7px 3px 3px;
+  background: color-mix(in srgb, var(--brand) 34%, transparent);
+  transition: height 420ms var(--ease-decel);
+}
+
+.review-forecast__bar.is-today {
+  background: var(--brand);
+  box-shadow: 0 5px 12px color-mix(in srgb, var(--brand) 28%, transparent);
+}
+
+.review-forecast__bar.is-empty {
+  background: var(--surface-variant);
+  border-radius: 3px;
+}
+
+.review-forecast__day {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-hint);
+  white-space: nowrap;
+}
+
+.review-forecast__day.is-today {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+/* Sections & rows -------------------------------------------------------- */
+.review-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.review-list {
+  padding: 4px 0;
+  border-radius: 22px;
+  overflow: hidden;
+}
+
+.review-list .setting-row {
+  min-height: 64px;
+  padding: 11px 14px 11px 14px;
+  gap: 12px;
+}
+
+.review-list .setting-row__title {
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.review-list .setting-row__subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-list .setting-divider {
+  margin-left: 66px;
+  margin-right: 14px;
+  opacity: 0.85;
+}
+
+.review-list .setting-row__trailing {
+  font-size: 12.5px;
+}
+
+.review-list .pill-badge {
+  min-height: 23px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+/* Narrow phones ---------------------------------------------------------- */
+@media (max-width: 380px) {
+  .review-due {
+    padding: 14px 14px 13px;
+  }
+
+  .review-due__number {
+    font-size: 32px;
+  }
+
+  .review-due__cta {
+    padding: 0 14px;
+    font-size: 13.5px;
+  }
+
+  .review-legend__pill {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .review-legend__text {
+    font-size: 11.5px;
+  }
+
+  .review-list .setting-row {
+    padding-left: 11px;
+    padding-right: 10px;
+    gap: 10px;
+  }
+
+  .review-list .setting-row__subtitle {
+    font-size: 11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-mastery__seg,
+  .review-forecast__bar {
+    transition: none;
+  }
+}

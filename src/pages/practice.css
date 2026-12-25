@@ -1,0 +1,950 @@
+/* ==========================================================================
+   Practice page · 单词练习
+   Mirrors Android PracticeScreen.kt: compact header, exam countdown,
+   hero daily pack, book chips, quick-start card, count presets + range
+   panel, grouped 2-col mode grid. Desktop: 2-col dashboard with shortcut tip.
+   ========================================================================== */
+
+.practice-page {
+  min-height: 100%;
+}
+
+.practice-inner {
+  max-width: 820px;
+}
+
+@media (min-width: 1024px) {
+  .practice-inner {
+    max-width: 1096px;
+    padding-top: 26px;
+  }
+}
+
+/* Header ----------------------------------------------------------------- */
+.practice-page .tab-page-header {
+  margin-bottom: 14px;
+  align-items: center;
+}
+
+@media (min-width: 1024px) {
+  .practice-page .tab-page-header {
+    margin-bottom: 22px;
+  }
+}
+
+.practice-header__book {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.practice-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+/* Layout ----------------------------------------------------------------- */
+.practice-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.practice-col--left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.practice-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.practice-tip {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .practice-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 392px) minmax(0, 1fr);
+    grid-template-areas:
+      'left modes'
+      'tip modes';
+    column-gap: 28px;
+    row-gap: 16px;
+    align-items: start;
+  }
+
+  .practice-col--left {
+    grid-area: left;
+    gap: 13px;
+  }
+
+  .practice-modes {
+    grid-area: modes;
+    gap: 12px;
+    align-self: start;
+  }
+
+  .practice-tip {
+    grid-area: tip;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 15px 16px;
+    border-radius: 20px;
+  }
+}
+
+/* Exam countdown bar ---------------------------------------------------- */
+.exam-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--brand-soft) 72%, var(--glass-card));
+  border-color: color-mix(in srgb, var(--brand) 18%, var(--glass-stroke));
+}
+
+.exam-bar__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  color: var(--brand);
+  background: var(--brand-container);
+}
+
+.exam-bar__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.exam-bar__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.exam-bar__title strong {
+  font-weight: 800;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-bar__sub {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-bar__edit {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+/* Hero daily pack ------------------------------------------------------- */
+.practice-hero {
+  padding: 16px 17px 14px;
+  border-radius: 24px;
+}
+
+@media (min-width: 1024px) {
+  .practice-hero {
+    padding: 18px 19px 15px;
+  }
+}
+
+.practice-hero__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.practice-hero__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.practice-hero__title {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.practice-hero__empty {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--hero-sub);
+}
+
+.practice-hero__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.practice-hero__tags .pill-badge {
+  min-height: 23px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.practice-hero__ring {
+  flex: none;
+  color: var(--hero-text);
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.16));
+}
+
+.practice-hero__ring .progress-ring__label {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.practice-hero__divider {
+  height: 1px;
+  margin: 12px 0 11px;
+  background: var(--hero-line);
+}
+
+.practice-hero__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.practice-hero__mastery {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--hero-sub);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.practice-hero__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success-glow);
+  box-shadow: 0 0 0 3px rgba(91, 208, 142, 0.18);
+  flex: none;
+}
+
+.practice-hero__cta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--hero-text);
+  color: var(--hero-bg);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard),
+    box-shadow var(--dur-base) var(--ease-standard),
+    opacity var(--dur-base) var(--ease-standard);
+}
+
+.practice-hero__cta:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--white);
+  box-shadow: 0 9px 22px rgba(0, 0, 0, 0.22);
+}
+
+.practice-hero__cta:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.practice-hero__cta:focus-visible {
+  outline: 2px solid var(--hero-text);
+  outline-offset: 3px;
+}
+
+.practice-hero__cta:disabled {
+  background: var(--hero-overlay);
+  color: var(--hero-sub);
+  border: 1px solid var(--hero-line);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* Book chips ------------------------------------------------------------- */
+.practice-books-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.practice-books-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.practice-books-label .eyebrow {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+}
+
+.practice-books-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-hint);
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-books {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  margin: -2px -2px -4px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.practice-books::-webkit-scrollbar {
+  display: none;
+}
+
+.practice-book-chip {
+  flex: none;
+  min-height: 36px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 1024px) {
+  .practice-books {
+    flex-wrap: wrap;
+    overflow: visible;
+    padding: 0;
+    margin: 0;
+  }
+
+  .practice-book-chip {
+    max-width: 100%;
+  }
+}
+
+/* Quick start ------------------------------------------------------------ */
+.practice-quick {
+  padding: 12px 13px 12px 14px;
+  border-radius: 20px;
+  background: var(--glass-card);
+}
+
+.practice-quick__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.practice-quick__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.practice-quick__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.practice-quick__mode {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.practice-quick__title-row .pill-badge {
+  min-height: 22px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.practice-quick__custom {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .practice-quick__custom {
+    display: inline-flex;
+  }
+}
+
+.practice-quick__hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.practice-quick__start {
+  flex: none;
+  min-height: 44px;
+  padding: 0 17px;
+  font-size: 14px;
+  gap: 6px;
+}
+
+.practice-quick__start svg {
+  width: 15px;
+  height: 15px;
+}
+
+.practice-quick__warn {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--divider);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.practice-quick__warn > svg {
+  color: var(--warn);
+  flex: none;
+}
+
+.practice-quick__warn .link-btn {
+  min-height: 28px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}
+
+/* Count presets + range toggle ------------------------------------------ */
+.practice-counts {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.practice-count-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 4px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-stroke);
+  background: var(--glass-card);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition:
+    background-color var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    color var(--dur-base) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+
+.practice-count-chip:hover:not(.is-selected) {
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--glass-stroke));
+  background: var(--brand-soft);
+}
+
+.practice-count-chip:active {
+  transform: scale(0.96);
+}
+
+.practice-count-chip.is-selected {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--brand) 24%, transparent);
+}
+
+.practice-count-chip--range {
+  color: var(--text-secondary);
+}
+
+.practice-count-chip--range.is-selected {
+  color: var(--on-brand);
+}
+
+.practice-count-chip svg {
+  flex: none;
+}
+
+/* Range panel ------------------------------------------------------------ */
+.practice-range {
+  animation: reveal-up 240ms var(--ease-decel) both;
+}
+
+.practice-range__card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 13px 14px 14px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--glass-card) 82%, var(--brand-soft));
+}
+
+.practice-range__card .field__control {
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  background: var(--surface-variant);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-range__card .field__label {
+  font-size: 12px;
+}
+
+.practice-range__card .field__hint {
+  font-size: 11px;
+}
+
+.practice-range__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+}
+
+.practice-range__dash {
+  padding-bottom: 11px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-hint);
+  line-height: 1;
+}
+
+.practice-range__switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--divider);
+}
+
+.practice-range__switch-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.practice-range__switch-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.practice-range__switch-sub {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* Mode section ----------------------------------------------------------- */
+.practice-modes .section-header {
+  margin-bottom: 0;
+  padding: 0 2px;
+}
+
+.practice-modes__heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.practice-modes__heading svg {
+  color: var(--brand);
+}
+
+.practice-modes .section-header__caption {
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.practice-groups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.practice-group-chip {
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-stroke);
+  background: var(--glass-card);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition:
+    background-color var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    color var(--dur-base) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+
+.practice-group-chip:hover:not(.is-selected) {
+  color: var(--text-primary);
+  border-color: color-mix(in srgb, var(--brand) 32%, var(--glass-stroke));
+}
+
+.practice-group-chip:active {
+  transform: scale(0.97);
+}
+
+.practice-group-chip.is-selected {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--surface);
+  font-weight: 700;
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--text-primary) 18%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .practice-groups {
+    gap: 7px;
+  }
+
+  .practice-group-chip {
+    min-height: 40px;
+    font-size: 12px;
+  }
+}
+
+/* Mode grid -------------------------------------------------------------- */
+.practice-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.practice-mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  min-height: 104px;
+  padding: 11px 12px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--glass-stroke);
+  background: var(--glass-card);
+  color: var(--text-primary);
+  text-align: left;
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  transition:
+    background-color var(--dur-base) var(--ease-standard),
+    border-color var(--dur-base) var(--ease-standard),
+    box-shadow var(--dur-base) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+}
+
+.practice-mode-card:hover:not(:disabled):not(.is-selected) {
+  border-color: color-mix(in srgb, var(--brand) 36%, var(--glass-stroke));
+  background: color-mix(in srgb, var(--glass-card) 80%, var(--brand-soft));
+  transform: translateY(-1px);
+}
+
+.practice-mode-card:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.practice-mode-card.is-selected {
+  background: color-mix(in srgb, var(--brand-soft) 84%, var(--glass-card));
+  border-color: var(--brand);
+  box-shadow:
+    inset 0 0 0 0.5px var(--brand),
+    0 8px 22px color-mix(in srgb, var(--brand) 13%, transparent);
+}
+
+.practice-mode-card:disabled {
+  cursor: not-allowed;
+  background: color-mix(in srgb, var(--glass-card) 52%, transparent);
+  box-shadow: none;
+}
+
+.practice-mode-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.practice-mode-card__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--surface-variant);
+  color: var(--brand);
+  transition:
+    background-color var(--dur-base) var(--ease-standard),
+    color var(--dur-base) var(--ease-standard);
+}
+
+.practice-mode-card.is-selected .practice-mode-card__icon {
+  background: var(--brand);
+  color: var(--on-brand);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--brand) 28%, transparent);
+}
+
+.practice-mode-card:disabled .practice-mode-card__icon {
+  background: var(--surface-variant);
+  color: var(--text-hint);
+}
+
+.practice-mode-card__check {
+  display: grid;
+  place-items: center;
+  color: var(--brand);
+  animation: pop-in 180ms var(--ease-spring) both;
+}
+
+.practice-mode-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.practice-mode-card__title {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.practice-mode-card.is-selected .practice-mode-card__title {
+  color: var(--brand-dark);
+}
+
+:root[data-theme='dark'] .practice-mode-card.is-selected .practice-mode-card__title {
+  color: var(--text-primary);
+}
+
+.practice-mode-card:disabled .practice-mode-card__title {
+  color: var(--text-hint);
+}
+
+.practice-mode-card__hint {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+.practice-mode-card.is-selected .practice-mode-card__hint {
+  color: color-mix(in srgb, var(--brand) 62%, var(--text-secondary));
+}
+
+:root[data-theme='dark'] .practice-mode-card.is-selected .practice-mode-card__hint {
+  color: var(--text-secondary);
+}
+
+.practice-mode-card:disabled .practice-mode-card__hint {
+  color: var(--text-secondary);
+}
+
+@media (min-width: 1024px) {
+  .practice-mode-grid {
+    gap: 10px;
+  }
+
+  .practice-mode-card {
+    min-height: 100px;
+    padding: 12px 13px 13px;
+    gap: 10px;
+  }
+
+  .practice-mode-card__title {
+    font-size: 15px;
+  }
+
+  .practice-mode-card__hint {
+    font-size: 11.5px;
+  }
+}
+
+.practice-modes__foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 3px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.practice-modes__foot svg {
+  margin-top: 2px;
+  flex: none;
+  color: var(--text-secondary);
+}
+
+/* Tip card --------------------------------------------------------------- */
+.practice-tip__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.practice-tip__list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.practice-tip__item {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.practice-tip__keys {
+  white-space: nowrap;
+}
+
+.practice-tip kbd {
+  display: inline-block;
+  min-width: 19px;
+  padding: 0 5px;
+  margin: 0 1px;
+  border: 1px solid var(--divider);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  text-align: center;
+  vertical-align: 1px;
+}
+
+/* Narrow phones ---------------------------------------------------------- */
+@media (max-width: 380px) {
+  .practice-quick__start {
+    padding: 0 13px;
+    font-size: 13.5px;
+  }
+
+  .practice-quick__start svg {
+    display: none;
+  }
+
+  .practice-quick__mode {
+    font-size: 15px;
+  }
+
+  .practice-hero__cta {
+    padding: 0 13px;
+    font-size: 12px;
+  }
+
+  .practice-count-chip {
+    font-size: 12px;
+  }
+
+  .practice-group-chip {
+    font-size: 11px;
+  }
+}
+
+/* Reduced motion --------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .practice-range {
+    animation: none;
+  }
+}

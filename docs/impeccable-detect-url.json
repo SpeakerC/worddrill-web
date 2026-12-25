@@ -1,0 +1,24 @@
+[
+  {
+    "antipattern": "low-contrast",
+    "name": "Low contrast text",
+    "description": "Text does not meet WCAG AA contrast requirements (4.5:1 for body, 3:1 for large text). Increase the contrast between text and background.",
+    "severity": "warning",
+    "category": "quality",
+    "file": "http://127.0.0.1:4178",
+    "line": 0,
+    "snippet": "3.9:1 (need 4.5:1) — text #5f6779 on #d0d7eb (gradient on body)",
+    "selector": "div.boot-splash__phase"
+  },
+  {
+    "antipattern": "tiny-text",
+    "name": "Tiny body text",
+    "description": "Body text below 12px is hard to read, especially on high-DPI screens. Use at least 14px for body content, 16px is ideal.",
+    "severity": "warning",
+    "category": "quality",
+    "file": "http://127.0.0.1:4178",
+    "line": 0,
+    "snippet": "11.5px body text",
+    "selector": "div.boot-splash__phase"
+  }
+]

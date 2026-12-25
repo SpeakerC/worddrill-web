@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 间距与圆角只有这一套；布局里不要再写裸 dp -->
+    <dimen name="screen_padding">20dp</dimen>
+    <dimen name="card_gap">14dp</dimen>
+    <dimen name="section_gap">28dp</dimen>
+    <!-- M3 Expressive 的圆角比经典 M3 大一档：大卡片 24、小卡片 16、弹层 28 -->
+    <dimen name="radius_hero">26dp</dimen>
+    <dimen name="radius_card">24dp</dimen>
+    <dimen name="radius_small">16dp</dimen>
+    <dimen name="radius_sheet">28dp</dimen>
+    <!-- 设置行里那个方形图标底板 -->
+    <dimen name="row_icon">40dp</dimen>
+    <dimen name="radius_icon">13dp</dimen>
+    <dimen name="radius_button">20dp</dimen>
+    <dimen name="touch_min">48dp</dimen>
+    <dimen name="row_min">64dp</dimen>
+</resources>
