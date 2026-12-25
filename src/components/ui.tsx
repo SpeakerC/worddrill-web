@@ -378,6 +378,9 @@ export function SettingRow({
   trailingBadgeTone = 'brand',
   showChevron,
   onClick,
+  href,
+  external,
+  ariaLabel,
   trailing,
   danger,
   className = '',
@@ -391,6 +394,10 @@ export function SettingRow({
   trailingBadgeTone?: PillTone;
   showChevron?: boolean;
   onClick?: () => void;
+  /** 传 href 时渲染为链接行（用于旧版入口等站内/站外跳转）。 */
+  href?: string;
+  external?: boolean;
+  ariaLabel?: string;
   trailing?: ReactNode;
   danger?: boolean;
   className?: string;
@@ -416,12 +423,25 @@ export function SettingRow({
         </span>
       ) : null}
       {trailing ? <span className="setting-row__trailing">{trailing}</span> : null}
-      {!trailing && showChevron && onClick ? (
+      {!trailing && showChevron && (onClick || href) ? (
         <Icon name="chevronRight" size={18} className="setting-row__chevron" aria-hidden />
       ) : null}
     </>
   );
 
+  if (href) {
+    return (
+      <a
+        className={`setting-row ${className}`}
+        href={href}
+        aria-label={ariaLabel}
+        target={external ? '_blank' : undefined}
+        rel={external ? 'noopener noreferrer' : undefined}
+      >
+        {content}
+      </a>
+    );
+  }
   if (onClick && !trailing) {
     return (
       <button type="button" className={`setting-row ${className}`} onClick={onClick}>

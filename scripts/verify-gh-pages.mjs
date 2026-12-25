@@ -99,19 +99,60 @@ try {
   await page.locator('.lib-word').first().waitFor({ timeout: 10_000 });
   console.log('library search under subpath: ok');
 
-  // 等待缓存填充后断网刷新
+  // 新版首页的旧版入口（相对链接必须解析到 /worddrill/legacy/）
+  await page.goto(`${base}#/practice`, { waitUntil: 'domcontentloaded' });
+  await page.locator('.legacy-notice').waitFor({ timeout: 10_000 });
+  const legacyHref = await page.locator('.legacy-notice__link').evaluate((el) => el.href);
+  console.log('legacy link:', legacyHref);
+  if (legacyHref !== `${base}legacy/`) throw new Error(`legacy link wrong: ${legacyHref}`);
+  await page.screenshot({ path: 'docs/screenshots/gh-pages-subpath.png' });
+
+  // 等待新版 SW 预缓存完成
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
   await page.waitForTimeout(3500);
-  await context.setOffline(true);
-  await page.goto(`${base}#/practice`, { waitUntil: 'domcontentloaded' });
-  await page.locator('.boot-splash').waitFor({ state: 'hidden', timeout: 30_000 });
-  await page.getByRole('heading', { name: '单词练习' }).waitFor({ timeout: 15_000 });
-  console.log('offline reload under subpath: ok');
-  await context.setOffline(false);
 
-  await page.screenshot({ path: 'docs/screenshots/gh-pages-subpath.png' });
+  // 旧版 web-3.0 必须能在子路径 /legacy/ 下正常打开（同源 → 旧数据仍在）
+  await page.goto(`${base}legacy/`, { waitUntil: 'domcontentloaded' });
+  await page.locator('#app').waitFor({ timeout: 15_000 });
+  await page.locator('#app').filter({ hasText: '今日学习包' }).waitFor({ timeout: 20_000 });
+  const oldTitle = await page.title();
+  if (oldTitle !== '单词练习') throw new Error(`legacy title wrong: ${oldTitle}`);
+  const legacySw = await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    return { scope: reg.scope, active: !!reg.active };
+  });
+  console.log('legacy sw:', legacySw);
+  if (!legacySw.scope.endsWith('/worddrill/legacy/')) {
+    throw new Error(`legacy SW scope wrong: ${legacySw.scope}`);
+  }
+  await page.waitForTimeout(3500);
+  await page.screenshot({ path: 'docs/screenshots/legacy-web-3.0.png' });
+
+  // 断网：旧版可重开
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('#app').filter({ hasText: '今日学习包' }).waitFor({ timeout: 20_000 });
+  console.log('offline legacy reload under subpath: ok');
+
+  // 断网：新开标签打开新版仍可启动，且新站 INDEX_URL 未被 /legacy/ 响应污染
+  // （同一标签从旧版 SW 作用域跳回根路径需联网，属浏览器 SW 作用域语义；新标签/新 PWA 窗口会命中新版 SW）
+  const rootPage = await context.newPage();
+  await rootPage.goto(`${base}#/practice`, { waitUntil: 'domcontentloaded' });
+  await rootPage.locator('.boot-splash').waitFor({ state: 'hidden', timeout: 30_000 });
+  await rootPage.getByRole('heading', { name: '单词练习' }).waitFor({ timeout: 15_000 });
+  const bookChip = await rootPage.locator('.practice-book-chip').first().innerText();
+  if (!bookChip.includes('高中 3500 词 · 3846')) throw new Error('root app corrupted after legacy visit');
+  console.log('offline new-app reload under subpath: ok');
+  await context.setOffline(false);
+  await rootPage.close();
+  await page.goto(`${base}#/practice`, { waitUntil: 'domcontentloaded' });
+
+  // 回到新版并确认旧版入口仍在
+  await page.locator('.boot-splash').waitFor({ state: 'hidden', timeout: 30_000 });
+  await page.locator('.legacy-notice').waitFor({ timeout: 10_000 });
+
   if (errors.length > 0) {
     console.log('console errors:', errors.slice(0, 10));
     ok = false;

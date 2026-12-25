@@ -636,12 +636,18 @@
   transition: background-color var(--dur-base) var(--ease-standard);
 }
 
-button.setting-row:hover {
+button.setting-row:hover,
+a.setting-row:hover {
   background: color-mix(in srgb, var(--surface-variant) 46%, transparent);
 }
 
-button.setting-row:active {
+button.setting-row:active,
+a.setting-row:active {
   background: color-mix(in srgb, var(--surface-variant) 74%, transparent);
+}
+
+a.setting-row {
+  text-decoration: none;
 }
 
 .setting-row__icon {
@@ -1516,7 +1522,7 @@ textarea.field__control {
   align-items: center;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -1670,7 +1676,7 @@ textarea.field__control {
   align-self: flex-start;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--text-secondary);
   background: var(--surface-variant);

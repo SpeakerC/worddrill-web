@@ -33,6 +33,7 @@ import { DAY_MS } from '../domain/scheduler';
 import { useAppState, selectBook, selectMode } from '../data/store';
 import { bookWordCount, dailyPack, masteryStats, studySummary } from '../data/selectors';
 import { launchPractice } from '../practice/launch';
+import { LEGACY_APP_URL } from './secondary/texts';
 import './practice.css';
 
 const MODE_GROUP_ITEMS: Record<PracticeModeGroup, PracticeMode[]> = {
@@ -151,6 +152,22 @@ export default function PracticePage() {
   const [startText, setStartText] = useState('');
   const [endText, setEndText] = useState('');
   const [allowRepeat, setAllowRepeat] = useState(false);
+  const [showLegacyNotice, setShowLegacyNotice] = useState(() => {
+    try {
+      return localStorage.getItem('worddrill-web-legacy-notice') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+
+  const dismissLegacyNotice = () => {
+    setShowLegacyNotice(false);
+    try {
+      localStorage.setItem('worddrill-web-legacy-notice', 'off');
+    } catch {
+      /* 隐私模式下写不进去，忽略 */
+    }
+  };
 
   const maxOrd = Math.max(1, selectedBook?.wordCount ?? 0);
   const selectedMode: PracticeMode = state.selectedMode;
@@ -275,6 +292,29 @@ export default function PracticePage() {
     <div className="page practice-page">
       <div className="page-inner practice-inner">
         {header}
+
+        {showLegacyNotice ? (
+          <GlassCard small className="legacy-notice" role="note" aria-label="旧版入口提示">
+            <span className="legacy-notice__icon" aria-hidden>
+              <Icon name="history" size={18} />
+            </span>
+            <div className="legacy-notice__body">
+              <p className="legacy-notice__title">旧版记录还在，可随时切回</p>
+              <p className="legacy-notice__text">新版使用独立数据，不会改动旧版进度。</p>
+            </div>
+            <a className="legacy-notice__link" href={LEGACY_APP_URL}>
+              访问旧版
+            </a>
+            <button
+              type="button"
+              className="legacy-notice__close"
+              onClick={dismissLegacyNotice}
+              aria-label="关闭旧版提示（不再显示）"
+            >
+              <Icon name="close" size={16} aria-hidden />
+            </button>
+          </GlassCard>
+        ) : null}
 
         <div className="practice-grid">
           {/* ============================ Left column ============================ */}

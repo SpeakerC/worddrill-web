@@ -2,6 +2,8 @@
 
 > 结论：**本项目可以直接部署到 GitHub Pages 项目站点（`https://<user>.github.io/<repo>/`）、用户站点（`https://<user>.github.io/`）或任意子路径静态托管**，无需改代码。
 > 仓库已内置 GitHub Actions 工作流 `.github/workflows/deploy-pages.yml`，推送到 `main` / `master` 即自动构建并发布。
+>
+> 当前线上仓库：<https://github.com/SpeakerC/worddrill-web> → <https://speakerc.github.io/worddrill-web/>；旧版 web-3.0 同源保留在 `/legacy/`，历史 `main` 备份在分支 `legacy/web-3.0`（见 §9）。
 
 ## 1. 为什么可以直接部署（关键设计）
 
@@ -39,6 +41,8 @@
    - 项目站点：`https://<你的用户名>.github.io/<仓库名>/`（会自动进入 `/#/practice`）
    - 用户站点（仓库名为 `<user>.github.io`）：`https://<你的用户名>.github.io/`
 5. 以后每次 `git push` 到 `main`/`master` 自动重新发布；也可在 Actions 页面手动 `Run workflow`。
+
+> 本仓库首次推送时远端已有旧版 web-3.0 的 `main` 历史。发布新版前已把旧 `main` 保存为远端分支 **`legacy/web-3.0`**，再把新版作为新的 `main` 推送；旧版本的静态文件同时打包在 `public/legacy/`，因此即使分支被删，旧版仍随站点发布。
 
 **排查**：
 - 首次部署若 Actions 报 Pages 未启用，检查 Settings → Pages → Source 是否为 GitHub Actions；
@@ -97,8 +101,10 @@ npm run verify:gh-pages
 - 用本地 HTTP 服务把 `dist/` 挂在 `/worddrill/` 下；
 - 打开 `http://127.0.0.1:4180/worddrill/`，验证内置词库加载、词库搜索、Hash 路由切换；
 - 验证 Service Worker 注册作用域为 `/worddrill/`；
-- 等待预缓存后断网刷新，验证仍能进入练习页；
-- 截图保存到 `docs/screenshots/gh-pages-subpath.png`。
+- 校验首页旧版入口的相对链接解析为 `/worddrill/legacy/`；
+- 打开旧版 web-3.0（`/worddrill/legacy/`），验证旧版标题/内容与其 SW 作用域 `/worddrill/legacy/`；
+- 断网后旧版可重开；新开标签打开新版仍可离线启动（验证新旧 SW 缓存互不破坏、新站 `index.html` 未被旧版响应污染）；
+- 截图保存到 `docs/screenshots/gh-pages-subpath.png` 与 `docs/screenshots/legacy-web-3.0.png`。
 
 ## 6. 更新发布
 
@@ -114,7 +120,49 @@ npm run verify:gh-pages
 - **仓库体积**：`public/data` 约 1.8 MB，`handoff/` + `design/` 约 4 MB；如希望仓库更轻，可将 `handoff/`、`design/` 移出仓库（它们不参与构建）。
 - **子路径修改**：如站点挂在非目录根路径且使用自定义域名，仍无需改动（`base: './'` 相对解析）。
 
-## 8. 发布后自检清单
+## 8. 自定义域名（如 `wordrill.zzlltt.xyz`）
+
+- 旧版曾在 GitHub Pages 设置里绑定自定义域名；**Actions 部署不会清除该设置**，新版发布后同一域名继续生效（新站根路径 `/`，旧版 `/legacy/`）。
+- 若需重新绑定：**Settings → Pages → Custom domain** 填域名并保存，按提示在 DNS 添加 CNAME 记录（`<domain> → speakerc.github.io`），等待校验后勾选 **Enforce HTTPS**。
+- 由于所有资源、SW、旧版入口都是相对路径，自定义域名下无需改任何代码或构建配置；`/legacy/` 也随域名自动生效。
+- 旧版数据只保存在用户访问过的那个来源（origin）下：如果用户以前用 `wordrill.zzlltt.xyz`，发布后仍用同一域名访问，旧数据可继续读到；若改用 `speakerc.github.io/worddrill-web/` 访问，则属于不同来源，旧数据不会出现。**因此建议保留原自定义域名。**
+
+## 9. 旧版 web-3.0 共存与旧数据保留（已上线）
+
+### 9.1 为什么这样做
+
+新版是完全重写的数据结构（IndexedDB `worddrill_web`，备份格式对齐 Android `worddrill-backup` v2），**不会读取旧版 web-3.0 的 `localStorage`（`worddrill.*`）数据**。为防老用户升级后"数据丢失"，旧版整站原样保留在同一来源的 `/legacy/`，旧数据仍在浏览器里，老用户可随时切回旧版继续使用。
+
+### 9.2 实现
+
+- 旧版文件：`public/legacy/`（原 `origin/main:public/` 的完整静态站：`index.html`、`app.js`、`js/*`、`assets/*`、`style.css`、`sw.js`、`manifest.webmanifest`、图标），构建后位于 `dist/legacy/`。
+- 旧版全部使用相对路径，且 SW 注册为 `new URL('sw.js', import.meta.url)` + `scope: './'` → 在 `/legacy/` 下作用域自动变为 `/legacy/`，无需改写资源路径；manifest 的 `start_url`/`scope`/`id` 均为 `./`。
+- **新旧 SW 共存**（关键）：
+  - 新版 SW（scope 根路径）在 `fetch` 中完全放行路径 `legacy` 与 `legacy/*`，不缓存旧版资源，也绝不会把 `/legacy/` 的导航响应写入新版 `INDEX_URL`；
+  - 旧版 SW 只控制 `/legacy/` 作用域；缓存名 `worddrill-3.0.0`；
+  - 新版 SW 激活清理缓存时只删 `worddrill-web-*`；旧版 SW 激活清理时只删 `worddrill-*` 且排除 `worddrill-web-*`（对旧版文件的唯一一处最小修改）；
+  - 结果：两版可同时离线使用，互不删除缓存。
+- **旧版入口**：
+  1. 首页提示条「旧版记录还在，可随时切回 → 访问旧版」（首次访问显示，可关闭；`localStorage['worddrill-web-legacy-notice']='off'` 后不再自动出现）；
+  2. 我的 → 数据与备份 → 「访问旧版（保留旧数据）」；
+  3. 我的 → 关于 → 「访问旧版（v3.0）」；
+  4. 使用帮助「六、数据与备份」中的文字说明。
+- **历史备份**：远端分支 `legacy/web-3.0` 保留旧 `main` 全部历史与旧源码；旧 `main` 的 tags（如 `ios`、`ios-1.6`）未改动。
+- **旧版记录范围**：仅同一浏览器、同一站点来源（origin）下可见；清站点数据/换浏览器不会保留。旧版首页/数据在 `/legacy/` 下照常可用（旧版导入、备份、练习数据仍写旧键）。
+
+### 9.3 验证
+
+- `npm run verify:gh-pages`：旧版在 `/worddrill/legacy/` 加载成功、旧版 SW scope 正确、断网重开成功；新开标签断网打开新版成功（证明缓存未被旧版 SW 清掉）。
+- E2E「旧版入口」：首页提示条可关闭且刷新保持关闭；我的入口 `href="./legacy/"`；点击后旧版渲染「今日学习包 / 快速浏览」、标题「单词练习」；返回新版正常。
+- 旧版原功能未做改动（仅 SW 清理范围）：页面加载 0 console/page error。
+
+### 9.4 注意事项
+
+- 同一标签页内**断网**从旧版跳回新版会失败（浏览器对跨 SW 作用域的导航不会交给目标 SW）；这是浏览器 SW 语义：新开标签/PWA 窗口即可离线打开新版，联网后同标签切换正常。
+- 不要把 `public/legacy/` 与新版 `public/data` 混放；旧版资源使用 `assets/` 旧文件名（`words-cet4.json` 等），与新版 `data/` 互不冲突。
+- 旧版 SW 的缓存 `worddrill-3.0.0` 不会被新版清理；如未来修改旧版文件，请同步递增其 `sw.js` 内 `VERSION`，避免旧缓存不更新。
+
+## 10. 发布后自检清单
 
 - [ ] `https://<user>.github.io/<repo>/` 首屏加载并自动进入 `/#/practice`
 - [ ] 刷新任意 `/#/xxx` 路由不 404
@@ -125,3 +173,6 @@ npm run verify:gh-pages
 - [ ] 完成一题后刷新，今日已练 / 已学过 / 错题本数据仍在
 - [ ] 导出 JSON 备份可下载，重新导入提示"新增词库 0 个、单词 0 个"
 - [ ] 手机浏览器访问布局正常（无横向滚动、底部 Dock 可用）
+- [ ] `/legacy/` 旧版可打开、标题「单词练习」、可正常进入练习；旧版 SW scope 为 `/repo/legacy/`
+- [ ] 首页旧版提示条可关闭；「我的 → 数据与备份 → 访问旧版」链接指向 `/repo/legacy/`
+- [ ] 旧版与新版可同时离线打开（旧版旧数据仍在；新开标签打开新版正常）

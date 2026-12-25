@@ -358,10 +358,9 @@ select:focus-visible {
 
 .rail-version {
   writing-mode: vertical-rl;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   color: var(--text-hint);
-  opacity: 0.9;
   user-select: none;
 }
 

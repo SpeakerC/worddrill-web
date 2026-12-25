@@ -82,6 +82,8 @@ describe('MinePage · help text', () => {
     expect(HELP_BODY).toContain('浏览器通知');
     expect(HELP_BODY).toContain('PWA');
     expect(HELP_BODY).toContain('JSON 备份');
+    expect(HELP_BODY).toContain('访问旧版');
+    expect(HELP_BODY).toContain('web-3.0');
     expect(HELP_BODY).not.toContain('离线语音包下载');
   });
 });
@@ -122,12 +124,13 @@ describe('About parsing (Android AboutConfig.kt parity)', () => {
     expect(info.note).toBe('仅供测试');
   });
 
-  it('Web 关于信息行包含版本 / 技术 / 语音 / 提醒 / 数据', () => {
-    expect(WEB_ABOUT_ROWS.map((r) => r.label)).toEqual(['版本', '技术', '语音', '提醒', '数据']);
+  it('Web 关于信息行包含版本 / 技术 / 语音 / 提醒 / 数据 / 旧版', () => {
+    expect(WEB_ABOUT_ROWS.map((r) => r.label)).toEqual(['版本', '技术', '语音', '提醒', '数据', '旧版']);
     const labels = WEB_ABOUT_ROWS.map((r) => r.value).join('\n');
     expect(labels).toContain('React 19 + TypeScript');
     expect(labels).toContain('Web Speech API');
     expect(labels).toContain('IndexedDB');
+    expect(labels).toContain('web-3.0');
   });
 });
 

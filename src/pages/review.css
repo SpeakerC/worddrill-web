@@ -381,7 +381,7 @@
 
 .review-forecast__count {
   height: 14px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 14px;
   color: var(--brand);
@@ -417,7 +417,7 @@
 }
 
 .review-forecast__day {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1.4;
   color: var(--text-hint);

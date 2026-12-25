@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>单词练习</title>
+  <meta name="description" content="看单词、闪卡、易混词辨析、练拼写、听发音。内置高中 3500 词与四级词库（含音标、搭配、例句），可导入自己的词汇表；学习包、自评、间隔重复复习、成就与学习报告，数据保存在本机。">
+  <meta name="theme-color" content="#3f5bd9">
+  <meta name="format-detection" content="telephone=no">
+
+  <link rel="icon" href="./icon.png">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+
+  <!-- 先把主题挂上，避免深色模式下打开页面闪一下白 -->
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('worddrill.theme') || 'auto';
+        var dark = pref === 'dark'
+          || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var palette = localStorage.getItem('worddrill.palette') || 'indigo';
+        if (!/^(indigo|azure|forest|coral|violet)$/.test(palette)) palette = 'indigo';
+        document.documentElement.dataset.palette = palette;
+      } catch (e) { /* 忽略 */ }
+    })();
+  </script>
+
+  <link rel="stylesheet" href="./style.css">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="单词练习">
+</head>
+<body>
+  <nav id="sidenav" class="sidenav" aria-label="主导航"></nav>
+  <div id="app" class="app"><div class="boot">正在载入…</div></div>
+  <div id="toast" class="toast" hidden></div>
+  <noscript><div class="app"><div class="card">这个页面需要开启 JavaScript 才能使用。</div></div></noscript>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

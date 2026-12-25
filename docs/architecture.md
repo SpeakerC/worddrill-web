@@ -3,6 +3,8 @@
 > 本文件是团队并行开发的接口契约。所有 agent 以本文件 + `src/domain/models.ts` 为准；不要修改不属于自己 write scope 的文件。
 > 输入材料：`handoff/WordDrill-v2.0.0-rc3-WebHandoff/`（Android 源码、交接文档、设计系统）与 `design/WordDrill-v2-DesignSystem/`。
 > 用户明确要求：**不得参考工作区根目录已有的 `worddrill_web` / `worddrill_src`**，只允许使用上述交接包与设计系统。
+>
+> 交付后追加需求（2026-12-26）：新站需保留旧版入口以防老用户丢数据。因此 `public/legacy/` 原样托管了本仓库历史 `main` 的 web-3.0 静态文件（来自远端仓库而非工作区旧目录），新旧同源共存；旧版与其 SW 仅做缓存清理范围兼容，详见 `docs/DEPLOY.md §9`。新版实现本身未参考旧版代码。
 
 ## 1. 技术栈与目录
 
@@ -16,6 +18,7 @@
   - `src/styles/` 全局 tokens + 通用样式（root）；页面专属 CSS 放各自页目录（如 `src/pages/practice.css`）
   - `tests/` 单测与 Playwright E2E
   - `docs/` 契约、验收、交付文档
+  - `public/legacy/` 旧版 web-3.0 静态文件（同源 `/legacy/`，保留旧数据；不参与新版构建逻辑）
 
 ## 2. 全局约定
 

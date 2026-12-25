@@ -12,12 +12,12 @@
 | 类型检查 `npm run typecheck`（含测试） | ✅ 通过（0 error） |
 | 类型检查 `npm run typecheck:app`（仅 src） | ✅ 通过 |
 | 单元测试 `npm test` | ✅ **262 / 262 通过**（18 文件，~8s） |
-| 生产构建 `npm run build` | ✅ 通过（JS 548 KB / gzip 171 KB；CSS 133 KB / gzip 25 KB；字体 5 个 woff2） |
-| E2E（桌面 1440×1000） | ✅ **18 / 18 通过** |
-| E2E（移动 390×844） | ✅ **6 / 6 通过** |
-| GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、数据、Hash 路由、SW 作用域、断网刷新） |
-| 截图验收 | ✅ 51 张（桌面/移动、浅/深、5 套配色、GH Pages） |
-| Impeccable 机械检测 | 文件扫描 5 条 advisory（bounce-easing，设计系统有意保留）；URL 扫描 2 条 warning（已分析，见 §7） |
+| 生产构建 `npm run build` | ✅ 通过（JS 550 KB / gzip 172 KB；CSS 134 KB / gzip 25 KB；字体 5 个 woff2） |
+| E2E（桌面 1440×1000） | ✅ **19 / 19 通过** |
+| E2E（移动 390×844） | ✅ **7 / 7 通过**（共 26 passed / 12 skipped / 0 failed） |
+| GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、数据、Hash 路由、SW 作用域、旧版 `/legacy/`、断网刷新、新旧 SW 缓存隔离） |
+| 截图验收 | ✅ 55 张（桌面/移动、浅/深、5 套配色、GH Pages、旧版 web-3.0、我的旧版入口） |
+| Impeccable 机械检测 | 文件扫描 5 条 advisory（bounce-easing，设计系统有意保留）；URL 扫描（桌面 + 移动）**0 warning**，各 2 条 bounce-easing advisory；见 §7 |
 | 阻断级缺陷 | 0 |
 
 > 说明：E2E 在最终源码（含 `--text-hint` 微调与文案/布局修正）上运行；最后一轮完整 E2E 结果见 §3。
@@ -61,9 +61,9 @@
 ## 3. E2E（Playwright + 真实 Edge）
 
 命令：`npx playwright test`（自动先 `npm run build`，复用 `vite preview` 4178；配置见 `playwright.config.ts`）。
-结果：**桌面 18 通过、移动 6 通过**（移动端跳过 12 个桌面专用流程用例）。HTML 报告：`docs/playwright-report/index.html`。
+结果：**桌面 19 通过、移动 7 通过**（移动端跳过 12 个桌面专用流程用例）。HTML 报告：`docs/playwright-report/index.html`。
 
-### 3.1 桌面用例（18）
+### 3.1 桌面用例（19）
 
 | # | 场景 | 关键断言 |
 | ---: | --- | --- |
@@ -85,15 +85,17 @@
 | 16 | 报告/成就/自测/组卷 | 报告图表与分享图弹层；成就 0/8；词汇量自测 30 词 → 估算 3846；筛选组卷命中并开练 |
 | 17 | KnownBehavior 全部直接掌握 | 答对后进入已掌握筛选 |
 | 18 | PWA 离线 | manifest 字段；SW ready + 预缓存 >12 项；断网 reload 仍进入练习并出题 |
+| 19 | 旧版入口（新旧共存） | 首页提示条可见、链接 `./legacy/`、无横向溢出；关闭后刷新不再出现；我的 → 访问旧版；旧版渲染「今日学习包 / 快速浏览」、标题「单词练习」；返回新版正常 |
 
-### 3.2 移动端用例（6）
+### 3.2 移动端用例（7）
 
-启动 seed 与无溢出、Tab 导航（Dock 可见/Rail 隐藏）、12 路由无横向溢出、深色/配色切换与刷新保持、词库搜索/详情底部卡片（由桌面流程覆盖逻辑）、PWA 以外的主要页面渲染。移动端完整走查另由 `scripts/capture-screenshots.mjs` 覆盖 15 张截图与 0 console error。
+启动 seed 与无溢出、Tab 导航（Dock 可见/Rail 隐藏）、未知路由 404、**旧版入口**、12 路由无横向溢出、闪卡快刷（翻面/记得/撤销/忘了）、深色/配色切换与刷新保持。移动端完整走查另由 `scripts/capture-screenshots.mjs` 覆盖 16 张截图与 0 console error。
 
 ### 3.3 覆盖说明（诚实边界）
 
 - 12 种模式在**单元测试**（`quizEngine.test.ts` 等）全部覆盖出题/判分；E2E 真实浏览器覆盖：EN_ZH、FLASHCARD、PHRASE_DISTINCTION、RARE_MEANING、ZH_EN_SPELL、每日学习包（EN_ZH）、筛选组卷、MIXED（单测）、CONFUSABLE（单测 + 控制器）、EX_SPELL/FORM/LISTEN_*（单测 + 模式卡可用性/禁用逻辑）。
 - 未逐项 E2E 的交互：AI 智能解析/例句真实网络成功路径（依赖外部服务/CORS，单测覆盖解析/分片/错误处理；E2E 验证了导入与错误提示）、浏览器通知真实弹出（依赖系统权限）、Web Share 系统分享（回退下载已测）。
+- 旧版 web-3.0 的**完整功能**不做重测（原样托管，仅验证可加载、可离线、SW 作用域正确、与新版互不干扰）；旧版原项目有自己的测试与历史发布记录（见 `legacy/web-3.0` 分支）。
 - 这些在 `docs/acceptance.md` 与 §6 中标注。
 
 ## 4. GitHub Pages 部署验证
@@ -103,23 +105,27 @@
 2. 打开 `http://127.0.0.1:4180/worddrill/` → 自动跳转 `/#/practice`，内置词库 3846 词加载成功。
 3. SW 注册作用域 = `http://127.0.0.1:4180/worddrill/`，active。
 4. 子路径下 `/#/library` 搜索 abandon 正常。
-5. 等待预缓存 → 断网刷新 → 仍进入练习页。
-6. 截图：`docs/screenshots/gh-pages-subpath.png`。
+5. 首页旧版入口解析为 `/worddrill/legacy/`。
+6. 打开旧版 `/worddrill/legacy/`：标题「单词练习」、内容「今日学习包」、旧版 SW scope 为 `/worddrill/legacy/`。
+7. 断网：旧版重载成功；新开标签打开新版成功（新版 `index.html` 缓存未被旧版响应污染、旧版 SW 未删除新版缓存）。
+8. 截图：`docs/screenshots/gh-pages-subpath.png`、`docs/screenshots/legacy-web-3.0.png`。
 
 另外，Actions 工作流 `.github/workflows/deploy-pages.yml` 执行 `npm ci → typecheck → test → build → upload artifact → deploy-pages`；完整部署说明见 `docs/DEPLOY.md`。
+
+线上仓库：<https://github.com/SpeakerC/worddrill-web>（旧 `main` 备份于分支 `legacy/web-3.0`；新版部署于 `main`，旧版随站点发布在 `/legacy/`）。
 
 ## 5. 构建产物
 
 | 产物 | 大小 |
 | --- | --- |
 | `dist/index.html` | 2.0 KB（gzip 1.0 KB） |
-| `dist/assets/index-*.js` | 548 KB（gzip 171 KB） |
-| `dist/assets/index-*.css` | 133 KB（gzip 25 KB） |
+| `dist/assets/index-*.js` | 550 KB（gzip 172 KB） |
+| `dist/assets/index-*.css` | 134 KB（gzip 25 KB） |
 | 字体（5 个 woff2） | 8–25 KB |
 | `public/data/*` | 词库 794 KB + 945 KB；题库 39 KB + 41 KB；文档/映射 ~18 KB |
-| `dist/` 总体 | 约 2.6 MB（未压缩，含 1.8 MB 数据资产） |
+| `dist/` 总体 | 约 5.3 MB（未压缩，含 1.8 MB 新词库数据 + 2.6 MB 旧版 web-3.0 静态文件） |
 
-> 单 JS 包 548 KB 是 Vite 默认分包提示来源；应用为本地 SPA，首屏一次加载后可离线，未做路由级拆包（避免离线 SW 预缓存复杂化）。如后续需要，可按路由 `React.lazy` 拆包。
+> 单 JS 包 550 KB 是 Vite 默认分包提示来源；应用为本地 SPA，首屏一次加载后可离线，未做路由级拆包（避免离线 SW 预缓存复杂化）。如后续需要，可按路由 `React.lazy` 拆包。
 
 ## 6. QA 过程中发现并修复的问题
 
@@ -132,9 +138,13 @@
 | 5 | **词详情标题与正文重复释义** | 低 | 详情弹层移除副标题释义，正文仅显示一次 |
 | 6 | **闪卡撤销按钮文本断言**：徽章 `aria-hidden`，按钮 innerText 为空 | 测试问题 | 改为断言 `aria-label` 含「还可撤 1 步」；并确认「太简单」按 Android 语义移出本轮（19）且可撤销回 20 |
 | 7 | **E2E 不稳定**：`CONFUSABLE` 小词池随机选中无搭档词导致只出 1 题（Android 同语义） | 测试问题 | 测试词池改为 3 个互为形近的词；控制器语义保持 Android 一致 |
-| 8 | **`--text-hint` 在渐变底上偏淡**（检测器报 3.4:1） | 低（可访问性） | light `--text-hint` `#687084 → #5f6779`（白底 5.67、页面底 5.2）；练习页模式脚注改 12px + secondary；见 §7 |
+| 8 | **辅助文字对比度 / 过小字号**（检测器报 hint 3.4:1、11.5px 正文、<11px 功能文字） | 低（可访问性） | light `--text-secondary #565e70 → #4f5769`、`--text-hint #687084 → #565e70`；`.rail-version` 去掉 0.9 透明度；全部 10/10.5px 功能文字提到 11px；练习页脚注 12px + secondary；URL 扫描 0 warning，见 §7 |
 | 9 | 词库页 `a` 卡片词性重复（数据中 `pos=art.` 而正文 `art. 一（个…）`） | 低 | 同 #4 修复 |
 | 10 | 旧 SW 版本与构建 hash 不一致导致离线测试读旧资源 | 测试环境 | SW `VERSION` 升级；预缓存按当前 index 解析；`verify:gh-pages` 独立端口避免串缓存 |
+| 11 | **新旧版 SW 互相清缓存**：旧版 SW 激活会删除除 `worddrill-3.0.0` 外的全部缓存（含新版 `worddrill-web-*`）；新版 SW 也会删旧版缓存 → 访问旧版后新版无法离线、或反之 | 高（旧版共存核心） | 新版 SW 只清理 `worddrill-web-*`；旧版 SW 只清理 `worddrill-*` 且排除 `worddrill-web-*`；新版 SW 放行 `/legacy/` 前缀；`verify:gh-pages` 断网同时验证旧版重开 + 新开标签新版启动 |
+| 12 | **`/legacy/` 导航响应可能污染新版 `INDEX_URL`**：新版 SW 的导航处理会把任何导航响应写入根 `index.html` 缓存 | 高（离线污染） | 新版 SW 在 `fetch` 最前对 `legacy` / `legacy/*` 直接 `return`；验证旧版访问后新版离线仍为 3500 词库首页 |
+| 13 | **旧版目录导航的离线切换**：同一标签页断网从旧版跳回新版失败 | 浏览器语义（非缺陷） | 旧版/新版分属 `/legacy/` 与根两个 SW 作用域，新标签或 PWA 窗口可离线打开新版；文档已说明 |
+| 14 | **KnownBehavior E2E 偶发失败**：原逻辑每题随机点第一个选项、最多 8 题，全错的概率约 10% | 测试稳定性 | 改为答错后从反馈/`aria-label` 记住正确答案，错词重排到队尾后按记忆作答（首轮全错概率 0.3%，第二轮必对）；`--repeat-each=3` 连续 3 次通过 |
 
 ## 7. Impeccable 机械检测
 
@@ -143,16 +153,16 @@
 ```bash
 # 文件扫描
 impeccable detect worddrill-web-rebuild/src --json
-# URL 扫描（生产预览 1440×1000）
+# URL 扫描（生产预览；桌面 1440×1000 与移动 390×844 各一次）
 impeccable detect http://127.0.0.1:4178 --viewport 1440x1000 --json
+impeccable detect http://127.0.0.1:4178 --viewport 390x844 --json
 ```
 
 - **文件扫描**：5 条，全部为 `advisory / bounce-easing`（`--ease-spring` 用于 Tab 图标微弹、开关 thumb、按压回弹、闪卡翻面）。
   - 判定：**有意保留**。来源设计系统 `pressScale`（`Spring(StiffnessMediumLow, dampingRatio=0.8)`）与 Dock 选中 `Spring(DampingRatioMediumBouncy)` 的微弹；幅度 ≤1.18×、时长 180–380ms，不产生位移/布局抖动；`prefers-reduced-motion` 下全部停用。属于产品触感而非"弹跳噱头"。
-- **URL 扫描**：2 条 warning（均为首页首屏）：
-  1. `low-contrast 3.9:1 — #5f6779 on #d0d7eb (gradient on body)`（调整前为 3.4:1）：`#d0d7eb` 为检测器对多层渐变/bloom 的最坏估算；实际页面底为 `#f3f5fa`~`#f7f8fc`，`#5f6779` 实际对比 5.2–5.67。已将 light hint 从 `#687084` 压深到 `#5f6779`，并把练习页模式脚注改用 secondary（6.5+）。剩余为检测器渐变估算口径差异，不再进一步压暗以免 hint 与 secondary 失去层级。
-  2. `tiny-text 11.5px body text`：为元信息标签（eyebrow、徽章、计数、行内辅助说明），沿用 Android 11–12sp 标注层级；正文 13–16px、按钮 13–15px、输入 14px、移动端输入 ≥16px。已把练习页模式脚注提到 12px；其余标注维持 11.5px 以保持密度与视觉层级。
-- 原始输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`（留档）。
+- **URL 扫描**（桌面 + 移动，最终）：**0 warning**；各仅 2 条 `advisory / bounce-easing`（同文件扫描的设计系统微弹）。
+  - 迭代记录：初扫曾报 `low-contrast 3.4:1`（`#687084` on 渐变估算底 `#d0d7eb`；实际底 4.54–4.95）与过小字号（11.5px 正文 / 10–10.5px 功能标签）。最终把 light secondary/hint 压深为 `#4f5769` / `#565e70`（最坏估算底上 5.04 / 4.52，白底 7.24 / 6.50），`.rail-version` 去掉 0.9 透明度，所有 10px/10.5px 功能文字提到 11px；复扫 warning 清零。正文仍 13–16px、按钮 13–15px、移动输入 ≥16px、元信息标签 11–12px。
+- 原始输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`、`docs/impeccable-detect-url-mobile.json`（留档）。
 
 ## 8. 已知限制与未覆盖项
 
@@ -163,7 +173,8 @@ impeccable detect http://127.0.0.1:4178 --viewport 1440x1000 --json
 5. **未迁移**：APK 更新/签名/ABI、离线语音包、桌面小组件、旧版 SQLite 迁移（仅 `worddrill-backup` v2 互通）；见 `docs/acceptance.md` §H。
 6. **E2E 覆盖**：见 §3.3；12 模式逻辑由单测覆盖，E2E 覆盖核心用户旅程与关键不变量。
 7. **真实设备**：E2E 使用 Edge 桌面与移动视口模拟（390×844 + 触摸），未在真实 iOS Safari / Android Chrome 上做人工走查；Safari 的 `backdrop-filter`、Web Speech、IndexedDB 行为理论兼容但未实测。
-8. **GitHub Pages 实际远程部署**：本环境无法推送远程仓库；已通过 `verify:gh-pages` 在本地完整模拟子路径 + SW + 离线，并校验 Actions 工作流语法与构建命令；实际首次发布需用户启用 Pages（Actions 源）后确认。
+8. **旧版 web-3.0 数据**：旧版记录保存在旧版自有键（`localStorage` 的 `worddrill.*` 等），新版不会读取也不会自动迁移；仅保证旧版页在同一浏览器、同一站点来源下可继续访问旧数据。旧版功能未做改造（仅 SW 缓存清理范围兼容）。
+9. **GitHub Pages 远程部署**：已推送到 <https://github.com/SpeakerC/worddrill-web> 并由 Actions 部署；旧 `main` 保留在分支 `legacy/web-3.0`，旧版同时随站点发布在 `/legacy/`。本机无法验证 GitHub 侧自定义域名与 DNS 设置；若 `wordrill.zzlltt.xyz` 仍指向该仓库 Pages，则新版根路径与旧版 `/legacy/` 会同时生效（旧数据保留在同一来源）。
 
 ## 9. 复现步骤
 
@@ -175,15 +186,15 @@ npm test
 npm run build
 npm run preview          # 终端 A：http://127.0.0.1:4178
 npm run test:e2e         # 终端 B：桌面 + 移动 E2E（自动 build）
-npm run verify:gh-pages  # 子路径 + SW + 离线
+npm run verify:gh-pages  # 子路径 + 旧版 /legacy/ + 新旧 SW 缓存隔离 + 离线
 npm run screenshots      # 需 preview 运行中
 ```
 
 ## 10. 产物索引
 
-- 截图：`docs/screenshots/`（51 张；命名见 `docs/visual-review.md`）
+- 截图：`docs/screenshots/`（55 张；命名见 `docs/visual-review.md`）
 - E2E HTML 报告：`docs/playwright-report/index.html`
-- 检测输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`
+- 检测输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`、`docs/impeccable-detect-url-mobile.json`
 - 验收对照：`docs/acceptance.md`
 - 视觉审查：`docs/visual-review.md`
 - 部署说明：`docs/DEPLOY.md`

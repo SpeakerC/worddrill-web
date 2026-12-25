@@ -46,6 +46,108 @@
   justify-content: center;
 }
 
+/* 旧版入口提示（首次访问显示，可关闭；「我的」内始终保留入口） -------------- */
+.legacy-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--warm-bg) 76%, var(--glass-card));
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--glass-stroke));
+}
+
+.legacy-notice__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--warm-bg) 55%, var(--glass-card));
+}
+
+.legacy-notice__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.legacy-notice__title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.legacy-notice__text {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.legacy-notice__link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--brand);
+  background: var(--brand-container);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color var(--dur-base) var(--ease-standard);
+}
+
+.legacy-notice__link:hover {
+  background: color-mix(in srgb, var(--brand-container) 78%, var(--brand) 22%);
+}
+
+.legacy-notice__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--text-hint);
+  background: transparent;
+  transition: background-color var(--dur-base) var(--ease-standard);
+}
+
+.legacy-notice__close:hover {
+  background: color-mix(in srgb, var(--surface-variant) 70%, transparent);
+}
+
+@media (max-width: 420px) {
+  .legacy-notice {
+    gap: 8px;
+    padding: 9px 10px;
+  }
+  .legacy-notice__icon {
+    display: none;
+  }
+  .legacy-notice__title {
+    font-size: 12.5px;
+  }
+  .legacy-notice__text {
+    font-size: 11.5px;
+  }
+  .legacy-notice__link {
+    height: 32px;
+    padding: 0 10px;
+  }
+  .legacy-notice__close {
+    width: 28px;
+    height: 28px;
+  }
+}
+
 /* Layout ----------------------------------------------------------------- */
 .practice-grid {
   display: flex;
@@ -325,7 +427,7 @@
 }
 
 .practice-books-label .eyebrow {
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.1em;
 }
 
@@ -906,7 +1008,7 @@
   background: var(--surface);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.6;
   text-align: center;

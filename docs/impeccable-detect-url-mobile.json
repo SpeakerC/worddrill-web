@@ -1,0 +1,26 @@
+[
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "http://127.0.0.1:4178",
+    "line": 0,
+    "snippet": "animation: var(--ease-spring)",
+    "advisory": true,
+    "selector": "body"
+  },
+  {
+    "antipattern": "bounce-easing",
+    "name": "Bounce or elastic easing",
+    "description": "Bounce and elastic easing feel dated and tacky. Real objects decelerate smoothly — use exponential easing (ease-out-quart/quint/expo) instead.",
+    "severity": "advisory",
+    "category": "slop",
+    "file": "http://127.0.0.1:4178",
+    "line": 0,
+    "snippet": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+    "advisory": true,
+    "selector": "body"
+  }
+]

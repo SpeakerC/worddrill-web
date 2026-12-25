@@ -3,10 +3,14 @@
  * 安装时：预缓存核心数据 + 解析 index.html 中带 hash 的 JS/CSS + 解析 CSS 里的字体文件，
  * 保证首次访问后断网也能完整启动（含内置词库与字体）。
  */
-const VERSION = 'worddrill-web-v2.0.0-rc3-4';
+const VERSION = 'worddrill-web-v2.0.0-rc3-5';
 const SCOPE = self.registration.scope;
 const scopeUrl = (path) => new URL(path, SCOPE).href;
 const INDEX_URL = scopeUrl('index.html');
+/* 旧版 web-3.0 挂在 <scope>/legacy/，由它自己的 SW（scope=/legacy/）负责；
+ * 新 SW 必须完全放行该前缀，尤其不能把 /legacy/ 的导航响应写进新站的 INDEX_URL 缓存。 */
+const LEGACY_PATH = new URL('legacy/', SCOPE).pathname;
+const LEGACY_ROOT = LEGACY_PATH.replace(/\/$/, '');
 const CORE = [
   scopeUrl('./'),
   INDEX_URL,
@@ -94,7 +98,14 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== VERSION).map((key) => caches.delete(key))))
+      // 只清理新版自己的缓存；旧版 web-3.0 的 `worddrill-3.0.0` 缓存必须保留（/legacy/ 离线用）
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith('worddrill-web-') && key !== VERSION)
+            .map((key) => caches.delete(key)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -104,6 +115,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === LEGACY_ROOT || url.pathname.startsWith(LEGACY_PATH)) return;
 
   // Navigation requests: network-first with app-shell fallback (SPA routes).
   if (request.mode === 'navigate') {

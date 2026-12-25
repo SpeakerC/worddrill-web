@@ -87,6 +87,44 @@ test.describe('启动与一级导航', () => {
     await expect(page.getByRole('heading', { name: '单词练习' })).toBeVisible();
   });
 
+  test('旧版入口：首页提示可关闭，我的入口可打开旧版 web-3.0', async ({ page }) => {
+    await boot(page);
+    const notice = page.locator('.legacy-notice');
+    await expect(notice).toBeVisible();
+    await expect(notice.locator('.legacy-notice__link')).toHaveAttribute('href', './legacy/');
+    await expectNoHorizontalOverflow(page, 'practice + legacy notice');
+
+    // 关闭提示并刷新：保持关闭（「我的」内入口始终保留）
+    await notice.getByRole('button', { name: /关闭旧版提示/ }).click();
+    await expect(notice).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await expect(page.locator('.legacy-notice')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '单词练习' })).toBeVisible();
+
+    // 我的 → 数据与备份 → 访问旧版
+    await page.goto('/#/mine');
+    await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
+    const legacyRow = page.locator('a.setting-row', { hasText: '访问旧版' });
+    await expect(legacyRow).toBeVisible();
+    await expect(legacyRow).toHaveAttribute('href', './legacy/');
+    await expect(legacyRow).toContainText('旧版 web-3.0 的记录仍保存在本机');
+    await expectNoHorizontalOverflow(page, 'mine + legacy row');
+
+    // 打开旧版（同源 /legacy/，旧版记录仍在该来源下）
+    await legacyRow.click();
+    await expect(page).toHaveURL(/\/legacy\/$/);
+    await expect(page.locator('#app')).toContainText('今日学习包', { timeout: 20_000 });
+    await expect(page.locator('#app')).toContainText('快速浏览');
+    await expect(page).toHaveTitle('单词练习');
+
+    // 新版仍可随时返回
+    await page.goto('/#/practice');
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await expect(page.getByRole('heading', { name: '单词练习' })).toBeVisible();
+    await expect(page.locator('.practice-book-chip', { hasText: '高中 3500 词 · 3846' })).toBeVisible();
+  });
+
   test('主要页面在移动端与桌面端均无横向溢出', async ({ page }) => {
     await boot(page);
     const routes = [
@@ -541,24 +579,36 @@ test.describe('报告 / 成就 / 自测 / 组卷', () => {
     await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
     await page.locator('button[aria-label^="开始练习："]').click();
     await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
-    // 找到正确选项：先点一个，若错误则下一题；反复直到出现「回答正确」
+    // 找到正确选项：答错时从反馈中记住正确答案；错词会被重排到本轮队尾，
+    // 下一轮遇到同一词时按记忆选择即可确定答对（避免随机猜 8 次的偶发失败）。
+    const knownAnswers = new Map<string, string>();
     let correctSeen = false;
-    for (let i = 0; i < 8 && !correctSeen; i += 1) {
-      const opts = page.locator('.quiz-option');
-      const n = await opts.count();
-      for (let j = 0; j < n; j += 1) {
-        await opts.nth(j).click();
-        await page.waitForTimeout(150);
-        const fb = await page.locator('.session-feedback').innerText().catch(() => '');
-        if (fb.includes('回答正确')) {
-          correctSeen = true;
-          break;
-        }
-        // 错误：下一题
-        await page.locator('.session-btn-next').click();
-        await page.waitForTimeout(250);
+    for (let i = 0; i < 30 && !correctSeen; i += 1) {
+      if (await page.locator('.result-view').isVisible().catch(() => false)) break;
+      await page.locator('.quiz-option').first().waitFor({ timeout: 8_000 });
+      const prompt = (await page.locator('.quiz-prompt').innerText()).trim();
+      const labels = await page
+        .locator('.quiz-option')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''));
+      const remembered = knownAnswers.get(prompt);
+      const rememberedIdx = remembered ? labels.findIndex((label) => label.includes(remembered)) : -1;
+      await page.locator('.quiz-option').nth(rememberedIdx >= 0 ? rememberedIdx : 0).click();
+      await page.waitForTimeout(140);
+      const fb = await page.locator('.session-feedback').innerText().catch(() => '');
+      if (fb.includes('回答正确')) {
+        correctSeen = true;
         break;
       }
+      const correctLabel = await page
+        .locator('.quiz-option[aria-label*="正确答案"]')
+        .first()
+        .getAttribute('aria-label')
+        .catch(() => null);
+      if (correctLabel) {
+        knownAnswers.set(prompt, correctLabel.replace(/^选项 [A-D]：/, '').replace(/，正确答案$/, ''));
+      }
+      await page.locator('.session-btn-next').click();
+      await page.waitForTimeout(200);
     }
     expect(correctSeen).toBeTruthy();
     // 已掌握计数增加

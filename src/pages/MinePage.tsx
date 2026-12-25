@@ -40,6 +40,7 @@ import {
   daysUntilExam,
   formatDateTime,
   formatSpeechRate,
+  LEGACY_APP_URL,
   loadMineDocs,
   type MineDocs,
 } from './secondary/texts';
@@ -454,9 +455,20 @@ export default function MinePage() {
           <section className="mine-sec mine-sec--data" aria-labelledby="mine-data-title">
             <SectionHeader
               title={<span id="mine-data-title">数据与备份</span>}
-              caption="JSON 备份 · 自动快照"
+              caption="旧版 · JSON 备份 · 自动快照"
             />
             <GlassCard className="mine-card">
+              <SettingRow
+                icon="history"
+                tone="warm"
+                title="访问旧版（保留旧数据）"
+                subtitle="旧版 web-3.0 的记录仍保存在本机；新版数据独立，可随时切回继续使用"
+                trailingText="旧版"
+                showChevron
+                href={LEGACY_APP_URL}
+                ariaLabel="访问旧版 web-3.0（保留旧数据）"
+              />
+              <SettingDivider />
               <SettingRow
                 icon="save"
                 tone="mint"
@@ -594,7 +606,7 @@ export default function MinePage() {
             <p className="mine-webnote__text">
               v{APP_VERSION} · React + TypeScript + IndexedDB。发音由浏览器 Web Speech API 提供；每日提醒依赖浏览器通知（需保持页面或 PWA
               打开）；数据全部保存在本机浏览器，可导出 JSON 备份迁移。Android 版的 APK 更新、离线语音包与桌面小组件，在此版本中分别以
-              PWA 安装、Web Speech 与浏览器通知替代。
+              PWA 安装、Web Speech 与浏览器通知替代。旧版 web-3.0 入口保留在「数据与备份 → 访问旧版」，旧版记录不会被新版覆盖。
             </p>
           </div>
         </GlassCard>

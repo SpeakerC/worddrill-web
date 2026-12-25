@@ -53,6 +53,7 @@ import { maybeNotifyReminder, scheduleReminderCheck } from '../../data/reminder'
 import {
   ABOUT_FALLBACK,
   HELP_BODY,
+  LEGACY_APP_URL,
   LICENSE_FALLBACK,
   PRIVACY_FALLBACK,
   WEB_ABOUT_NOTE,
@@ -791,6 +792,9 @@ function AboutSheet({
       </div>
       <p className="about-note">{note}</p>
       <div className="about-links">
+        <a className="btn btn--outline btn--sm" href={LEGACY_APP_URL}>
+          访问旧版（v3.0）
+        </a>
         <Button variant="outline" size="sm" icon="lock" onClick={() => onOpenDoc('privacy')}>
           隐私政策
         </Button>

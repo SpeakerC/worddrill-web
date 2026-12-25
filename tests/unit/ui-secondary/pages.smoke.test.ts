@@ -109,6 +109,7 @@ describe('secondary pages smoke render (SSR)', () => {
       '口音偏好',
       '每日复习提醒',
       '数据与备份',
+      '访问旧版（保留旧数据）',
       '导出 JSON 备份',
       '导入 JSON 备份',
       '自动备份与快照',
@@ -122,6 +123,7 @@ describe('secondary pages smoke render (SSR)', () => {
       '开放源代码许可',
       '关于',
       'Web 重构版说明',
+      '旧版 web-3.0 入口',
     ]) {
       expect(html, `MinePage 应包含：${text}`).toContain(text);
     }
@@ -129,6 +131,8 @@ describe('secondary pages smoke render (SSR)', () => {
     expect(html).not.toContain('添加桌面小组件');
     expect(html).not.toContain('使用离线语音');
     expect(html).not.toContain('离线语音包</span>');
+    // 旧版入口为站内相对链接，GitHub Pages 子路径与自定义域名均可用
+    expect(html).toContain('href="./legacy/"');
     // 文本节点保留空格，便于读屏与文案断言（如「5 词」「连续 1 天打卡」）
     const text = html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, '');
     expect(text).toContain('5 词');

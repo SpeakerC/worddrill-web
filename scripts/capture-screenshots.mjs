@@ -207,6 +207,12 @@ async function openTheme(page, label) {
   await page.waitForTimeout(500);
   await shot(page, 'desktop-19-import-preview');
 
+  // 旧版 web-3.0 入口（同源 /legacy/，保留旧数据）
+  await page.goto(`${BASE}/legacy/`);
+  await page.locator('#app').filter({ hasText: '今日学习包' }).waitFor({ timeout: 20_000 });
+  await page.waitForTimeout(700);
+  await shot(page, 'desktop-28-legacy-web-3.0');
+
   console.log('desktop errors:', errors.slice(0, 10));
   await ctx.close();
 }
@@ -289,6 +295,12 @@ async function openTheme(page, label) {
   await waitReady(page);
   await shot(page, 'mobile-15-mine-dark');
   await openTheme(page, '跟随系统');
+
+  // 移动端旧版入口
+  await page.goto(`${BASE}/legacy/`);
+  await page.locator('#app').filter({ hasText: '今日学习包' }).waitFor({ timeout: 20_000 });
+  await page.waitForTimeout(700);
+  await shot(page, 'mobile-16-legacy-web-3.0');
 
   console.log('mobile errors:', errors.slice(0, 10));
   await ctx.close();
