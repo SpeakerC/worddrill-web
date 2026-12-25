@@ -1,7 +1,7 @@
 # WordDrill Web · 视觉审查记录（v2.0.0-rc3）
 
 > 审查对象：生产构建（`dist/`）在 Edge（Chromium）桌面 1440×1000 与移动 390×844（DPR 2）下的实际截图。
-> 截图目录：`docs/screenshots/`（共 55 张；由 `npm run screenshots` 生成；旧版与子路径校验截图由 `npm run verify:gh-pages` 生成/覆盖）。
+> 截图目录：`docs/screenshots/`（共 57 张；由 `npm run screenshots`、`npm run verify:gh-pages`、`npm run verify:migration` 生成/覆盖）。
 > 基准：`design/WordDrill-v2-DesignSystem/` 的设计语言（Glass 表面、Hero 渐变卡、靛蓝/薄荷/暖橙语义色、柔和大圆角、胶囊按钮、12 模式卡片）与 Android v2.0.0-rc3 的页面结构；详见 `DESIGN.md`。
 
 ## 1. 截图索引
@@ -62,6 +62,8 @@
 
 `gh-pages-subpath.png`：`/worddrill/` 子路径 + 断网刷新后的新版练习页（含旧版提示条）。
 `legacy-web-3.0.png`：`/worddrill/legacy/` 下旧版 web-3.0 首页（子路径校验脚本生成）。
+`migration-legacy-marker.png`：模拟旧版升级后进入 `/legacy/` 的旧版页面（旧 `localStorage` 标记仍可读）。
+`live-custom-domain-legacy.png`：线上 `https://wordrill.zzlltt.xyz/legacy/` 实测截图（真实 Edge）。
 
 ## 2. 审查结论
 

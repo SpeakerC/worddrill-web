@@ -3,7 +3,7 @@
 > 结论：**本项目可以直接部署到 GitHub Pages 项目站点（`https://<user>.github.io/<repo>/`）、用户站点（`https://<user>.github.io/`）或任意子路径静态托管**，无需改代码。
 > 仓库已内置 GitHub Actions 工作流 `.github/workflows/deploy-pages.yml`，推送到 `main` / `master` 即自动构建并发布。
 >
-> 当前线上仓库：<https://github.com/SpeakerC/worddrill-web> → <https://speakerc.github.io/worddrill-web/>；旧版 web-3.0 同源保留在 `/legacy/`，历史 `main` 备份在分支 `legacy/web-3.0`（见 §9）。
+> 当前线上仓库：<https://github.com/SpeakerC/worddrill-web>；**线上地址：<https://wordrill.zzlltt.xyz/>**（GitHub Pages 自定义域名；`https://speakerc.github.io/worddrill-web/` 会 302 到该域名）。旧版 web-3.0 同源保留在 `/legacy/`，历史 `main` 备份在分支 `legacy/web-3.0` 与标签 `web-3.0-legacy`（见 §9）。
 
 ## 1. 为什么可以直接部署（关键设计）
 
@@ -109,7 +109,7 @@ npm run verify:gh-pages
 ## 6. 更新发布
 
 - 代码更新推送到 `main` 即自动发布；
-- **若改动静态资源/缓存策略**：修改 `public/sw.js` 顶部的 `VERSION`（例如 `worddrill-web-v2.0.0-rc3-5`），否则已安装用户可能继续命中旧缓存；新版本激活后会自动清理旧缓存；
+- **若改动静态资源/缓存策略**：修改 `public/sw.js` 顶部的 `VERSION`（例如 `worddrill-web-v2.0.0-rc3-6`），否则已安装用户可能继续命中旧缓存；新版本激活后只清理 `worddrill-web-*` 旧缓存（保留旧版 `worddrill-3.0.0`）；
 - 若更新内置词库 JSON：已安装用户需在「我的 → 词库管理 → 重新部署内置词库」或等待手动重建；新用户自动使用最新词库。
 
 ## 7. 已知限制（与部署相关）
@@ -122,10 +122,10 @@ npm run verify:gh-pages
 
 ## 8. 自定义域名（如 `wordrill.zzlltt.xyz`）
 
-- 旧版曾在 GitHub Pages 设置里绑定自定义域名；**Actions 部署不会清除该设置**，新版发布后同一域名继续生效（新站根路径 `/`，旧版 `/legacy/`）。
+- 旧版曾在 GitHub Pages 设置里绑定自定义域名；**Actions 部署不会清除该设置**。实际验证：`https://speakerc.github.io/worddrill-web/` 已 302 到 **<https://wordrill.zzlltt.xyz/>**，新站根路径 `/` 与旧版 `/legacy/` 均 200，旧版数据所在来源（`wordrill.zzlltt.xyz`）保持不变。
 - 若需重新绑定：**Settings → Pages → Custom domain** 填域名并保存，按提示在 DNS 添加 CNAME 记录（`<domain> → speakerc.github.io`），等待校验后勾选 **Enforce HTTPS**。
 - 由于所有资源、SW、旧版入口都是相对路径，自定义域名下无需改任何代码或构建配置；`/legacy/` 也随域名自动生效。
-- 旧版数据只保存在用户访问过的那个来源（origin）下：如果用户以前用 `wordrill.zzlltt.xyz`，发布后仍用同一域名访问，旧数据可继续读到；若改用 `speakerc.github.io/worddrill-web/` 访问，则属于不同来源，旧数据不会出现。**因此建议保留原自定义域名。**
+- 旧版数据只保存在用户访问过的那个来源（origin）下：老用户以前用 `wordrill.zzlltt.xyz`，发布后仍访问该域名（GitHub Pages 会自动跳转回自定义域名），旧数据可继续读到；若强制改用 `speakerc.github.io/worddrill-web/` 访问，则属于不同来源，旧数据不会出现。**因此务必保留原自定义域名。**
 
 ## 9. 旧版 web-3.0 共存与旧数据保留（已上线）
 
@@ -139,6 +139,7 @@ npm run verify:gh-pages
 - 旧版全部使用相对路径，且 SW 注册为 `new URL('sw.js', import.meta.url)` + `scope: './'` → 在 `/legacy/` 下作用域自动变为 `/legacy/`，无需改写资源路径；manifest 的 `start_url`/`scope`/`id` 均为 `./`。
 - **新旧 SW 共存**（关键）：
   - 新版 SW（scope 根路径）在 `fetch` 中完全放行路径 `legacy` 与 `legacy/*`，不缓存旧版资源，也绝不会把 `/legacy/` 的导航响应写入新版 `INDEX_URL`；
+  - 新版 SW 的所有 `caches.match` 都带 `{ cacheName: VERSION }`：老用户从根路径旧版升级时，旧缓存 `worddrill-3.0.0` 里也存有根 `/index.html`、`/style.css`、`/manifest.webmanifest`，若跨缓存查找会把新站"劫持"回旧版；限定自身缓存后不会命中旧版条目；
   - 旧版 SW 只控制 `/legacy/` 作用域；缓存名 `worddrill-3.0.0`；
   - 新版 SW 激活清理缓存时只删 `worddrill-web-*`；旧版 SW 激活清理时只删 `worddrill-*` 且排除 `worddrill-web-*`（对旧版文件的唯一一处最小修改）；
   - 结果：两版可同时离线使用，互不删除缓存。
@@ -148,13 +149,16 @@ npm run verify:gh-pages
   3. 我的 → 关于 → 「访问旧版（v3.0）」；
   4. 使用帮助「六、数据与备份」中的文字说明。
 - **历史备份**：远端分支 `legacy/web-3.0` 保留旧 `main` 全部历史与旧源码；旧 `main` 的 tags（如 `ios`、`ios-1.6`）未改动。
+- **线上验证（2026-12-26）**：Actions run `51862008451`（`d7b7e83`）部署成功；真实浏览器访问 `https://wordrill.zzlltt.xyz/`：新版启动、3500 词库加载、提示条可见、`/legacy/` 打开旧版且旧 SW scope 为 `/legacy/`、0 console/page error。
 - **旧版记录范围**：仅同一浏览器、同一站点来源（origin）下可见；清站点数据/换浏览器不会保留。旧版首页/数据在 `/legacy/` 下照常可用（旧版导入、备份、练习数据仍写旧键）。
 
 ### 9.3 验证
 
 - `npm run verify:gh-pages`：旧版在 `/worddrill/legacy/` 加载成功、旧版 SW scope 正确、断网重开成功；新开标签断网打开新版成功（证明缓存未被旧版 SW 清掉）。
+- `npm run verify:migration`（`scripts/verify-migration.mjs`）：模拟**老用户升级**——先在根路径运行旧版并落旧 SW/旧缓存 + 写旧 `localStorage` 标记 → 同端口切换为新版 → 新版正确上线（旧缓存不劫持）→ 断网刷新仍为新版 → 进入 `/legacy/` 旧版可打开且旧标记仍在 → 断网旧版/新版均可打开。实测 PASS。
 - E2E「旧版入口」：首页提示条可关闭且刷新保持关闭；我的入口 `href="./legacy/"`；点击后旧版渲染「今日学习包 / 快速浏览」、标题「单词练习」；返回新版正常。
 - 旧版原功能未做改动（仅 SW 清理范围）：页面加载 0 console/page error。
+- 线上截图：`docs/screenshots/live-custom-domain-legacy.png`（真实 Edge 访问 `https://wordrill.zzlltt.xyz/legacy/`）。
 
 ### 9.4 注意事项
 
@@ -164,15 +168,15 @@ npm run verify:gh-pages
 
 ## 10. 发布后自检清单
 
-- [ ] `https://<user>.github.io/<repo>/` 首屏加载并自动进入 `/#/practice`
+- [x] `https://speakerc.github.io/worddrill-web/`（302 → `https://wordrill.zzlltt.xyz/`）首屏加载并自动进入 `/#/practice`（2026-12-26 实测）
 - [ ] 刷新任意 `/#/xxx` 路由不 404
-- [ ] 两个内置词库计数为 3846 / 4543
-- [ ] DevTools → Application → Manifest 可读取，Service Workers 显示 activated 且 scope 为 `/repo/`
+- [x] 两个内置词库计数为 3846 / 4543（线上实测）
+- [x] Service Workers 显示 activated 且 scope 为自定义域名根 `/`（线上实测；本地 `/worddrill/` 子路径由 `verify:gh-pages` 验证）
 - [ ] 断网刷新可进入练习并作答（首次访问后等待 SW 完成预缓存）
 - [ ] 「我的 → 安装到桌面（PWA）」可安装（Chrome / Edge）
 - [ ] 完成一题后刷新，今日已练 / 已学过 / 错题本数据仍在
 - [ ] 导出 JSON 备份可下载，重新导入提示"新增词库 0 个、单词 0 个"
 - [ ] 手机浏览器访问布局正常（无横向滚动、底部 Dock 可用）
-- [ ] `/legacy/` 旧版可打开、标题「单词练习」、可正常进入练习；旧版 SW scope 为 `/repo/legacy/`
-- [ ] 首页旧版提示条可关闭；「我的 → 数据与备份 → 访问旧版」链接指向 `/repo/legacy/`
-- [ ] 旧版与新版可同时离线打开（旧版旧数据仍在；新开标签打开新版正常）
+- [x] `/legacy/` 旧版可打开、标题「单词练习」、可正常进入练习；旧版 SW scope 为 `/legacy/`（线上实测）
+- [x] 首页旧版提示条可见；「我的 → 数据与备份 → 访问旧版」链接指向 `/legacy/`（E2E 桌面/移动 + 线上链接解析）
+- [x] 旧版与新版可同时离线打开（旧版旧数据仍在；新开标签打开新版正常）——本地 `verify:gh-pages` 与 `verify:migration` 实测

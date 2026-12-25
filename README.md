@@ -5,8 +5,8 @@
 > **溯源声明**：本仓库的一切实现均来自用户提供的两份交接压缩包（`WordDrill-v2.0.0-rc3-WebHandoff.zip` 与 `WordDrill-v2-DesignSystem.zip`），**未参考工作区本地已有的任何 WordDrill Web / 源码目录**。
 > 唯一例外是 `public/legacy/` 下原样托管的旧版 web-3.0 静态文件（来自本仓库历史 `main`，见 `docs/DEPLOY.md`），用于让老用户继续访问旧数据；其 Service Worker 仅做了一处缓存清理范围的最小兼容修改。
 
-**在线使用**：<https://speakerc.github.io/worddrill-web/>（GitHub Pages；如仓库配置了自定义域名则自动适用）
-**旧版入口**：<https://speakerc.github.io/worddrill-web/legacy/>（web-3.0；新站首页提示条与「我的 → 数据与备份 → 访问旧版」均可进入）
+**在线使用**：<https://wordrill.zzlltt.xyz/>（GitHub Pages 自定义域名；<https://speakerc.github.io/worddrill-web/> 会 302 到该域名）
+**旧版入口**：<https://wordrill.zzlltt.xyz/legacy/>（web-3.0；新站首页提示条与「我的 → 数据与备份 → 访问旧版」均可进入）
 
 ---
 
@@ -34,6 +34,7 @@ npm test             # Vitest：领域算法 / 数据层 / 会话（纯 Node）
 npm run test:e2e     # 构建 + Playwright（Edge）桌面 & 移动端 E2E
 npm run test:all     # 以上全部
 npm run verify:gh-pages  # 校验 dist/ 在 /worddrill/ 子路径 + SW 作用域 + 断网刷新
+npm run verify:migration # 模拟旧版用户升级：旧缓存不劫持新版、旧 localStorage 在 /legacy/ 仍可读、双版本离线共存
 npm run screenshots      # 重新生成 docs/screenshots 验收截图（需先 preview）
 ```
 
@@ -198,7 +199,7 @@ IndexedDB 数据库：`worddrill_web`（version 1）。对象表与 Android SQLi
 - `public/sw.js`：安装时预缓存 App Shell + 词库 JSON + 图标 + 解析 `index.html` 缓存带 hash 的 JS/CSS + 解析 CSS 缓存字体；导航请求网络优先、失败回退 `index.html`；静态资源与数据缓存优先并运行时填充（`ignoreVary: true` 兼容静态服务 `Vary: Accept-Encoding`）；版本变更时清旧缓存。
 - 安装入口：「我的 → 安装到桌面（PWA）」；若浏览器未提供 `beforeinstallprompt`，会提示通过浏览器菜单「安装应用 / 添加到主屏幕」。
 - 离线使用：首次访问（等待 SW 激活且资源缓存完成）后可断网打开；内置词库、已加载的 JS/CSS、数据均在本地；AI 解析/例句需要网络。
-- 新旧版共存：新版 SW（scope 根路径）完全放行 `/legacy/` 前缀；旧版 SW（scope `/legacy/`）使用独立缓存 `worddrill-3.0.0`；两侧激活时都只清理自己命名空间的缓存，互不删除，因此两版可同时离线使用。同一标签页内断网从旧版跳回新版需联网（浏览器 SW 作用域语义），新开标签/PWA 窗口可离线打开新版。
+- 新旧版共存：新版 SW（scope 根路径）完全放行 `/legacy/` 前缀，且所有缓存查找限定 `cacheName: VERSION`（避免命中旧缓存 `worddrill-3.0.0` 里同名的 `/index.html`、`/style.css` 等）；旧版 SW（scope `/legacy/`）使用独立缓存 `worddrill-3.0.0`；两侧激活时都只清理自己命名空间的缓存，互不删除，因此两版可同时离线使用。同一标签页内断网从旧版跳回新版需联网（浏览器 SW 作用域语义），新开标签/PWA 窗口可离线打开新版。
 - 部署：任何静态托管均可（`dist/`）；GitHub Pages 见 [docs/DEPLOY.md](docs/DEPLOY.md)；`npm run verify:gh-pages` 已在 `/worddrill/` 子路径下验证加载、SW 作用域与断网刷新。
 
 ### 8.1 旧版入口（保留旧数据）
@@ -257,7 +258,7 @@ worddrill-web-rebuild/
 ## 11. 交付与验证
 
 - 交付包含：源码、`dist/` 构建、`docs/` 报告与截图、离线 zip（`deliverables/WordDrill-Web-v2.0.0-rc3.zip`）；旧版 web-3.0 同时保留在 `public/legacy/` 与远端分支 `legacy/web-3.0`。
-- 验证命令：`npm run typecheck`、`npm test`、`npm run test:e2e`、`npm run build`、`npm run verify:gh-pages`。
+- 验证命令：`npm run typecheck`、`npm test`、`npm run test:e2e`、`npm run build`、`npm run verify:gh-pages`、`npm run verify:migration`。
 - GitHub Pages 部署：见 `docs/DEPLOY.md`（Actions 自动发布 / `gh-pages` 手动发布 / 子路径校验）。
 - 详细对照见 `docs/acceptance.md`，自动化与人工结果见 `docs/qa-report.md`。
 

@@ -18,6 +18,7 @@
     "icons": "node scripts/convert-icons.mjs",
     "render:icons": "node scripts/render-icons.mjs",
     "verify:gh-pages": "node scripts/verify-gh-pages.mjs",
+    "verify:migration": "node scripts/verify-migration.mjs",
     "screenshots": "node scripts/capture-screenshots.mjs"
   },
   "dependencies": {

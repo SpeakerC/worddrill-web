@@ -16,7 +16,9 @@
 | E2E（桌面 1440×1000） | ✅ **19 / 19 通过** |
 | E2E（移动 390×844） | ✅ **7 / 7 通过**（共 26 passed / 12 skipped / 0 failed） |
 | GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、数据、Hash 路由、SW 作用域、旧版 `/legacy/`、断网刷新、新旧 SW 缓存隔离） |
-| 截图验收 | ✅ 55 张（桌面/移动、浅/深、5 套配色、GH Pages、旧版 web-3.0、我的旧版入口） |
+| 旧版升级迁移校验 `npm run verify:migration` | ✅ PASS（旧缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、新旧离线共存） |
+| 线上部署（GitHub Actions → Pages → 自定义域名） | ✅ Actions run `51862008451` success；`https://wordrill.zzlltt.xyz/` 与 `/legacy/` 均 200，真实浏览器启动 0 error |
+| 截图验收 | ✅ 57 张（桌面/移动、浅/深、5 套配色、GH Pages、旧版 web-3.0、我的旧版入口、迁移后旧版） |
 | Impeccable 机械检测 | 文件扫描 5 条 advisory（bounce-easing，设计系统有意保留）；URL 扫描（桌面 + 移动）**0 warning**，各 2 条 bounce-easing advisory；见 §7 |
 | 阻断级缺陷 | 0 |
 
@@ -112,7 +114,16 @@
 
 另外，Actions 工作流 `.github/workflows/deploy-pages.yml` 执行 `npm ci → typecheck → test → build → upload artifact → deploy-pages`；完整部署说明见 `docs/DEPLOY.md`。
 
-线上仓库：<https://github.com/SpeakerC/worddrill-web>（旧 `main` 备份于分支 `legacy/web-3.0`；新版部署于 `main`，旧版随站点发布在 `/legacy/`）。
+线上仓库：<https://github.com/SpeakerC/worddrill-web>（旧 `main` 备份于分支 `legacy/web-3.0` 与标签 `web-3.0-legacy`；新版部署于 `main`，旧版随站点发布在 `/legacy/`）。
+
+### 4.1 线上部署实测（2026-12-26）
+
+- 推送 `main`（`d7b7e83`）触发 Actions run [`51862008451`](https://github.com/SpeakerC/worddrill-web/actions/runs/51862008451) → **success**（约 1 分钟）。
+- `https://speakerc.github.io/worddrill-web/` → **302 → `https://wordrill.zzlltt.xyz/`**（旧版绑定的自定义域名被 Pages 保留，新版直接沿用；这是旧数据来源不变的**关键**）。
+- `https://wordrill.zzlltt.xyz/`、`/legacy/`、`/sw.js` 均 200。
+- 真实 Edge 访问线上：新版启动、`h1=单词练习`、两本词库 `高中 3500 词 · 3846` / `大学英语四级 · 4543`、旧版提示条可见、链接解析为 `https://wordrill.zzlltt.xyz/legacy/`、新版 SW scope 为 `https://wordrill.zzlltt.xyz/`；点击进入旧版后标题「单词练习」、旧版内容「今日学习包」、旧版 SW scope 为 `https://wordrill.zzlltt.xyz/legacy/`；**0 console/page error**。
+- 旧数据保留：新版与旧版同源 `wordrill.zzlltt.xyz`，旧版 `localStorage['worddrill.*']` 原样保留；`verify:migration` 已在本地证明旧标记在升级后仍可被 `/legacy/` 读取。
+- 旧缓存隔离：首次部署后补上"新版 SW `caches.match` 限定 `cacheName`"修复（`-6`）；`verify:migration` 证明从根路径旧版升级后，旧缓存 `worddrill-3.0.0` 不会把新站劫持回旧版，且新旧缓存并存。
 
 ## 5. 构建产物
 
@@ -145,6 +156,7 @@
 | 12 | **`/legacy/` 导航响应可能污染新版 `INDEX_URL`**：新版 SW 的导航处理会把任何导航响应写入根 `index.html` 缓存 | 高（离线污染） | 新版 SW 在 `fetch` 最前对 `legacy` / `legacy/*` 直接 `return`；验证旧版访问后新版离线仍为 3500 词库首页 |
 | 13 | **旧版目录导航的离线切换**：同一标签页断网从旧版跳回新版失败 | 浏览器语义（非缺陷） | 旧版/新版分属 `/legacy/` 与根两个 SW 作用域，新标签或 PWA 窗口可离线打开新版；文档已说明 |
 | 14 | **KnownBehavior E2E 偶发失败**：原逻辑每题随机点第一个选项、最多 8 题，全错的概率约 10% | 测试稳定性 | 改为答错后从反馈/`aria-label` 记住正确答案，错词重排到队尾后按记忆作答（首轮全错概率 0.3%，第二轮必对）；`--repeat-each=3` 连续 3 次通过 |
+| 15 | **旧根缓存可能"劫持"新站**：老用户旧版 SW 在根作用域留下 `worddrill-3.0.0`，其中也缓存了 `/index.html`、`/style.css`、`/manifest.webmanifest`；新版 SW 若跨缓存 `caches.match` 可能命中旧文件 | 高（升级数据/体验） | 新版 SW 全部 `caches.match` 加 `cacheName: VERSION`；`verify:migration` 模拟旧版升级后断网刷新仍为新版 |
 
 ## 7. Impeccable 机械检测
 
@@ -174,7 +186,7 @@ impeccable detect http://127.0.0.1:4178 --viewport 390x844 --json
 6. **E2E 覆盖**：见 §3.3；12 模式逻辑由单测覆盖，E2E 覆盖核心用户旅程与关键不变量。
 7. **真实设备**：E2E 使用 Edge 桌面与移动视口模拟（390×844 + 触摸），未在真实 iOS Safari / Android Chrome 上做人工走查；Safari 的 `backdrop-filter`、Web Speech、IndexedDB 行为理论兼容但未实测。
 8. **旧版 web-3.0 数据**：旧版记录保存在旧版自有键（`localStorage` 的 `worddrill.*` 等），新版不会读取也不会自动迁移；仅保证旧版页在同一浏览器、同一站点来源下可继续访问旧数据。旧版功能未做改造（仅 SW 缓存清理范围兼容）。
-9. **GitHub Pages 远程部署**：已推送到 <https://github.com/SpeakerC/worddrill-web> 并由 Actions 部署；旧 `main` 保留在分支 `legacy/web-3.0`，旧版同时随站点发布在 `/legacy/`。本机无法验证 GitHub 侧自定义域名与 DNS 设置；若 `wordrill.zzlltt.xyz` 仍指向该仓库 Pages，则新版根路径与旧版 `/legacy/` 会同时生效（旧数据保留在同一来源）。
+9. **GitHub Pages 远程部署**：已推送到 <https://github.com/SpeakerC/worddrill-web> 并由 Actions 部署；旧 `main` 保留在分支 `legacy/web-3.0` 与标签 `web-3.0-legacy`，旧版同时随站点发布在 `/legacy/`。自定义域名 `wordrill.zzlltt.xyz` 实测生效（`speakerc.github.io/worddrill-web/` 302 到该域名），新版与旧版同源，旧数据保留在同一来源。真实 iOS Safari / Android Chrome 设备未人工走查。
 
 ## 9. 复现步骤
 
@@ -187,12 +199,13 @@ npm run build
 npm run preview          # 终端 A：http://127.0.0.1:4178
 npm run test:e2e         # 终端 B：桌面 + 移动 E2E（自动 build）
 npm run verify:gh-pages  # 子路径 + 旧版 /legacy/ + 新旧 SW 缓存隔离 + 离线
+npm run verify:migration # 模拟旧版用户升级（旧缓存不劫持新版 + 旧数据可读 + 双版本离线）
 npm run screenshots      # 需 preview 运行中
 ```
 
 ## 10. 产物索引
 
-- 截图：`docs/screenshots/`（55 张；命名见 `docs/visual-review.md`）
+- 截图：`docs/screenshots/`（57 张；命名见 `docs/visual-review.md`）
 - E2E HTML 报告：`docs/playwright-report/index.html`
 - 检测输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`、`docs/impeccable-detect-url-mobile.json`
 - 验收对照：`docs/acceptance.md`

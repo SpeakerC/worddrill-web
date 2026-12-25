@@ -3,7 +3,7 @@
  * 安装时：预缓存核心数据 + 解析 index.html 中带 hash 的 JS/CSS + 解析 CSS 里的字体文件，
  * 保证首次访问后断网也能完整启动（含内置词库与字体）。
  */
-const VERSION = 'worddrill-web-v2.0.0-rc3-5';
+const VERSION = 'worddrill-web-v2.0.0-rc3-6';
 const SCOPE = self.registration.scope;
 const scopeUrl = (path) => new URL(path, SCOPE).href;
 const INDEX_URL = scopeUrl('index.html');
@@ -128,18 +128,20 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() =>
           caches
-            .match(INDEX_URL, { ignoreVary: true })
-            .then((cached) => cached || caches.match(scopeUrl('./'), { ignoreVary: true })),
+            .match(INDEX_URL, { cacheName: VERSION, ignoreVary: true })
+            .then((cached) => cached || caches.match(scopeUrl('./'), { cacheName: VERSION, ignoreVary: true })),
         ),
     );
     return;
   }
 
   // Static assets & data: cache-first, fill cache in background.
-  // ignoreVary：静态服务常带 `Vary: Accept-Encoding`，而 cache.put 的合成请求无该头，
-  // 不忽略 Vary 会导致离线时 hash 资源全部 MISS。
+  // - cacheName：只在当前版本缓存里查，避免旧版 web-3.0 同源遗留的 `worddrill-3.0.0`
+  //   缓存命中旧 `/index.html`、`/style.css`、`/manifest.webmanifest` 等把新站"劫持"回旧版；
+  // - ignoreVary：静态服务常带 `Vary: Accept-Encoding`，而 cache.put 的合成请求无该头，
+  //   不忽略 Vary 会导致离线时 hash 资源全部 MISS。
   event.respondWith(
-    caches.match(request, { ignoreVary: true }).then((cached) => {
+    caches.match(request, { cacheName: VERSION, ignoreVary: true }).then((cached) => {
       if (cached) return cached;
       return fetch(request)
         .then((response) => {
