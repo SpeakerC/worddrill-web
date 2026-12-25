@@ -18,7 +18,7 @@
 | GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、数据、Hash 路由、SW 作用域、旧版 `/legacy/`、断网刷新、新旧 SW 缓存隔离） |
 | 旧版升级迁移校验 `npm run verify:migration` | ✅ PASS（旧缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、新旧离线共存） |
 | 线上部署（GitHub Actions → Pages → 自定义域名） | ✅ Actions run `51862008451` success；`https://wordrill.zzlltt.xyz/` 与 `/legacy/` 均 200，真实浏览器启动 0 error |
-| 截图验收 | ✅ 57 张（桌面/移动、浅/深、5 套配色、GH Pages、旧版 web-3.0、我的旧版入口、迁移后旧版） |
+| 截图验收 | ✅ 58 张（桌面/移动、浅/深、5 套配色、GH Pages、旧版 web-3.0、我的旧版入口、迁移后旧版） |
 | Impeccable 机械检测 | 文件扫描 5 条 advisory（bounce-easing，设计系统有意保留）；URL 扫描（桌面 + 移动）**0 warning**，各 2 条 bounce-easing advisory；见 §7 |
 | 阻断级缺陷 | 0 |
 
@@ -118,10 +118,11 @@
 
 ### 4.1 线上部署实测（2026-12-26）
 
-- 推送 `main`（`d7b7e83`）触发 Actions run [`51862008451`](https://github.com/SpeakerC/worddrill-web/actions/runs/51862008451) → **success**（约 1 分钟）。
+- 推送 `main`（`d7b7e83`）触发 Actions run [`51862008451`](https://github.com/SpeakerC/worddrill-web/actions/runs/51862008451) → **success**（约 1 分钟）；旧缓存隔离修复 `b665757` 触发 run [`51863100686`](https://github.com/SpeakerC/worddrill-web/actions/runs/51863100686) → **success**（约 1 分钟）。
 - `https://speakerc.github.io/worddrill-web/` → **302 → `https://wordrill.zzlltt.xyz/`**（旧版绑定的自定义域名被 Pages 保留，新版直接沿用；这是旧数据来源不变的**关键**）。
 - `https://wordrill.zzlltt.xyz/`、`/legacy/`、`/sw.js` 均 200。
 - 真实 Edge 访问线上：新版启动、`h1=单词练习`、两本词库 `高中 3500 词 · 3846` / `大学英语四级 · 4543`、旧版提示条可见、链接解析为 `https://wordrill.zzlltt.xyz/legacy/`、新版 SW scope 为 `https://wordrill.zzlltt.xyz/`；点击进入旧版后标题「单词练习」、旧版内容「今日学习包」、旧版 SW scope 为 `https://wordrill.zzlltt.xyz/legacy/`；**0 console/page error**。
+- 线上断网实测：进入过旧版后断网重载旧版成功；新开标签断网打开新版成功（两本词库正常加载）——新旧缓存互不破坏在真实自定义域名上成立。线上截图：`live-custom-domain-new.png`、`live-custom-domain-legacy.png`。
 - 旧数据保留：新版与旧版同源 `wordrill.zzlltt.xyz`，旧版 `localStorage['worddrill.*']` 原样保留；`verify:migration` 已在本地证明旧标记在升级后仍可被 `/legacy/` 读取。
 - 旧缓存隔离：首次部署后补上"新版 SW `caches.match` 限定 `cacheName`"修复（`-6`）；`verify:migration` 证明从根路径旧版升级后，旧缓存 `worddrill-3.0.0` 不会把新站劫持回旧版，且新旧缓存并存。
 
@@ -205,7 +206,7 @@ npm run screenshots      # 需 preview 运行中
 
 ## 10. 产物索引
 
-- 截图：`docs/screenshots/`（57 张；命名见 `docs/visual-review.md`）
+- 截图：`docs/screenshots/`（58 张；命名见 `docs/visual-review.md`）
 - E2E HTML 报告：`docs/playwright-report/index.html`
 - 检测输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`、`docs/impeccable-detect-url-mobile.json`
 - 验收对照：`docs/acceptance.md`

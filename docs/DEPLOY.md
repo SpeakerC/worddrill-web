@@ -159,6 +159,7 @@ npm run verify:gh-pages
 - E2E「旧版入口」：首页提示条可关闭且刷新保持关闭；我的入口 `href="./legacy/"`；点击后旧版渲染「今日学习包 / 快速浏览」、标题「单词练习」；返回新版正常。
 - 旧版原功能未做改动（仅 SW 清理范围）：页面加载 0 console/page error。
 - 线上截图：`docs/screenshots/live-custom-domain-legacy.png`（真实 Edge 访问 `https://wordrill.zzlltt.xyz/legacy/`）。
+- 线上断网实测：旧版重载成功；新开标签断网打开新版成功（真实自定义域名）。
 
 ### 9.4 注意事项
 
