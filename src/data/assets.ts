@@ -78,23 +78,118 @@ let cachedAssets: LoadedAssets | null = null;
 let assetsPromise: Promise<LoadedAssets> | null = null;
 let cachedDocs: LoadedDocs | null = null;
 let docsPromise: Promise<LoadedDocs> | null = null;
+let cachedWords: LoadedWords | null = null;
+let wordsPromise: Promise<LoadedWords> | null = null;
+const cachedBookWords: Partial<Record<1 | 2, RawWord[]>> = {};
+const bookWordPromises: Partial<Record<1 | 2, Promise<RawWord[]>>> = {};
+let cachedRenames: RenameMap | null = null;
+let renamesPromise: Promise<RenameMap> | null = null;
+let cachedSpecial: SpecialPracticeData | null = null;
+let specialPromise: Promise<SpecialPracticeData> | null = null;
+
+/** 内置词表（首次 seed / 词库重建时才需要；已完成 seed 的二次启动不拉取）。 */
+export interface LoadedWords {
+  words3500: RawWord[];
+  wordsCet4: RawWord[];
+}
+
+/** 词组辨析 / 熟词僻义题库（仅进入对应模式时按需拉取）。 */
+export interface SpecialPracticeData {
+  phraseGroups: PhraseGroup[];
+  rareMeanings: RareMeaningEntry[];
+}
+
+/* ---- 首次访问后把已加载的数据交给 SW 缓存，配合 SW 安装阶段不重复下载大 JSON ---- */
+const postedCacheUrls = new Set<string>();
+let swControllerChangeBound = false;
+
+/**
+ * 旧版 web-3.0（或旧版本）SW 控制页面时升级到新 SW：数据消息可能发给了旧 worker（无 message 处理）。
+ * 新 SW 通过 clients.claim() 接管后触发 controllerchange，此时把已加载的数据 URL 重新交给新 SW。
+ */
+function bindSwControllerChange(): void {
+  if (swControllerChangeBound) return;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  swControllerChangeBound = true;
+  try {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      const worker = navigator.serviceWorker.controller;
+      const urls = Array.from(postedCacheUrls);
+      if (!worker || urls.length === 0) return;
+      try {
+        worker.postMessage({ type: 'WD_CACHE_URLS', urls });
+      } catch {
+        /* ignore */
+      }
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+function cacheUrlInServiceWorker(path: string): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  const url = assetUrl(path);
+  if (postedCacheUrls.has(url)) return;
+  postedCacheUrls.add(url);
+  bindSwControllerChange();
+  const sw = navigator.serviceWorker;
+  const sent = new Set<ServiceWorker>();
+  const send = (worker: ServiceWorker | null | undefined) => {
+    if (!worker || sent.has(worker)) return;
+    sent.add(worker);
+    try {
+      worker.postMessage({ type: 'WD_CACHE_URLS', urls: [url] });
+    } catch {
+      /* SW 消息失败不影响在线使用 */
+    }
+  };
+  // 旧版 SW 升级到新版时，controller 可能短暂仍是旧 worker（没有 message 处理器）；
+  // 因此同时发给 controller 与 ready 后的 active worker，保证数据进入新版缓存。
+  if (sw.controller) send(sw.controller);
+  void sw.ready
+    .then((reg) => {
+      send(reg.active);
+    })
+    .catch(() => {
+      /* ignore */
+    });
+}
 
 function assetUrl(path: string): string {
   return `${ASSET_BASE_PATH}/${path}`;
 }
 
 async function fetchText(path: string): Promise<string> {
-  let response: Response;
-  try {
-    response = await fetch(assetUrl(path), { cache: 'no-cache' });
-  } catch (error) {
-    const detail = error instanceof Error && error.message ? `（${error.message}）` : '';
-    throw new Error(`加载 ${path} 失败：无法访问本地数据文件，请检查网络或刷新重试${detail}`);
+  const url = assetUrl(path);
+  let response: Response | null = null;
+  let lastError: unknown = null;
+  // 弱网/旧 SW 被新 SW 替换时，在途请求可能被中断：对网络错误做 3 次短退避重试。
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      // credentials: 'omit' + 默认 cache 模式，与 index.html 中
+      // `<link rel="preload" as="fetch" crossorigin="anonymous">` 完全匹配，首次访问的预取结果会被直接复用。
+      // 注意：若改成 cache:'no-cache' 会绕过 preload 缓存导致词表被下载两次（实测 50KB/s 下多花 ~15s）。
+      response = await fetch(url, { credentials: 'omit' });
+      if (response.ok) {
+        // 首次访问：SW 激活后把该资源写入离线缓存（通常直接命中 HTTP 缓存，不产生额外下载）
+        cacheUrlInServiceWorker(path);
+        return await response.text();
+      }
+      lastError = new Error(`HTTP ${response.status}`);
+      if (response.status < 500) break;
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < 2) {
+      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+    }
   }
-  if (!response.ok) {
+  if (response && !response.ok) {
     throw new Error(`加载 ${path} 失败：HTTP ${response.status}`);
   }
-  return response.text();
+  const detail = lastError instanceof Error && lastError.message ? `（${lastError.message}）` : '';
+  throw new Error(`加载 ${path} 失败：无法访问本地数据文件，请检查网络或刷新重试${detail}`);
 }
 
 async function fetchJson(path: string): Promise<unknown> {
@@ -125,51 +220,120 @@ function parseRenames(value: unknown): Record<string, string> {
 }
 
 /**
+ * 按词库加载内置词表：首次启动优先只拉当前词库（book1 高中 3500 词，约 776 KB），
+ * 四级词表（book2）在应用就绪后后台加载，避免弱网下首屏等待 1.8 MB。
+ */
+export function loadBookWords(bookId: 1 | 2): Promise<RawWord[]> {
+  const cached = cachedBookWords[bookId];
+  if (cached) return Promise.resolve(cached);
+  const existing = bookWordPromises[bookId];
+  if (existing) return existing;
+  const file = bookId === 1 ? RAW_WORD_FILES.words3500 : RAW_WORD_FILES.wordsCet4;
+  const promise = fetchJson(file)
+    .then((raw) => {
+      const words = parseRawWords(raw, file);
+      cachedBookWords[bookId] = words;
+      return words;
+    })
+    .catch((error) => {
+      delete bookWordPromises[bookId];
+      throw error;
+    });
+  bookWordPromises[bookId] = promise;
+  return promise;
+}
+
+/** 加载两本内置词表（词库重建 / 测试 / 需要完整资产时用，约 1.8 MB 原始 JSON）。 */
+export function loadWordAssets(): Promise<LoadedWords> {
+  if (cachedWords) return Promise.resolve(cachedWords);
+  if (wordsPromise) return wordsPromise;
+  wordsPromise = Promise.all([loadBookWords(1), loadBookWords(2)])
+    .then(([raw3500, rawCet4]) => {
+      const loaded: LoadedWords = {
+        words3500: parseRawWords(raw3500, RAW_WORD_FILES.words3500),
+        wordsCet4: parseRawWords(rawCet4, RAW_WORD_FILES.wordsCet4),
+      };
+      cachedWords = loaded;
+      return loaded;
+    })
+    .catch((error) => {
+      wordsPromise = null;
+      throw error;
+    });
+  return wordsPromise;
+}
+
+/** 仅加载词形修订映射（1 KB；备份导入/重建需要）。 */
+export function loadRenames(): Promise<RenameMap> {
+  if (cachedRenames) return Promise.resolve(cachedRenames);
+  if (renamesPromise) return renamesPromise;
+  renamesPromise = fetchJson('word_renames.json')
+    .then((raw) => {
+      const renames = parseRenames(raw);
+      cachedRenames = renames;
+      return renames;
+    })
+    .catch((error) => {
+      renamesPromise = null;
+      throw error;
+    });
+  return renamesPromise;
+}
+
+/** 仅加载词组辨析 / 熟词僻义题库（约 78 KB 原始 JSON）。 */
+export function loadSpecialPracticeData(): Promise<SpecialPracticeData> {
+  if (cachedSpecial) return Promise.resolve(cachedSpecial);
+  if (specialPromise) return specialPromise;
+  specialPromise = Promise.all([fetchJson('phrase_groups.json'), fetchJson('rare_meanings.json')])
+    .then(([rawPhrase, rawRare]) => {
+      let phraseGroups: PhraseGroup[];
+      try {
+        phraseGroups = SpecialPracticeLoader.parsePhraseGroups(JSON.stringify(rawPhrase));
+      } catch (error) {
+        throw new Error(`解析 phrase_groups.json 失败：${error instanceof Error ? error.message : '格式错误'}`);
+      }
+      let rareMeanings: RareMeaningEntry[];
+      try {
+        rareMeanings = SpecialPracticeLoader.parseRareMeanings(JSON.stringify(rawRare));
+      } catch (error) {
+        throw new Error(`解析 rare_meanings.json 失败：${error instanceof Error ? error.message : '格式错误'}`);
+      }
+      const loaded: SpecialPracticeData = { phraseGroups, rareMeanings };
+      cachedSpecial = loaded;
+      return loaded;
+    })
+    .catch((error) => {
+      specialPromise = null;
+      throw error;
+    });
+  return specialPromise;
+}
+
+/**
  * 加载全部静态资产（幂等、带缓存；失败后允许重试）。
- * 词表 / 词组 / 熟词僻义 / 修订映射 / 关于与协议文本并行拉取。
+ * 保留给词库重建 / 测试与需要一次性取得全部资产的调用方；启动流程按需使用各粒度 loader。
  */
 export function loadAssets(): Promise<LoadedAssets> {
   if (cachedAssets) return Promise.resolve(cachedAssets);
   if (assetsPromise) return assetsPromise;
   assetsPromise = (async () => {
-    const [raw3500, rawCet4, rawPhrase, rawRare, rawRenames, aboutText, privacyMd, licenseMd] =
-      await Promise.all([
-        fetchJson(RAW_WORD_FILES.words3500),
-        fetchJson(RAW_WORD_FILES.wordsCet4),
-        fetchJson('phrase_groups.json'),
-        fetchJson('rare_meanings.json'),
-        fetchJson('word_renames.json'),
-        fetchText(DOC_FILE.about),
-        fetchText(DOC_FILE.privacy),
-        fetchText(DOC_FILE.license),
-      ]);
-    const words3500 = parseRawWords(raw3500, RAW_WORD_FILES.words3500);
-    const wordsCet4 = parseRawWords(rawCet4, RAW_WORD_FILES.wordsCet4);
-    let phraseGroups: PhraseGroup[];
-    try {
-      phraseGroups = SpecialPracticeLoader.parsePhraseGroups(JSON.stringify(rawPhrase));
-    } catch (error) {
-      throw new Error(`解析 phrase_groups.json 失败：${error instanceof Error ? error.message : '格式错误'}`);
-    }
-    let rareMeanings: RareMeaningEntry[];
-    try {
-      rareMeanings = SpecialPracticeLoader.parseRareMeanings(JSON.stringify(rawRare));
-    } catch (error) {
-      throw new Error(`解析 rare_meanings.json 失败：${error instanceof Error ? error.message : '格式错误'}`);
-    }
-    const renames = parseRenames(rawRenames);
+    const [words, special, renames, docs] = await Promise.all([
+      loadWordAssets(),
+      loadSpecialPracticeData(),
+      loadRenames(),
+      loadDocs(),
+    ]);
     const loaded: LoadedAssets = {
-      words3500,
-      wordsCet4,
-      phraseGroups,
-      rareMeanings,
+      words3500: words.words3500,
+      wordsCet4: words.wordsCet4,
+      phraseGroups: special.phraseGroups,
+      rareMeanings: special.rareMeanings,
       renames,
-      aboutText,
-      privacyMd,
-      licenseMd,
+      aboutText: docs.aboutText,
+      privacyMd: docs.privacyMd,
+      licenseMd: docs.licenseMd,
     };
     cachedAssets = loaded;
-    cachedDocs = { aboutText, privacyMd, licenseMd };
     return loaded;
   })().catch((error) => {
     assetsPromise = null;
@@ -188,8 +352,8 @@ export async function getSpecialPracticeData(): Promise<{
   phraseGroups: PhraseGroup[];
   rareMeanings: RareMeaningEntry[];
 }> {
-  const assets = await loadAssets();
-  return { phraseGroups: assets.phraseGroups, rareMeanings: assets.rareMeanings };
+  if (cachedAssets) return { phraseGroups: cachedAssets.phraseGroups, rareMeanings: cachedAssets.rareMeanings };
+  return loadSpecialPracticeData();
 }
 
 /**
@@ -245,14 +409,29 @@ export function __setAssetsForTests(assets: LoadedAssets | null): void {
   cachedAssets = assets;
   assetsPromise = assets ? Promise.resolve(assets) : null;
   docsPromise = null;
+  specialPromise = null;
+  renamesPromise = null;
+  wordsPromise = null;
+  delete bookWordPromises[1];
+  delete bookWordPromises[2];
+  delete cachedBookWords[1];
+  delete cachedBookWords[2];
   if (assets) {
     cachedDocs = {
       aboutText: assets.aboutText,
       privacyMd: assets.privacyMd,
       licenseMd: assets.licenseMd,
     };
+    cachedWords = { words3500: assets.words3500, wordsCet4: assets.wordsCet4 };
+    cachedBookWords[1] = assets.words3500;
+    cachedBookWords[2] = assets.wordsCet4;
+    cachedRenames = assets.renames;
+    cachedSpecial = { phraseGroups: assets.phraseGroups, rareMeanings: assets.rareMeanings };
   } else {
     cachedDocs = null;
+    cachedWords = null;
+    cachedRenames = null;
+    cachedSpecial = null;
   }
 }
 

@@ -12,12 +12,13 @@
 | 类型检查 `npm run typecheck`（含测试） | ✅ 通过（0 error） |
 | 类型检查 `npm run typecheck:app`（仅 src） | ✅ 通过 |
 | 单元测试 `npm test` | ✅ **262 / 262 通过**（18 文件，~8s） |
-| 生产构建 `npm run build` | ✅ 通过（JS 550 KB / gzip 172 KB；CSS 134 KB / gzip 25 KB；字体 5 个 woff2） |
+| 生产构建 `npm run build` | ✅ 通过（首屏 JS 398 KB / gzip 129 KB；首屏 CSS 64 KB / gzip 15 KB；懒加载 chunk 按需；字体 5 个 woff2） |
 | E2E（桌面 1440×1000） | ✅ **19 / 19 通过** |
 | E2E（移动 390×844） | ✅ **7 / 7 通过**（共 26 passed / 12 skipped / 0 failed） |
 | GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、数据、Hash 路由、SW 作用域、旧版 `/legacy/`、断网刷新、新旧 SW 缓存隔离） |
 | 旧版升级迁移校验 `npm run verify:migration` | ✅ PASS（旧缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、新旧离线共存） |
-| 线上部署（GitHub Actions → Pages → 自定义域名） | ✅ Actions run `51862008451` success；`https://wordrill.zzlltt.xyz/` 与 `/legacy/` 均 200，真实浏览器启动 0 error |
+| 启动性能基准 `npm run bench`（200ms RTT / 50KB/s） | ✅ 冷启动 21.0s → **11.1s**；FCP 5.17s → **0.60s**；首访传输 981KB → **502KB**；二次启动 0.96s / 传输 0KB；见 `docs/performance.md` |
+| 线上部署（GitHub Actions → Pages → 自定义域名） | ✅ Actions 多次 success（最新见 §4.2）；`https://wordrill.zzlltt.xyz/` 与 `/legacy/` 均 200，真实浏览器启动 0 error |
 | 截图验收 | ✅ 58 张（桌面/移动、浅/深、5 套配色、GH Pages、旧版 web-3.0、我的旧版入口、迁移后旧版） |
 | Impeccable 机械检测 | 文件扫描 5 条 advisory（bounce-easing，设计系统有意保留）；URL 扫描（桌面 + 移动）**0 warning**，各 2 条 bounce-easing advisory；见 §7 |
 | 阻断级缺陷 | 0 |
@@ -130,14 +131,16 @@
 
 | 产物 | 大小 |
 | --- | --- |
-| `dist/index.html` | 2.0 KB（gzip 1.0 KB） |
-| `dist/assets/index-*.js` | 550 KB（gzip 172 KB） |
-| `dist/assets/index-*.css` | 134 KB（gzip 25 KB） |
+| `dist/index.html` | 4.2 KB（内联启动页样式 + 预加载脚本，gzip ~1.8 KB） |
+| `dist/assets/index-*.js`（首屏） | 398 KB（gzip 129 KB） |
+| `dist/assets/index-*.css`（首屏） | 64 KB（gzip 15 KB） |
+| 懒加载页面 chunk（会话/我的/报告/导入等 19 个 JS + 4 个 CSS） | 合计约 150 KB（gzip ~45 KB）+ 71 KB CSS（gzip ~19 KB），首屏不加载，就绪后预取 |
+| `dist/sw-assets.json` | 1.2 KB（懒加载 chunk 清单，供 SW 预缓存） |
 | 字体（5 个 woff2） | 8–25 KB |
 | `public/data/*` | 词库 794 KB + 945 KB；题库 39 KB + 41 KB；文档/映射 ~18 KB |
-| `dist/` 总体 | 约 5.3 MB（未压缩，含 1.8 MB 新词库数据 + 2.6 MB 旧版 web-3.0 静态文件） |
+| `dist/` 总体 | 约 5.35 MB（未压缩，含 1.8 MB 新词库数据 + 2.6 MB 旧版 web-3.0 静态文件） |
 
-> 单 JS 包 550 KB 是 Vite 默认分包提示来源；应用为本地 SPA，首屏一次加载后可离线，未做路由级拆包（避免离线 SW 预缓存复杂化）。如后续需要，可按路由 `React.lazy` 拆包。
+> 首屏关键传输（gzip）：JS 129 KB + CSS 15 KB + 字体 24 KB + 高中 3500 词表 330 KB ≈ 498 KB；四级词表 387 KB 与懒加载 chunk 在应用就绪后后台加载。启动性能诊断与前后对比见 `docs/performance.md`。
 
 ## 6. QA 过程中发现并修复的问题
 
@@ -158,6 +161,10 @@
 | 13 | **旧版目录导航的离线切换**：同一标签页断网从旧版跳回新版失败 | 浏览器语义（非缺陷） | 旧版/新版分属 `/legacy/` 与根两个 SW 作用域，新标签或 PWA 窗口可离线打开新版；文档已说明 |
 | 14 | **KnownBehavior E2E 偶发失败**：原逻辑每题随机点第一个选项、最多 8 题，全错的概率约 10% | 测试稳定性 | 改为答错后从反馈/`aria-label` 记住正确答案，错词重排到队尾后按记忆作答（首轮全错概率 0.3%，第二轮必对）；`--repeat-each=3` 连续 3 次通过 |
 | 15 | **旧根缓存可能"劫持"新站**：老用户旧版 SW 在根作用域留下 `worddrill-3.0.0`，其中也缓存了 `/index.html`、`/style.css`、`/manifest.webmanifest`；新版 SW 若跨缓存 `caches.match` 可能命中旧文件 | 高（升级数据/体验） | 新版 SW 全部 `caches.match` 加 `cacheName: VERSION`；`verify:migration` 模拟旧版升级后断网刷新仍为新版 |
+| 16 | **首访词表预取被重复下载**：预加载用 `crossorigin=anonymous`，但 `fetch` 带 `cache:'no-cache'` 导致不命中 preload 缓存，1.7MB 词表下载两遍（弱网 +15s） | 高（性能） | `fetchText` 改为 `{ credentials:'omit' }`（默认 cache 模式）与 preload 完全匹配；基准确认 `serverHits=1`、fetch 资源 `transferSize=0` |
+| 17 | **旧 SW 升级时中断新站请求**：旧版根 SW 被新 SW 替换瞬间，在途 `word_renames.json` 请求被中止，首访直接进入错误页 | 高（升级首访） | 资源请求 3 次短退避重试；监听 `controllerchange` 把已加载数据重新交给新 SW 缓存；`verify:migration` 通过 |
+| 18 | **离线覆盖回退风险**：首访只缓存首屏资源后，未访问的懒加载页面/题库在离线时不可用 | 中（离线完整性） | 构建生成 `sw-assets.json`；页面就绪后 `WD_PREFETCH_CHUNKS` 后台补齐懒加载 chunk；词组/僻义/文档小数据随 SW 安装预缓存；E2E/verify 轮询确认缓存完整后再断网 |
+| 19 | **重复/无效的首次加载**：SW 安装用 `cache:'reload'` 重下 JS/CSS/字体/词表；二次启动仍读 1.8MB 词表；会话页与全部次级页面打包进首屏 | 高（性能） | 安装只缓存 index/首屏（命中 HTTP 缓存）；词表由页面拉取后消息缓存；二次启动跳过词表只读 1KB 映射；会话/复习/词库/我的/报告/导入等路由懒加载；详见 `docs/performance.md` |
 
 ## 7. Impeccable 机械检测
 
@@ -188,6 +195,8 @@ impeccable detect http://127.0.0.1:4178 --viewport 390x844 --json
 7. **真实设备**：E2E 使用 Edge 桌面与移动视口模拟（390×844 + 触摸），未在真实 iOS Safari / Android Chrome 上做人工走查；Safari 的 `backdrop-filter`、Web Speech、IndexedDB 行为理论兼容但未实测。
 8. **旧版 web-3.0 数据**：旧版记录保存在旧版自有键（`localStorage` 的 `worddrill.*` 等），新版不会读取也不会自动迁移；仅保证旧版页在同一浏览器、同一站点来源下可继续访问旧数据。旧版功能未做改造（仅 SW 缓存清理范围兼容）。
 9. **GitHub Pages 远程部署**：已推送到 <https://github.com/SpeakerC/worddrill-web> 并由 Actions 部署；旧 `main` 保留在分支 `legacy/web-3.0` 与标签 `web-3.0-legacy`，旧版同时随站点发布在 `/legacy/`。自定义域名 `wordrill.zzlltt.xyz` 实测生效（`speakerc.github.io/worddrill-web/` 302 到该域名），新版与旧版同源，旧数据保留在同一来源。真实 iOS Safari / Android Chrome 设备未人工走查。
+10. **首访仍需下载约 500KB（gzip）**：JS 129KB + CSS 15KB + 字体 24KB + 高中 3500 词表 330KB；在 TTFB 4–5s、10–50KB/s 的网络上仍需数秒至十余秒，这是 GitHub Pages 链路问题，代码优化已将本地弱网冷启动从 21.0s 降到 11.1s、FCP 从 5.17s 降到 0.60s。若需进一步到 1–3s，建议 Cloudflare 代理或迁移 CDN 托管（见 `docs/performance.md §5`）。
+11. **四级词表后台加载**：首访时先可练高中 3500，四级词库随后出现（弱网可能数秒）；在此之前若立刻断网，四级词库需等下次联网补齐；下次启动会继续 seed。离线完整可用需等首访缓存完成（SW 就绪 + 两本词表 + 懒加载 chunk，`verify`/E2E 均轮询确认）。
 
 ## 9. 复现步骤
 
@@ -202,6 +211,7 @@ npm run test:e2e         # 终端 B：桌面 + 移动 E2E（自动 build）
 npm run verify:gh-pages  # 子路径 + 旧版 /legacy/ + 新旧 SW 缓存隔离 + 离线
 npm run verify:migration # 模拟旧版用户升级（旧缓存不劫持新版 + 旧数据可读 + 双版本离线）
 npm run screenshots      # 需 preview 运行中
+npm run bench            # 启动性能基准（200ms RTT / 50KB/s 弱网，自动起 gzip 静态服务）
 ```
 
 ## 10. 产物索引
@@ -211,5 +221,6 @@ npm run screenshots      # 需 preview 运行中
 - 检测输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`、`docs/impeccable-detect-url-mobile.json`
 - 验收对照：`docs/acceptance.md`
 - 视觉审查：`docs/visual-review.md`
+- 性能报告：`docs/performance.md`
 - 部署说明：`docs/DEPLOY.md`
 - 交付包：`deliverables/WordDrill-Web-v2.0.0-rc3.zip`

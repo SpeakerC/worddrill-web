@@ -194,6 +194,17 @@ select:focus-visible {
   animation: page-in var(--dur-slow) var(--ease-decel) both;
 }
 
+/* 路由懒加载占位（Suspense fallback；通常只在首次进入非首屏页面时闪现） */
+.page-loading {
+  display: grid;
+  place-items: center;
+  min-height: 46vh;
+  padding: 24px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 .page-inner {
   width: 100%;
   max-width: var(--max-content);

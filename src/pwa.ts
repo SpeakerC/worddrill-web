@@ -51,3 +51,25 @@ export function registerServiceWorker(): void {
     });
   });
 }
+
+/**
+ * 首屏就绪后在后台预取懒加载页面 chunk（由 SW 缓存），保证离线时任意页面可打开。
+ * 不阻塞首屏；首次访问弱网下不会与 JS/词表抢带宽。
+ */
+export function prefetchOfflineChunks(): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  const send = (worker: ServiceWorker | null | undefined) => {
+    if (!worker) return;
+    try {
+      worker.postMessage({ type: 'WD_PREFETCH_CHUNKS' });
+    } catch {
+      /* ignore */
+    }
+  };
+  if (navigator.serviceWorker.controller) send(navigator.serviceWorker.controller);
+  void navigator.serviceWorker.ready
+    .then((reg) => send(reg.active))
+    .catch(() => {
+      /* ignore */
+    });
+}

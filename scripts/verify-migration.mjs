@@ -85,9 +85,38 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => {
   if (m.type() === 'error') errors.push(m.text());
 });
+page.on('requestfailed', (r) => errors.push(`REQFAIL ${r.url()} ${r.failure()?.errorText ?? ''}`));
 
 let ok = true;
 const steps = [];
+/** 轮询等待新版 SW 缓存就绪（首屏 + 懒加载 chunk + 词表/映射数据）。 */
+async function waitForNewCacheReady(targetPage) {
+  const deadline = Date.now() + 45_000;
+  let last = null;
+  while (Date.now() < deadline) {
+    last = await targetPage.evaluate(async () => {
+      const keys = await caches.keys();
+      const key = keys.find((k) => k.startsWith('worddrill-web-'));
+      if (!key) return { ok: false, count: 0 };
+      const cache = await caches.open(key);
+      const urls = (await cache.keys()).map((r) => r.url);
+      const has = (suffix) => urls.some((u) => u.endsWith(suffix));
+      return {
+        ok:
+          has('/index.html') &&
+          has('/data/words3500.json') &&
+          has('/data/words_cet4.json') &&
+          has('/data/word_renames.json') &&
+          urls.some((u) => /\/assets\/SessionPage-.*\.js$/.test(u)),
+        count: urls.length,
+        data: urls.filter((u) => u.includes('/data/')).length,
+      };
+    });
+    if (last.ok) return last;
+    await targetPage.waitForTimeout(300);
+  }
+  throw new Error(`SW cache not ready: ${JSON.stringify(last)}`);
+}
 try {
   /* 1. 旧版在根路径运行，旧 SW + 旧缓存落地，写入旧数据标记 */
   await page.goto(base, { waitUntil: 'domcontentloaded' });
@@ -117,7 +146,12 @@ try {
   if (newH1 !== '单词练习' || !chips.some((t) => t.includes('高中 3500 词 · 3846'))) {
     throw new Error(`upgrade did not land on new app: h1=${newH1} chips=${chips.join('|')}`);
   }
-  await page.waitForTimeout(5000); // 等新 SW 安装/激活/预缓存
+  // 等新 SW 安装/激活/预缓存（首屏 + 懒加载 chunk）与页面交给 SW 的词表数据
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  const cacheInfo = await waitForNewCacheReady(page);
+  steps.push(`new cache ready: ${cacheInfo.count} entries (data=${cacheInfo.data})`);
   const afterUpgrade = await page.evaluate(async () => {
     const reg = await navigator.serviceWorker.ready;
     const keys = await caches.keys();
@@ -179,6 +213,35 @@ try {
   console.error('Migration verification FAILED:', err.message);
   console.log('steps so far:\n' + steps.join('\n'));
   console.log('errors:', errors.slice(0, 10));
+  try {
+    console.log('page text:', (await page.locator('body').innerText()).slice(0, 400).replace(/\n+/g, ' | '));
+  } catch {
+    /* ignore */
+  }
+  try {
+    const diag = await page.evaluate(async () => {
+      const keys = await caches.keys();
+      const out = {};
+      for (const k of keys) {
+        const c = await caches.open(k);
+        out[k] = (await c.keys()).map((r) => r.url.replace(location.origin, ''));
+      }
+      const newKey = keys.find((k) => k.startsWith('worddrill-web-')) ?? '';
+      return {
+        url: location.href,
+        controller: navigator.serviceWorker?.controller?.scriptURL ?? null,
+        newKey,
+        newData: (out[newKey] ?? []).filter((u) => u.includes('/data/')),
+        matchRename: !!(await caches.match(location.origin + '/data/word_renames.json', {
+          cacheName: newKey,
+          ignoreVary: true,
+        })),
+      };
+    });
+    console.log('diag:', JSON.stringify(diag).slice(0, 1800));
+  } catch {
+    /* ignore */
+  }
   try {
     await page.screenshot({ path: 'docs/screenshots/migration-failed.png' });
   } catch {

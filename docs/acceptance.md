@@ -19,6 +19,7 @@
 | 404 / 深链 | Hash 路由（`/#/...`）+ 未知路径 404 卡片；GitHub Pages 子路径刷新不 404 | ✅ |
 | GitHub Pages 部署 | `base: './'` + HashRouter + 相对 SW/manifest；Actions 工作流；`verify:gh-pages` 子路径 + 断网校验 | ✅ |
 | 旧版入口（防旧数据丢失） | 旧版 web-3.0 原样托管于同源 `/legacy/`；首页提示条（可关闭）+ 我的 → 数据与备份 → 访问旧版 + 关于 + 帮助；旧版记录保留在本机旧键；新旧 SW 缓存互不删除 | ✅ |
+| 启动性能（弱网） | 首屏静态启动页 + 非阻塞 CSS；预取高中 3500 + 四级词表后台加载；路由懒加载；SW 导航缓存优先 + 后台更新；二次启动跳过词表 JSON；见 `docs/performance.md` | ✅ |
 
 ## B. 12 种练习模式
 
@@ -111,6 +112,7 @@
 | Markdown 导入 + AI 解析/例句 | `ImportPage`、`SmartParser`、`ExampleClient`；CORS 失败提示 | ✅ |
 | 桌面端双栏布局 | 练习/复习/词库宽屏布局 | ✅ |
 | 旧版数据保留 | 旧版 web-3.0 同源 `/legacy/`；新旧数据键隔离（新版 IndexedDB `worddrill_web`，旧版 `worddrill.*`）；新旧 SW 缓存命名空间隔离；不自动迁移（可继续用旧版） | ✅ |
+| 离线完整性（懒加载后） | 构建产出 `sw-assets.json`；页面就绪后 SW 后台预取懒加载 chunk；词组/僻义/文档小数据随安装预缓存；两本词表由页面拉取后消息缓存 | ✅ |
 
 ## H. 明确不做 / 已替代
 
@@ -129,7 +131,7 @@
 
 - [x] `npm run typecheck` 通过（2026-12-26，0 error）
 - [x] `npm test` 全部通过：**262 / 262**（18 文件；domain 145 + data 37 + session 55 + ui-secondary 25）
-- [x] `npm run build` 通过（JS 550 KB / gzip 172 KB；CSS 134 KB / gzip 25 KB；`dist/` ~5.3 MB 含旧版）
+- [x] `npm run build` 通过（首屏 JS 398 KB / gzip 129 KB；首屏 CSS 64 KB / gzip 15 KB；懒加载 chunk 按需；`dist/` ~5.35 MB 含旧版）
 - [x] `npm run test:e2e` 通过：**desktop 19 + mobile 7 = 26 passed**（12 个桌面专用用例在移动端 skip；0 failed）
 - [x] 截图：58 张，覆盖练习 / 复习 / 词库 + 详情 / 闪卡 / 选择题 + 反馈 / 结算 / 我的 / 报告 + 分享图 / 成就 / 导入 + 预览 / 错题本 / 已学 / 星标 / 屏蔽 / 移动端 / **旧版 web-3.0 + 我的旧版入口 + 升级迁移**；见 `docs/visual-review.md`
 - [x] 浅 / 深色与 5 套配色抽检（`desktop-20..26`、`palette-*`、`mobile-14/15`）
@@ -141,6 +143,8 @@
 - [x] **旧版 web-3.0 保留**：`public/legacy/`（同源 `/legacy/`）+ 远端分支 `legacy/web-3.0`；E2E「旧版入口」桌面/移动均通过；旧版数据仍在同源浏览器中，新版不覆盖
 - [x] **旧版用户升级迁移**：`npm run verify:migration` PASS（旧根缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、断网双版本均可打开）
 - [x] **线上部署**：Actions run `51862008451`（初版）与 `51863100686`（缓存隔离修复）均 success；`https://wordrill.zzlltt.xyz/`（自定义域名）与 `/legacy/` 均 200；真实浏览器 0 error，线上断网旧版重载 + 新标签新版启动均成功
+- [x] **启动性能优化**：`npm run bench` 冷启动 21.0s → **11.1s**、FCP 5.17s → **0.60s**、首访传输 981KB → **502KB**；二次启动 0.96s / 传输 0KB；线上优化后实测见 `docs/performance.md §4`
+- [x] **懒加载 + 离线完整性**：`verify:gh-pages` / `verify:migration` / E2E PWA 均轮询确认首屏 + 懒加载 chunk + 词表进入 SW 缓存后再断网验证；升级迁移（旧 SW 抢占）重试 + `controllerchange` 交接通过
 - [x] 12 种模式：出题/判分由 `quizEngine.test.ts` 等单测全部覆盖；E2E 真机覆盖 EN_ZH / FLASHCARD / 词组辨析 / 熟词僻义 / 拼写 / 每日包 / 组卷
 - [x] Impeccable 检测：文件扫描 5 advisory（bounce-easing，有意保留）；URL 扫描（桌面 + 移动）0 warning，各 2 条 bounce-easing advisory（见 `qa-report.md §7`）
 

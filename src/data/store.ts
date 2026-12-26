@@ -44,11 +44,14 @@ import {
   __setAssetsForTests as setAssetsCacheForTests,
   canonicalWord,
   getAssets,
+  loadBookWords,
   loadAssets,
+  loadRenames,
   normalizeRenameKey,
   rawAssetsToEntries,
   rawWordsToWordRows,
   type LoadedAssets,
+  type RenameMap,
 } from './assets';
 import {
   exportBackupJson,
@@ -132,6 +135,17 @@ let nextEventId = 1;
 let loadedAssets: LoadedAssets | null = null;
 /** 测试注入的资产（`__setAssetsForTests`），优先级高于 fetch。 */
 let testAssets: LoadedAssets | null = null;
+
+/** 标记“已完成首次 seed”：供 index.html 首屏预加载脚本判断是否需要预取词表；失败/缺失时不会预取。 */
+function markSeededFlag(seeded: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (seeded) localStorage.setItem('worddrill-web-seeded', '1');
+    else localStorage.removeItem('worddrill-web-seeded');
+  } catch {
+    /* 隐私模式/禁用存储时忽略 */
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* 基础工具                                                             */
@@ -760,8 +774,16 @@ export async function importEntries(
  */
 export async function redeployBuiltinBooks(): Promise<string> {
   // 优先读取 assets 模块缓存：测试通过 assets.__setAssetsForTests 注入新词表时立即生效
-  const assets = getAssets() ?? loadedAssets ?? testAssets;
-  if (!assets) return '重建内置词库失败：内置词库数据尚未加载';
+  let assets = getAssets() ?? loadedAssets ?? testAssets;
+  if (!assets) {
+    // 二次启动默认不加载 1.8 MB 词表；重建内置词库时再按需拉取
+    try {
+      assets = await loadAssets();
+      loadedAssets = assets;
+    } catch (error) {
+      return `重建内置词库失败：${errorMessage(error)}`;
+    }
+  }
   const now = Date.now();
   const renames = state.renames;
 
@@ -1478,21 +1500,12 @@ async function doInit(): Promise<void> {
   };
   emit();
 
-  boot('加载内置词库数据…', 15);
-  let assets = getAssets() ?? loadedAssets ?? testAssets;
-  if (!assets) {
-    assets = await loadAssets();
-  }
-  loadedAssets = assets;
-  state = { ...state, renames: assets.renames };
-  emit();
-
-  boot('打开本地数据库…', 24);
+  boot('打开本地数据库…', 15);
   const storage = getStorage();
   await storage.open();
   const autoFallback = isMemoryFallback();
 
-  boot('读取本地学习数据…', 30);
+  boot('读取本地学习数据…', 24);
   const tables = await storage.loadTables();
   const now = Date.now();
 
@@ -1518,15 +1531,55 @@ async function doInit(): Promise<void> {
     void error;
   }
 
-  // ---- 内置词库 seed 规划 ----
+  // ---- 内置词库 ----
+  // 二次启动（两本都已 seed）：不读任何词表 JSON，只取 1KB 词形映射。
+  // 首次启动（生产环境）：只等待 book1 高中 3500（约 776KB），book2 四级词表在 ready 后后台加载写入，
+  // 避免弱网下首屏必须串行等待两本词表（约 1.7MB）。测试注入完整资产时仍一次性 seed 两本。
+  const assets = getAssets() ?? loadedAssets ?? testAssets;
+  const needsSeedFor = (def: BuiltinBookDef): boolean => {
+    const hasBook = tables.books.some((b) => b.id === def.id);
+    const existingCount = tables.words.filter((w) => w.bookId === def.id).length;
+    return !hasBook || existingCount === 0;
+  };
+  const needSeed1 = needsSeedFor(BUILTIN_BOOKS[0]!);
+  const needSeed2 = needsSeedFor(BUILTIN_BOOKS[1]!);
   const rawByBook = new Map<number, LoadedAssets['words3500']>();
-  rawByBook.set(1, assets.words3500);
-  rawByBook.set(2, assets.wordsCet4);
+  let renames: RenameMap;
+  let deferBook2 = false;
+
+  if (assets) {
+    // 测试注入 / 已加载完整资产：行为与旧版一致，一次 seed 两本
+    if (needSeed1 || needSeed2) {
+      boot('加载内置词库数据…', 34);
+      markSeededFlag(false);
+    } else {
+      boot('检查内置词库…', 34);
+      markSeededFlag(true);
+    }
+    renames = assets.renames;
+    if (needSeed1) rawByBook.set(1, assets.words3500);
+    if (needSeed2) rawByBook.set(2, assets.wordsCet4);
+  } else if (needSeed1 || needSeed2) {
+    boot('加载内置词库数据…', 34);
+    renames = await loadRenames();
+    if (needSeed1) rawByBook.set(1, await loadBookWords(1));
+    deferBook2 = needSeed2;
+    markSeededFlag(false);
+  } else {
+    boot('检查内置词库…', 34);
+    renames = await loadRenames();
+    markSeededFlag(true);
+  }
+  state = { ...state, renames };
+  emit();
+
+  // ---- 内置词库 seed 规划 ----
 
   const seedBooks: BookRow[] = [];
   const seedWords: Word[] = [];
   const seedPlan: { def: BuiltinBookDef; wordsToAdd: number }[] = [];
   for (const def of BUILTIN_BOOKS) {
+    if (def.id === 2 && deferBook2) continue;
     const hasBook = tables.books.some((b) => b.id === def.id);
     const existingCount = tables.words.filter((w) => w.bookId === def.id).length;
     const raw = rawByBook.get(def.id) ?? [];
@@ -1554,7 +1607,7 @@ async function doInit(): Promise<void> {
       `写入内置词库：${first.def.name}（${first.wordsToAdd > 0 ? first.wordsToAdd : '已存在'} 词）…`,
       first.wordsToAdd > 0 ? 38 : 52,
     );
-    if (second.wordsToAdd > 0) {
+    if (second && second.wordsToAdd > 0) {
       boot(`写入内置词库：${second.def.name}（${second.wordsToAdd} 词）…`, 62);
     }
     // 一次事务批量写入 8k+ 行（books + words 同事务）
@@ -1660,7 +1713,7 @@ async function doInit(): Promise<void> {
     review: tables.review,
     practiceEvents: tables.practiceEvents,
     achievements: tables.achievements,
-    renames: assets.renames,
+    renames,
     ...snapshotInfo,
     ready: true,
     booting: false,
@@ -1669,7 +1722,45 @@ async function doInit(): Promise<void> {
     error: null,
     notice: bootNotice ? makeNotice(bootNotice) : null,
   };
+  markSeededFlag(true);
   emit();
+
+  // 首访：四级词表在后台加载并 seed（不阻塞首屏；失败则下次启动重试）。
+  if (deferBook2) {
+    void (async () => {
+      try {
+        const def = BUILTIN_BOOKS[1]!;
+        const raw = await loadBookWords(2);
+        if (state.words.some((w) => w.bookId === def.id)) return;
+        const ts = Date.now();
+        const hasBook = state.books.some((b) => b.id === def.id);
+        const newBooks: BookRow[] = hasBook ? [] : [{ id: def.id, name: def.name, builtin: true, createdAt: ts }];
+        const newWords = rawWordsToWordRows(raw, { bookId: def.id, startId: def.startId, createdAt: ts, ordStart: 1 });
+        const mergedBooksBg = newBooks.length ? [...state.books, ...newBooks] : state.books;
+        const mergedWordsBg = [...state.words, ...newWords];
+        nextBookId = computeNextBookId(mergedBooksBg, nextBookId);
+        nextWordId = computeNextWordId(mergedWordsBg, nextWordId);
+        state = { ...state, books: mergedBooksBg, words: mergedWordsBg };
+        emit();
+        try {
+          await enqueueWrite({
+            ...(newBooks.length ? { books: { puts: newBooks } } : {}),
+            words: { puts: newWords },
+            meta: {
+              puts: [
+                { key: META_NEXT_WORD_ID, value: nextWordId },
+                { key: META_NEXT_BOOK_ID, value: nextBookId },
+              ],
+            },
+          });
+        } catch {
+          /* 写入失败：下次启动检测到 book2 为空会重试 */
+        }
+      } catch {
+        /* 网络失败：下次启动重试 */
+      }
+    })();
+  }
 }
 
 /**

@@ -631,7 +631,7 @@ test.describe('PWA 与离线', () => {
     expect(manifest.display).toBe('standalone');
     expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
 
-    // 等待 SW ready 且预缓存完成
+    // 等待 SW ready 且预缓存完成：首屏资源 + 懒加载 chunk + 页面加载后交给 SW 的词表数据
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
@@ -640,12 +640,21 @@ test.describe('PWA 与离线', () => {
         async () =>
           page.evaluate(async () => {
             const keys = await caches.keys();
-            if (keys.length === 0) return 0;
-            const cache = await caches.open(keys[0]);
-            const requests = await cache.keys();
-            return requests.length;
+            const key = keys.find((k) => k.startsWith('worddrill-web-'));
+            if (!key) return 0;
+            const cache = await caches.open(key);
+            const urls = (await cache.keys()).map((r) => r.url);
+            const has = (suffix: string) => urls.some((u) => u.endsWith(suffix));
+            const complete =
+              has('/index.html') &&
+              has('/data/words3500.json') &&
+              has('/data/words_cet4.json') &&
+              has('/data/word_renames.json') &&
+              urls.some((u) => /\/assets\/SessionPage-.*\.js$/.test(u)) &&
+              urls.some((u) => /\/assets\/MinePage-.*\.js$/.test(u));
+            return complete ? urls.length : 0;
           }),
-        { timeout: 30_000 },
+        { timeout: 45_000 },
       )
       .toBeGreaterThan(12);
 

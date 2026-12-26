@@ -9,6 +9,7 @@
 ## 1. 技术栈与目录
 
 - React 19 + TypeScript + Vite 8 + React Router 7（`HashRouter`，`/#/...`）+ 手写 CSS（设计 tokens / glass 组件），IndexedDB（自研轻量封装），Web Speech API，PWA（手写 Service Worker + manifest）。Vite `base: './'`、资源/数据/SW/manifest 全部相对路径，以支持 GitHub Pages 子路径部署（见 `docs/DEPLOY.md`）。
+- 启动性能（见 `docs/performance.md`）：首屏只同步 PracticePage，其余路由 `React.lazy` 拆 chunk（构建产物 `sw-assets.json` 供 SW 预缓存）；首访只等待 `words3500.json`（HTML 预取），`words_cet4.json` 就绪后后台 seed；二次启动跳过词表 JSON；SW 导航 stale-while-revalidate，词表由页面拉取后经 `WD_CACHE_URLS` 写入缓存；`index.html` 内联静态启动页并异步加载 CSS。
 - 目录：
   - `src/domain/` 纯业务算法（domain-engine）
   - `src/data/` IndexedDB、设置、selectors、store、备份、TTS、AI 客户端（data-core）
@@ -216,7 +217,8 @@ export function buildMistakesCsv(tables, bookId, format): string;
   - `/mistakes`, `/learned`, `/starred`（`WordListPage kind="starred"`）, `/blocked`（`kind="blocked"`）
   - `/report`, `/achievements`, `/vocab-test`, `/import`
   - 未知 → 404 卡片（可回首页）
-  - 实际 URL 带 `#` 前缀（HashRouter，如 `/#/practice`）；路由跳转代码仍使用 `/practice` 等 path，便于静态托管与 GitHub Pages 子路径部署。
+- 实际 URL 带 `#` 前缀（HashRouter，如 `/#/practice`）；路由跳转代码仍使用 `/practice` 等 path，便于静态托管与 GitHub Pages 子路径部署。
+- 路由懒加载：`/practice` 同步；`/session`、`/review`、`/library`、`/mine`、`/mistakes`、`/learned`、`/starred`、`/blocked`、`/report`、`/achievements`、`/vocab-test`、`/import`、404 为 `React.lazy` chunk；就绪后预取 `SessionPage` ≤1s，其余由 SW 后台按 `sw-assets.json` 预缓存，离线可用。
 - 页面统一使用 `PageContainer`（mobile: 20px padding + 底部 dock 留白；desktop: 最大宽度与栅格由页面自行控制，主内容不应超过 ~1000px）。
 
 ## 6. 练习启动与会话（root + practice-engine）

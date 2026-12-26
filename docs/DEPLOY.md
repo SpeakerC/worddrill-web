@@ -13,7 +13,8 @@
 | 刷新/深链不 404（GitHub Pages 不支持 SPA history fallback） | 使用 **`HashRouter`**：路由为 `/#/practice`、`/#/review`、`/#/library`、`/#/mine`、`/#/session` 等；服务端始终只需返回 `index.html` |
 | Service Worker 作用域正确 | `pwa.ts` 以 `new URL('sw.js', document.baseURI)` 注册，`scope: './'`；`sw.js` 内全部 URL 相对 `self.registration.scope` 解析 |
 | PWA manifest 在子路径可用 | `manifest.webmanifest` 的 `start_url` / `scope` / 图标全部为相对路径 `./` |
-| 离线刷新仍可启动 | Service Worker 安装时预缓存核心数据 + 解析 `index.html` 缓存带 hash 的 JS/CSS + 解析 CSS 缓存字体；`caches.match(..., { ignoreVary: true })` 兼容静态服务的 `Vary: Accept-Encoding` |
+| 离线刷新仍可启动 | Service Worker 预缓存 App Shell + 懒加载 chunk 清单（`dist/sw-assets.json`）+ 小数据；导航 stale-while-revalidate；词表由页面拉取后经消息写入 SW 缓存；`caches.match(..., { cacheName, ignoreVary: true })` 兼容静态服务 `Vary` 并隔离旧版缓存 |
+| 弱网首访速度 | 首屏静态启动页 + 非阻塞 CSS + 预取高中 3500 + 四级词表后台加载 + 路由懒加载；见 `docs/performance.md` |
 
 > 如果改用 `BrowserRouter` 部署到 GitHub Pages，刷新 `/practice` 会 404；本项目刻意选择 Hash 路由来保证"推上去就能用"。如必须使用干净路径，可改用 `BrowserRouter` + 生成 `404.html`（复制 `index.html`）或使用 Cloudflare Pages / Netlify 的 SPA 回退。
 
@@ -103,13 +104,15 @@ npm run verify:gh-pages
 - 验证 Service Worker 注册作用域为 `/worddrill/`；
 - 校验首页旧版入口的相对链接解析为 `/worddrill/legacy/`；
 - 打开旧版 web-3.0（`/worddrill/legacy/`），验证旧版标题/内容与其 SW 作用域 `/worddrill/legacy/`；
-- 断网后旧版可重开；新开标签打开新版仍可离线启动（验证新旧 SW 缓存互不破坏、新站 `index.html` 未被旧版响应污染）；
+- 轮询等待新版 SW 缓存就绪（首屏 + 懒加载 chunk + 两本词表/映射），再断网验证旧版/新版均可重开；
 - 截图保存到 `docs/screenshots/gh-pages-subpath.png` 与 `docs/screenshots/legacy-web-3.0.png`。
+
+> 性能基准另见 `npm run bench`（本地 gzip 静态服务 + 200ms RTT / 50KB/s 弱网）与 `docs/performance.md`。
 
 ## 6. 更新发布
 
 - 代码更新推送到 `main` 即自动发布；
-- **若改动静态资源/缓存策略**：修改 `public/sw.js` 顶部的 `VERSION`（例如 `worddrill-web-v2.0.0-rc3-6`），否则已安装用户可能继续命中旧缓存；新版本激活后只清理 `worddrill-web-*` 旧缓存（保留旧版 `worddrill-3.0.0`）；
+- **若改动静态资源/缓存策略**：修改 `public/sw.js` 顶部的 `VERSION`（当前 `worddrill-web-v2.0.0-rc3-7`），否则已安装用户可能继续命中旧缓存；新版本激活后只清理 `worddrill-web-*` 旧缓存（保留旧版 `worddrill-3.0.0`）；构建会自动生成 `dist/sw-assets.json`（懒加载 chunk 清单），随 `dist/` 一起发布；
 - 若更新内置词库 JSON：已安装用户需在「我的 → 词库管理 → 重新部署内置词库」或等待手动重建；新用户自动使用最新词库。
 
 ## 7. 已知限制（与部署相关）

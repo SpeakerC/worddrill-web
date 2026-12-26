@@ -73,6 +73,35 @@ page.on('console', (m) => {
 });
 
 let ok = true;
+/** 轮询等待新版 SW 缓存就绪（首屏 + 懒加载 chunk + 页面交给 SW 的词表/映射数据）。 */
+async function waitForNewCacheReady(targetPage) {
+  const deadline = Date.now() + 45_000;
+  let last = null;
+  while (Date.now() < deadline) {
+    last = await targetPage.evaluate(async () => {
+      const keys = await caches.keys();
+      const key = keys.find((k) => k.startsWith('worddrill-web-'));
+      if (!key) return { ok: false, count: 0 };
+      const cache = await caches.open(key);
+      const urls = (await cache.keys()).map((r) => r.url);
+      const has = (suffix) => urls.some((u) => u.endsWith(suffix));
+      return {
+        ok:
+          has('/index.html') &&
+          has('/data/words3500.json') &&
+          has('/data/words_cet4.json') &&
+          has('/data/word_renames.json') &&
+          urls.some((u) => /\/assets\/SessionPage-.*\.js$/.test(u)) &&
+          urls.some((u) => /\/assets\/MinePage-.*\.js$/.test(u)),
+        count: urls.length,
+      };
+    });
+    if (last.ok) return last;
+    await targetPage.waitForTimeout(300);
+  }
+  throw new Error(`SW cache not ready: ${JSON.stringify(last)}`);
+}
+
 try {
   await page.goto(base, { waitUntil: 'domcontentloaded' });
   await page.locator('.boot-splash').waitFor({ state: 'hidden', timeout: 30_000 });
@@ -111,7 +140,9 @@ try {
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
-  await page.waitForTimeout(3500);
+  // 等首屏资源 + 懒加载 chunk + 页面交给 SW 的词表数据全部进入缓存，再验证离线
+  const cacheInfo = await waitForNewCacheReady(page);
+  console.log('new cache ready:', cacheInfo.count, 'entries');
 
   // 旧版 web-3.0 必须能在子路径 /legacy/ 下正常打开（同源 → 旧数据仍在）
   await page.goto(`${base}legacy/`, { waitUntil: 'domcontentloaded' });

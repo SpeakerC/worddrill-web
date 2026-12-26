@@ -20,7 +20,7 @@
     "severity": "advisory",
     "category": "slop",
     "file": "D:\\USER\\DOCUMENTS\\deepseek-harness\\default-workspace\\worddrill-web-rebuild\\src\\styles\\base.css",
-    "line": 308,
+    "line": 319,
     "snippet": "animation: var(--ease-spring)",
     "advisory": true
   },
@@ -31,7 +31,7 @@
     "severity": "advisory",
     "category": "slop",
     "file": "D:\\USER\\DOCUMENTS\\deepseek-harness\\default-workspace\\worddrill-web-rebuild\\src\\styles\\base.css",
-    "line": 434,
+    "line": 444,
     "snippet": "animation: var(--ease-spring)",
     "advisory": true
   },

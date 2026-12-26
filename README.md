@@ -36,9 +36,10 @@ npm run test:all     # 以上全部
 npm run verify:gh-pages  # 校验 dist/ 在 /worddrill/ 子路径 + SW 作用域 + 断网刷新
 npm run verify:migration # 模拟旧版用户升级：旧缓存不劫持新版、旧 localStorage 在 /legacy/ 仍可读、双版本离线共存
 npm run screenshots      # 重新生成 docs/screenshots 验收截图（需先 preview）
+npm run bench            # 启动性能基准（gzip 静态服务 + 200ms RTT / 50KB/s 弱网模拟）
 ```
 
-> 首次打开会装载两本内置词库（3,846 + 4,543 词）并种子写入 IndexedDB；启动页会显示进度。刷新/重启后二次启动秒开。
+> 首次打开先装载当前词库（高中 3500，3,846 词）即可开始使用，四级词库（4,543 词）随后在后台加载写入；启动页会显示进度。刷新/重启后二次启动秒开且不再读取词表 JSON。
 > 备注：如 `4178` 或 `5178` 被占用，可改 `vite.config.ts` / `playwright.config.ts` 中端口。
 
 ### 部署到 GitHub Pages（已验证）
@@ -196,13 +197,29 @@ IndexedDB 数据库：`worddrill_web`（version 1）。对象表与 Android SQLi
 ## 8. PWA / 离线
 
 - `public/manifest.webmanifest`：`display: standalone`、相对 `start_url: ./` / `scope: ./`、主题色、图标（192/512/maskable）。
-- `public/sw.js`：安装时预缓存 App Shell + 词库 JSON + 图标 + 解析 `index.html` 缓存带 hash 的 JS/CSS + 解析 CSS 缓存字体；导航请求网络优先、失败回退 `index.html`；静态资源与数据缓存优先并运行时填充（`ignoreVary: true` 兼容静态服务 `Vary: Accept-Encoding`）；版本变更时清旧缓存。
+- `public/sw.js`（v2.0.0-rc3-7）：
+  - **安装**：只预缓存 App Shell（`index.html`、首屏 JS/CSS/字体、图标、manifest、约 40KB 的题库/文档小数据），不再重复下载 1.7MB 词表；懒加载 chunk 清单（构建产物 `sw-assets.json`）由页面就绪后发 `WD_PREFETCH_CHUNKS` 在后台补齐；
+  - **导航**：stale-while-revalidate —— 已缓存 `index.html` 时立即返回（二次启动/弱网秒开），后台拉取新版本、先缓存新资源再替换 index；
+  - **静态资源/数据**：cache-first（限定 `cacheName: VERSION`，`ignoreVary: true`）；首次访问由页面拉取词表后通过 `WD_CACHE_URLS` 交给 SW 缓存（通常命中 HTTP 缓存，不产生双倍下载）；
+  - 版本变更时只清理 `worddrill-web-*` 旧缓存，保留旧版 `worddrill-3.0.0`。
 - 安装入口：「我的 → 安装到桌面（PWA）」；若浏览器未提供 `beforeinstallprompt`，会提示通过浏览器菜单「安装应用 / 添加到主屏幕」。
-- 离线使用：首次访问（等待 SW 激活且资源缓存完成）后可断网打开；内置词库、已加载的 JS/CSS、数据均在本地；AI 解析/例句需要网络。
+- 离线使用：首次访问（等待 SW 激活且缓存完成，含首屏 + 懒加载 chunk + 两本词表）后可断网打开任意页面；内置词库、JS/CSS、题库/文档均在本地；AI 解析/例句需要网络。
 - 新旧版共存：新版 SW（scope 根路径）完全放行 `/legacy/` 前缀，且所有缓存查找限定 `cacheName: VERSION`（避免命中旧缓存 `worddrill-3.0.0` 里同名的 `/index.html`、`/style.css` 等）；旧版 SW（scope `/legacy/`）使用独立缓存 `worddrill-3.0.0`；两侧激活时都只清理自己命名空间的缓存，互不删除，因此两版可同时离线使用。同一标签页内断网从旧版跳回新版需联网（浏览器 SW 作用域语义），新开标签/PWA 窗口可离线打开新版。
 - 部署：任何静态托管均可（`dist/`）；GitHub Pages 见 [docs/DEPLOY.md](docs/DEPLOY.md)；`npm run verify:gh-pages` 已在 `/worddrill/` 子路径下验证加载、SW 作用域与断网刷新。
 
-### 8.1 旧版入口（保留旧数据）
+### 8.1 启动性能（代码层优化）
+
+首访/弱网优化（详见 [docs/performance.md](docs/performance.md)，含诊断、基准与线上实测）：
+
+- **静态首屏 + 非阻塞 CSS**：`index.html` 内联启动页与关键样式，外部 CSS 以 `preload as=style` 加载；FCP 5.17s → **0.60s**（弱网基准）。
+- **词表预加载 + 首屏只等高中 3500**：HTML 解析阶段预取 `words3500.json`（与 JS 并行）；四级词表（923KB）在应用就绪后后台加载写入；二次启动完全不读词表 JSON。
+- **路由懒加载**：首屏只同步练习页，会话/复习/词库/我的/报告/导入等拆 chunk；主 JS 550KB→**398KB**（gzip 172→129KB），首屏 CSS 134KB→**64KB**（gzip 25→15KB）；就绪后预取会话页与懒加载 chunk。
+- **SW 缓存策略**：导航缓存优先 + 后台更新；首访词表不重复下载；升级时修复旧 SW 抢占导致的请求中断（重试 + `controllerchange` 重新交接数据）。
+- 基准（200ms RTT / 50KB/s）：冷启动 21.0s → **11.1s**、传输 981KB → **502KB**、FCP 5.17s → **0.60s**；二次启动 ~0.96s、FCP 0.46s、传输 0KB。
+
+> 若目标网络对 GitHub Pages 仍很慢（TTFB 4–5s、单文件 10KB/s 级），代码优化之外建议加 Cloudflare 代理或迁移到 Cloudflare Pages / Vercel / Netlify，详见 `docs/performance.md §5`。
+
+### 8.2 旧版入口（保留旧数据）
 
 - 旧版 web-3.0 的静态文件原样托管在 `public/legacy/` → 构建到 `dist/legacy/` → 线上 `<站点>/legacy/`，与新版**同源**；旧版数据保存在同一浏览器的 `localStorage`（`worddrill.*`）与旧版 IndexedDB 中，**新版不会读取或覆盖**，旧版记录因此得以保留。
 - 入口：① 首页顶部提示条「旧版记录还在，可随时切回 → 访问旧版」（可关闭，关闭后不再自动出现）；② 我的 → 数据与备份 → 「访问旧版（保留旧数据）」；③ 我的 → 关于 → 「访问旧版（v3.0）」；④ 使用帮助「六、数据与备份」有说明。
@@ -231,6 +248,7 @@ worddrill-web-rebuild/
 │   ├── DEPLOY.md                # GitHub Pages / 静态托管部署与排查
 │   ├── acceptance.md            # Android 交接要求 → 实现/验证对照
 │   ├── qa-report.md             # 自动化与人工验收记录
+│   ├── performance.md           # 启动性能诊断、优化与基准对比
 │   ├── visual-review.md         # 截图视觉审查
 │   ├── screenshots/             # 验收截图
 │   └── playwright-report/       # E2E HTML 报告
@@ -242,7 +260,7 @@ worddrill-web-rebuild/
 │   ├── icons/                   # PWA 图标（SVG + PNG）
 │   ├── manifest.webmanifest
 │   ├── sw.js / .nojekyll
-├── scripts/                     # 图标转换/渲染、GH Pages 子路径校验、验收截图
+├── scripts/                     # 图标转换/渲染、GH Pages/迁移校验、性能基准、验收截图
 ├── src/
 │   ├── domain/                  # 纯算法（含 *.test.ts）
 │   ├── data/                    # IDB、selectors、store、backup、TTS、AI、share
@@ -258,7 +276,7 @@ worddrill-web-rebuild/
 ## 11. 交付与验证
 
 - 交付包含：源码、`dist/` 构建、`docs/` 报告与截图、离线 zip（`deliverables/WordDrill-Web-v2.0.0-rc3.zip`）；旧版 web-3.0 同时保留在 `public/legacy/` 与远端分支 `legacy/web-3.0`。
-- 验证命令：`npm run typecheck`、`npm test`、`npm run test:e2e`、`npm run build`、`npm run verify:gh-pages`、`npm run verify:migration`。
+- 验证命令：`npm run typecheck`、`npm test`、`npm run test:e2e`、`npm run build`、`npm run verify:gh-pages`、`npm run verify:migration`、`npm run bench`。
 - GitHub Pages 部署：见 `docs/DEPLOY.md`（Actions 自动发布 / `gh-pages` 手动发布 / 子路径校验）。
 - 详细对照见 `docs/acceptance.md`，自动化与人工结果见 `docs/qa-report.md`。
 

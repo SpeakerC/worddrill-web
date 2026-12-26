@@ -30,9 +30,103 @@
         }
       })();
     </script>
+    <script>
+      // 首次访问（尚未完成 seed）时，在 HTML 解析阶段就预取首屏需要的词表（高中 3500）：
+      // 否则要等 JS 下载并执行后才开始请求 776KB 词表，弱网下会串行等待。
+      // 四级词表（923KB）在应用就绪后后台加载，不阻塞首屏。
+      // 已完成 seed 的二次访问不预取（数据已在 IndexedDB 中，启动完全不读词表 JSON）。
+      (function () {
+        try {
+          if (localStorage.getItem('worddrill-web-seeded') === '1') return;
+          ['words3500.json'].forEach(function (name) {
+            var link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'fetch';
+            link.href = './data/' + name;
+            link.crossOrigin = 'anonymous';
+            document.head.appendChild(link);
+          });
+        } catch (e) {
+          /* 隐私模式下忽略 */
+        }
+      })();
+    </script>
+    <style>
+      /* 首屏静态启动页：HTML/CSS 到达即可显示，不必等 JS 下载执行；React 挂载后会替换 #root。 */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: #f3f5fa;
+        color: #12151e;
+        font-family: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      html[data-theme='dark'] body {
+        background: #0e1118;
+        color: #f3f5fa;
+      }
+      #root {
+        min-height: 100dvh;
+      }
+      .boot-splash {
+        box-sizing: border-box;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: 32px 24px;
+        text-align: center;
+      }
+      .boot-splash__logo {
+        width: 72px;
+        height: 72px;
+        filter: drop-shadow(0 18px 34px rgba(28, 40, 90, 0.28));
+      }
+      .boot-splash__title {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      .boot-splash__sub {
+        margin: 6px 0 0;
+        font-size: 13px;
+        line-height: 1.6;
+        color: #4f5769;
+        max-width: 360px;
+      }
+      html[data-theme='dark'] .boot-splash__sub {
+        color: #a2a9bc;
+      }
+      .boot-splash__phase {
+        min-height: 18px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #565e70;
+      }
+      html[data-theme='dark'] .boot-splash__phase {
+        color: #8a92a6;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-splash" role="status" aria-live="polite">
+        <img class="boot-splash__logo" src="./icons/icon.svg" width="72" height="72" alt="" />
+        <div>
+          <h1 class="boot-splash__title">WordDrill 单词练习</h1>
+          <p class="boot-splash__sub">离线优先 · 轻量克制 · 12 种题型互补</p>
+        </div>
+        <div class="boot-splash__phase">正在准备词库…</div>
+      </div>
+    </div>
     <noscript>WordDrill 单词练习需要启用 JavaScript 才能运行。</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

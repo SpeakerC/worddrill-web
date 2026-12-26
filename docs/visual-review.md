@@ -3,6 +3,7 @@
 > 审查对象：生产构建（`dist/`）在 Edge（Chromium）桌面 1440×1000 与移动 390×844（DPR 2）下的实际截图。
 > 截图目录：`docs/screenshots/`（共 58 张；由 `npm run screenshots`、`npm run verify:gh-pages`、`npm run verify:migration` 生成/覆盖）。
 > 基准：`design/WordDrill-v2-DesignSystem/` 的设计语言（Glass 表面、Hero 渐变卡、靛蓝/薄荷/暖橙语义色、柔和大圆角、胶囊按钮、12 模式卡片）与 Android v2.0.0-rc3 的页面结构；详见 `DESIGN.md`。
+> 性能优化轮（首屏静态启动页 / 非阻塞 CSS / 路由懒加载 / 四级词表后台加载）不改变页面视觉与交互，以下截图继续有效；静态启动页样式与 `BootSplash` 一致（图标 + 标题 + 副标题 + 进度），仅改为 HTML 内联以提前 FCP（5.17s → 0.60s）。
 
 ## 1. 截图索引
 

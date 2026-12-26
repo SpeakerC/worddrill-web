@@ -1,22 +1,26 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { BootSplash, Button, GlassCard } from './components/ui';
 import { Icon } from './components/icons';
 import { initApp, useAppState } from './data/store';
+import { prefetchOfflineChunks } from './pwa';
 import PracticePage from './pages/PracticePage';
-import ReviewPage from './pages/ReviewPage';
-import LibraryPage from './pages/LibraryPage';
-import MinePage from './pages/MinePage';
-import SessionPage from './pages/SessionPage';
-import MistakesPage from './pages/MistakesPage';
-import LearnedPage from './pages/LearnedPage';
-import WordListPage from './pages/WordListPage';
-import ReportPage from './pages/ReportPage';
-import AchievementsPage from './pages/AchievementsPage';
-import VocabTestPage from './pages/VocabTestPage';
-import ImportPage from './pages/ImportPage';
-import NotFoundPage from './pages/NotFoundPage';
+
+// 首屏只同步加载练习页；其余页面（会话/复习/词库/我的等）按路由懒加载成独立 chunk，
+// 显著减小首次访问需要下载的 JS/CSS；所有 chunk 仍会被 Service Worker 预缓存以支持离线。
+const ReviewPage = lazy(() => import('./pages/ReviewPage'));
+const LibraryPage = lazy(() => import('./pages/LibraryPage'));
+const SessionPage = lazy(() => import('./pages/SessionPage'));
+const MinePage = lazy(() => import('./pages/MinePage'));
+const MistakesPage = lazy(() => import('./pages/MistakesPage'));
+const LearnedPage = lazy(() => import('./pages/LearnedPage'));
+const WordListPage = lazy(() => import('./pages/WordListPage'));
+const ReportPage = lazy(() => import('./pages/ReportPage'));
+const AchievementsPage = lazy(() => import('./pages/AchievementsPage'));
+const VocabTestPage = lazy(() => import('./pages/VocabTestPage'));
+const ImportPage = lazy(() => import('./pages/ImportPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function ThemeSync() {
   const { settings } = useAppState();
@@ -53,6 +57,17 @@ export default function App() {
     void initApp();
   }, []);
 
+  // 启动完成后在空闲时预取会话页 chunk（开始练习的主路径）；首次访问弱网下点击"开始练习"不等待下载。
+  useEffect(() => {
+    if (!state.ready) return undefined;
+    // 首屏就绪后：后台让 SW 预取懒加载 chunk，并预取会话页（开始练习主路径）
+    prefetchOfflineChunks();
+    const timer = window.setTimeout(() => {
+      void import('./pages/SessionPage');
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [state.ready]);
+
   if (state.error) {
     return (
       <div className="boot-splash" role="alert">
@@ -85,23 +100,31 @@ export default function App() {
     <HashRouter>
       <ThemeSync />
       <AppShell>
-        <Routes>
-          <Route path="/" element={<Navigate to="/practice" replace />} />
-          <Route path="/practice" element={<PracticePage />} />
-          <Route path="/review" element={<ReviewPage />} />
-          <Route path="/library" element={<LibraryPage />} />
-          <Route path="/mine" element={<MinePage />} />
-          <Route path="/session" element={<SessionPage />} />
-          <Route path="/mistakes" element={<MistakesPage />} />
-          <Route path="/learned" element={<LearnedPage />} />
-          <Route path="/starred" element={<WordListPage kind="starred" />} />
-          <Route path="/blocked" element={<WordListPage kind="blocked" />} />
-          <Route path="/report" element={<ReportPage />} />
-          <Route path="/achievements" element={<AchievementsPage />} />
-          <Route path="/vocab-test" element={<VocabTestPage />} />
-          <Route path="/import" element={<ImportPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+        <Suspense
+          fallback={
+            <div className="page-loading" role="status" aria-live="polite">
+              正在加载页面…
+            </div>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<Navigate to="/practice" replace />} />
+            <Route path="/practice" element={<PracticePage />} />
+            <Route path="/review" element={<ReviewPage />} />
+            <Route path="/library" element={<LibraryPage />} />
+            <Route path="/mine" element={<MinePage />} />
+            <Route path="/session" element={<SessionPage />} />
+            <Route path="/mistakes" element={<MistakesPage />} />
+            <Route path="/learned" element={<LearnedPage />} />
+            <Route path="/starred" element={<WordListPage kind="starred" />} />
+            <Route path="/blocked" element={<WordListPage kind="blocked" />} />
+            <Route path="/report" element={<ReportPage />} />
+            <Route path="/achievements" element={<AchievementsPage />} />
+            <Route path="/vocab-test" element={<VocabTestPage />} />
+            <Route path="/import" element={<ImportPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
       </AppShell>
     </HashRouter>
   );
