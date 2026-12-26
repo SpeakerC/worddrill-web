@@ -21,8 +21,8 @@
 | 数据校验 | ✅ 词库 3846 / 4542；P1 词条全部修正；空词性 20（cet4）；词组 60 组（as a result of）；僻义 207 条；`word_renames` 40 条；迁移 v2 单测覆盖 |
 | 备份 v3 | ✅ 往返保留 ease / streak / practiceEvents / achievements / settings；v1/v2 兼容；version 校验；replace 清空成就；书名 trim |
 | 安全 Markdown / 合规 | ✅ 隐私政策、开源许可重写为 Web/PWA 版并安全渲染（无 raw HTML；仅 http/https/mailto 链接；无裸 `##`/`**`）；AI 例句需二次确认 |
-| 线上部署（GitHub Actions → Pages → 自定义域名） | ✅ 本轮部署 run 见 §6；`https://wordrill.zzlltt.xyz/`、`/sw.js`、`/data/*`、`/legacy/` 均验证（见 §6） |
-| 截图验收 | ✅ 64 张（重新生成基础 58 张 + 新增 6 张 rc5 专项） |
+| 线上部署（GitHub Actions → Pages → 自定义域名） | ✅ Actions run [`51975446435`](https://github.com/SpeakerC/worddrill-web/actions/runs/51975446435)（`33e0659`）build + deploy success；线上真实 Edge 冒烟通过，见 §6 |
+| 截图验收 | ✅ 66 张（重新生成基础 58 张 + 新增 6 张 rc5 专项 + 2 张线上 rc5 实测） |
 | Impeccable 机械检测 | 文件扫描 6 条 advisory（全部 `bounce-easing`，设计系统有意保留）；URL 扫描（桌面 + 移动）**0 warning**，各 2 条 bounce-easing advisory；见 §7 |
 | 阻断级缺陷 | 0 |
 
@@ -116,10 +116,18 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
 
 ## 6. 部署与线上验证
 
-> 本轮推送与 Actions 结果在部署完成后填写于此（见最终交付汇报）。
-
+- 提交与部署：`33e0659`（`feat: sync Android rc4/rc5 and fix GA audit P1-P3 (v2.0.0-rc5)`）推送 `main`；GitHub Actions run [`51975446435`](https://github.com/SpeakerC/worddrill-web/actions/runs/51975446435)：`build` success、`deploy` success。
 - 线上地址：<https://wordrill.zzlltt.xyz/>；旧版：<https://wordrill.zzlltt.xyz/legacy/>；仓库：<https://github.com/SpeakerC/worddrill-web>。
-- 部署后检查：`/sw.js` 版本自动注入、`/data/words_cet4.json` 4542 条、`/data/words3500.json` 3846 条、`/legacy/` 200、真实浏览器启动 0 console/page error、题数/版本/隐私内容与 rc5 一致。
+- HTTP 检查（2026-12-27，真实线上）：`/` 200、`/sw.js` 200、`/data/words3500.json` 200、`/data/words_cet4.json` 200、`/data/privacy.md` 200、`/data/about.txt` 200、`/legacy/` 200。
+- 数据核对：`words3500.json` 3846 条（`acute` 1 条、`acut` 0 条）；`words_cet4.json` 4542 条（`cigaret` 0 条）；`about.txt` 版本 `2.0.0-rc5`；`/sw.js` 自动注入 `worddrill-web-2.0.0-rc5-0bfc579e`（与本地构建一致）。
+- 真实 Edge 线上冒烟（`https://wordrill.zzlltt.xyz/`，2026-12-27，直连 GitHub Pages 较慢、首次导航 180s 超时后重试成功）：
+  - `h1 = 单词练习`；词库 chip `高中 3500 词 · 3846` / `大学英语四级 · 4542`；首页 6 张精选卡；侧 Rail 版本 `v2.0.0-rc5 · WEB`；
+  - 范围面板：出题顺序「字母 A→Z」+ 字母 A：`字母 A 开头 · 可用 309 / 共 309 词`；
+  - 隐私政策弹层：标题/表格/链接正常渲染，`WordDrill 隐私政策（Web / PWA 版）` 命中，无裸 `##`/`**`；
+  - SW：scope `https://wordrill.zzlltt.xyz/`、`controller=true`、版本 `worddrill-web-2.0.0-rc5-0bfc579e`；
+  - `errors = []`（0 console / page error）；
+  - 截图：`docs/screenshots/live-custom-domain-new.png`（更新）、`live-rc5-range-az.png`、`live-rc5-privacy.png`。
+- 网络说明：本机直连 GitHub Pages 自定义域名仍不稳定（本次首次导航 180s 超时、重试后加载成功），与 `docs/performance.md §5` 的 CDN 建议一致；页面代码与缓存策略正常。
 
 ## 7. Impeccable 机械检测
 
@@ -165,7 +173,7 @@ npm run screenshots:rc5  # rc5 专项截图
 
 ## 10. 产物索引
 
-- 截屏：`docs/screenshots/`（64 张；新增 `desktop-33..36`、`mobile-17/18`）
+- 截屏：`docs/screenshots/`（66 张；新增 `desktop-33..36`、`mobile-17/18`、`live-rc5-range-az`、`live-rc5-privacy`）
 - E2E HTML 报告：`docs/playwright-report/index.html`
 - 检测输出：`docs/impeccable-detect.json`、`docs/impeccable-detect-url.json`、`docs/impeccable-detect-url-mobile.json`
 - 审计对照：`docs/audit-fixes.md`

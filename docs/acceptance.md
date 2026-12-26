@@ -138,8 +138,8 @@
 - [x] `npm run typecheck` 通过（2026-12-27，0 error）
 - [x] `npm test` 全部通过：**283 / 283**（21 文件）
 - [x] `npm run build` 通过（首屏 JS 398 KB / gzip 129 KB；首屏 CSS 64 KB / gzip 15 KB；懒加载 chunk 按需；`dist/` ~5.35 MB 含旧版）
-- [x] `npm run test:e2e` 通过：**desktop 19 + mobile 7 = 26 passed**（12 个桌面专用用例在移动端 skip；0 failed）
-- [x] 截图：58 张，覆盖练习 / 复习 / 词库 + 详情 / 闪卡 / 选择题 + 反馈 / 结算 / 我的 / 报告 + 分享图 / 成就 / 导入 + 预览 / 错题本 / 已学 / 星标 / 屏蔽 / 移动端 / **旧版 web-3.0 + 我的旧版入口 + 升级迁移**；见 `docs/visual-review.md`
+- [x] `npm run test:e2e` 通过：**38 passed / 20 skipped / 0 failed**（58 条；桌面 29 通过；移动 9 通过、20 个桌面专用用例 skip）；新增 10 条审计/rc5 回归（F-01/03/04/08/09+13/10/11/12/24 与 A–Z/精选/Esc）
+- [x] 截图：66 张，覆盖练习 / 复习 / 词库 + 详情 / 闪卡 / 选择题 + 反馈 / 结算 / 我的 / 报告 + 分享图 / 成就 / 导入 + 预览 / 错题本 / 已学 / 星标 / 屏蔽 / 移动端 / **旧版 web-3.0 + 我的旧版入口 + 升级迁移 + rc5 范围/精选/隐私/许可 + 线上 rc5 实测**；见 `docs/visual-review.md`
 - [x] 浅 / 深色与 5 套配色抽检（`desktop-20..26`、`palette-*`、`mobile-14/15`）
 - [x] PWA manifest / SW / 离线加载验证（E2E 断网 reload 后进入练习并出题；SW 预缓存 >12 项）
 - [x] 备份 roundtrip / Android 样例导入（data 单测 6 例 + E2E 导出/导入）
@@ -148,8 +148,8 @@
 - [x] **GitHub Pages 子路径部署**：`npm run verify:gh-pages` PASS（`/worddrill/` 加载 + 数据 + Hash 路由 + SW scope + 旧版 `/legacy/` + 新旧 SW 缓存隔离 + 断网刷新）；已推送 `SpeakerC/worddrill-web` 并由 Actions 部署
 - [x] **旧版 web-3.0 保留**：`public/legacy/`（同源 `/legacy/`）+ 远端分支 `legacy/web-3.0`；E2E「旧版入口」桌面/移动均通过；旧版数据仍在同源浏览器中，新版不覆盖
 - [x] **旧版用户升级迁移**：`npm run verify:migration` PASS（旧根缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、断网双版本均可打开）
-- [x] **线上部署**：Actions run `51862008451`（初版）、`51863100686`（缓存隔离修复）、`51948732180`（性能优化）均 success；`https://wordrill.zzlltt.xyz/`（自定义域名）与 `/legacy/` 均 200；真实浏览器 0 error，线上断网旧版重载 + 新标签新版启动均成功
-- [x] **启动性能优化**：`npm run bench` 冷启动 21.0s → **11.1s**、FCP 5.17s → **0.60s**、首访传输 981KB → **502KB**；二次启动 0.96s / 传输 0KB；线上优化后实测见 `docs/performance.md §4`
+- [x] **线上部署（rc5）**：Actions run `51975446435`（`33e0659`）build + deploy success；`https://wordrill.zzlltt.xyz/` 与 `/legacy/` 均 200；`/sw.js` 版本 `worddrill-web-2.0.0-rc5-0bfc579e`；线上真实 Edge 冒烟：词库 3846/4542、版本 `v2.0.0-rc5 · WEB`、A–Z 可用 309/共 309、隐私 Markdown 无裸语法、0 console/page error
+- [x] **启动性能优化**：rc5 复测 `npm run bench` 冷启动 **11.37s**、FCP **0.40s**、首访传输 **510KB**；二次启动 **1.00s** / 传输 0KB；断网 **0.94s**；见 `docs/performance.md §7`
 - [x] **线上性能实测（晚间弱网）**：二次启动 **0.43–1.24s**（FCP 0.10–0.42s、传输 0KB，优化前 1.2–1.4s）、断网启动 **0.40–1.01s**；冷启动仍受 TTFB 2.7–7.2s / 10–20KB/s 链路限制（34.5–37.7s，第二轮出现网络层 180s 超时），已在 `docs/performance.md §5` 给出 CDN 建议
 - [x] **懒加载 + 离线完整性**：`verify:gh-pages` / `verify:migration` / E2E PWA 均轮询确认首屏 + 懒加载 chunk + 词表进入 SW 缓存后再断网验证；升级迁移（旧 SW 抢占）重试 + `controllerchange` 交接通过
 - [x] 12 种模式：出题/判分由 `quizEngine.test.ts` 等单测全部覆盖；E2E 真机覆盖 EN_ZH / FLASHCARD / 词组辨析 / 熟词僻义 / 拼写 / 每日包 / 组卷

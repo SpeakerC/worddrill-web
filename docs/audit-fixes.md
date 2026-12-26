@@ -73,5 +73,6 @@
 - 单元测试：`npm test` → **283 / 283**（21 文件）。
 - 类型检查：`npx tsc --noEmit` 通过。
 - 构建：`npm run build` 通过；SW 自动版本 `worddrill-web-2.0.0-rc5-<hash>`。
-- E2E：见 `docs/qa-report.md`（新增 F-01~F-24 与 rc5 新功能回归）。
+- E2E：**38 passed / 20 skipped / 0 failed**（58 条；桌面 29、移动 9；新增 10 条 F-01~F-24 / rc5 回归），详见 `docs/qa-report.md`。
 - 数据校验：`builtinData.test.ts`、`migration.test.ts`、`verify-gh-pages.mjs`、`verify-migration.mjs`。
+- 线上：Actions run `51975446435` success；线上真实 Edge 冒烟通过（词库 3846/4542、版本 `v2.0.0-rc5 · WEB`、SW `worddrill-web-2.0.0-rc5-0bfc579e`、0 error）。
