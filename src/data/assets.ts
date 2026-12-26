@@ -170,7 +170,8 @@ async function fetchText(path: string): Promise<string> {
       // credentials: 'omit' + 默认 cache 模式，与 index.html 中
       // `<link rel="preload" as="fetch" crossorigin="anonymous">` 完全匹配，首次访问的预取结果会被直接复用。
       // 注意：若改成 cache:'no-cache' 会绕过 preload 缓存导致词表被下载两次（实测 50KB/s 下多花 ~15s）。
-      response = await fetch(url, { credentials: 'omit' });
+      // 单次请求 40s 超时：弱网/网络卡死时避免启动页或后台加载无限等待（超时后进入重试/错误提示）。
+      response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(40_000) });
       if (response.ok) {
         // 首次访问：SW 激活后把该资源写入离线缓存（通常直接命中 HTTP 缓存，不产生额外下载）
         cacheUrlInServiceWorker(path);

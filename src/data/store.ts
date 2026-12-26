@@ -1725,9 +1725,9 @@ async function doInit(): Promise<void> {
   markSeededFlag(true);
   emit();
 
-  // 首访：四级词表在后台加载并 seed（不阻塞首屏；失败则下次启动重试）。
+  // 首访：四级词表在后台加载并 seed（不阻塞首屏；弱网失败自动重试，联网后也会再试）。
   if (deferBook2) {
-    void (async () => {
+    const trySeedBook2 = async (attempt: number): Promise<void> => {
       try {
         const def = BUILTIN_BOOKS[1]!;
         const raw = await loadBookWords(2);
@@ -1757,9 +1757,23 @@ async function doInit(): Promise<void> {
           /* 写入失败：下次启动检测到 book2 为空会重试 */
         }
       } catch {
-        /* 网络失败：下次启动重试 */
+        if (attempt < 2 && typeof window !== 'undefined') {
+          window.setTimeout(() => {
+            void trySeedBook2(attempt + 1);
+          }, 2000 * (attempt + 1));
+        } else if (typeof window !== 'undefined') {
+          // 多次失败（例如弱网/离线）：联网后再试一次；仍失败则下次启动继续。
+          window.addEventListener(
+            'online',
+            () => {
+              void trySeedBook2(0);
+            },
+            { once: true },
+          );
+        }
       }
-    })();
+    };
+    void trySeedBook2(0);
   }
 }
 

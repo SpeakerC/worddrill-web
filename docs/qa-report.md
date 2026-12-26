@@ -127,6 +127,12 @@
 - 旧数据保留：新版与旧版同源 `wordrill.zzlltt.xyz`，旧版 `localStorage['worddrill.*']` 原样保留；`verify:migration` 已在本地证明旧标记在升级后仍可被 `/legacy/` 读取。
 - 旧缓存隔离：首次部署后补上"新版 SW `caches.match` 限定 `cacheName`"修复（`-6`）；`verify:migration` 证明从根路径旧版升级后，旧缓存 `worddrill-3.0.0` 不会把新站劫持回旧版，且新旧缓存并存。
 
+### 4.2 性能优化部署与线上实测（2026-12-26 晚）
+
+- 提交 `9c0a308`（Actions run [`51948732180`](https://github.com/SpeakerC/worddrill-web/actions/runs/51948732180) success）上线：首屏静态启动页 + 非阻塞 CSS、预取高中 3500、四级词表后台加载、路由懒加载、SW 导航缓存优先 + 后台更新、SW 不再重复下载词表/首屏资源、二次启动跳过词表 JSON。随后补了单请求 40s 超时与后台四级词表重试（见 `docs/performance.md`）。
+- 线上实测（`scripts/bench-live.mjs`，当晚网络 TTFB 3.2–7.2s、有效吞吐约 10–20KB/s）：二次启动 **0.43s / 0.46s**（FCP 0.12–0.15s、传输 0KB，优化前 1.2–1.4s 且可能被网络拖死）；断网启动 **0.40s**；冷启动 36.1s / 34.5s（受链路吞吐限制；本地受控弱网基准 21.0s→11.0s、FCP 5.17s→0.56s、传输 981KB→502KB）。
+- 结论：二次/离线路径显著改善且稳定；冷启动绝对耗时仍受 GitHub Pages 国内链路限制，建议加 Cloudflare 代理或迁移 CDN（`docs/performance.md §5`）。
+
 ## 5. 构建产物
 
 | 产物 | 大小 |
@@ -212,6 +218,7 @@ npm run verify:gh-pages  # 子路径 + 旧版 /legacy/ + 新旧 SW 缓存隔离 
 npm run verify:migration # 模拟旧版用户升级（旧缓存不劫持新版 + 旧数据可读 + 双版本离线）
 npm run screenshots      # 需 preview 运行中
 npm run bench            # 启动性能基准（200ms RTT / 50KB/s 弱网，自动起 gzip 静态服务）
+npm run bench:live       # 线上真实网络性能实测（需联网）
 ```
 
 ## 10. 产物索引

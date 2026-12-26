@@ -37,6 +37,7 @@ npm run verify:gh-pages  # 校验 dist/ 在 /worddrill/ 子路径 + SW 作用域
 npm run verify:migration # 模拟旧版用户升级：旧缓存不劫持新版、旧 localStorage 在 /legacy/ 仍可读、双版本离线共存
 npm run screenshots      # 重新生成 docs/screenshots 验收截图（需先 preview）
 npm run bench            # 启动性能基准（gzip 静态服务 + 200ms RTT / 50KB/s 弱网模拟）
+npm run bench:live       # 线上真实网络启动性能实测（冷/热/离线）
 ```
 
 > 首次打开先装载当前词库（高中 3500，3,846 词）即可开始使用，四级词库（4,543 词）随后在后台加载写入；启动页会显示进度。刷新/重启后二次启动秒开且不再读取词表 JSON。

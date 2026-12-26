@@ -142,10 +142,11 @@
 - [x] **GitHub Pages 子路径部署**：`npm run verify:gh-pages` PASS（`/worddrill/` 加载 + 数据 + Hash 路由 + SW scope + 旧版 `/legacy/` + 新旧 SW 缓存隔离 + 断网刷新）；已推送 `SpeakerC/worddrill-web` 并由 Actions 部署
 - [x] **旧版 web-3.0 保留**：`public/legacy/`（同源 `/legacy/`）+ 远端分支 `legacy/web-3.0`；E2E「旧版入口」桌面/移动均通过；旧版数据仍在同源浏览器中，新版不覆盖
 - [x] **旧版用户升级迁移**：`npm run verify:migration` PASS（旧根缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、断网双版本均可打开）
-- [x] **线上部署**：Actions run `51862008451`（初版）与 `51863100686`（缓存隔离修复）均 success；`https://wordrill.zzlltt.xyz/`（自定义域名）与 `/legacy/` 均 200；真实浏览器 0 error，线上断网旧版重载 + 新标签新版启动均成功
+- [x] **线上部署**：Actions run `51862008451`（初版）、`51863100686`（缓存隔离修复）、`51948732180`（性能优化）均 success；`https://wordrill.zzlltt.xyz/`（自定义域名）与 `/legacy/` 均 200；真实浏览器 0 error，线上断网旧版重载 + 新标签新版启动均成功
 - [x] **启动性能优化**：`npm run bench` 冷启动 21.0s → **11.1s**、FCP 5.17s → **0.60s**、首访传输 981KB → **502KB**；二次启动 0.96s / 传输 0KB；线上优化后实测见 `docs/performance.md §4`
+- [x] **线上性能实测（晚间弱网）**：二次启动 **0.43s**（FCP 0.12s、传输 0KB，优化前 1.2–1.4s）、断网启动 **0.40s**；冷启动仍受 TTFB 3–7s / 10–20KB/s 链路限制（36s/34.5s），已在 `docs/performance.md §5` 给出 CDN 建议
 - [x] **懒加载 + 离线完整性**：`verify:gh-pages` / `verify:migration` / E2E PWA 均轮询确认首屏 + 懒加载 chunk + 词表进入 SW 缓存后再断网验证；升级迁移（旧 SW 抢占）重试 + `controllerchange` 交接通过
 - [x] 12 种模式：出题/判分由 `quizEngine.test.ts` 等单测全部覆盖；E2E 真机覆盖 EN_ZH / FLASHCARD / 词组辨析 / 熟词僻义 / 拼写 / 每日包 / 组卷
 - [x] Impeccable 检测：文件扫描 5 advisory（bounce-easing，有意保留）；URL 扫描（桌面 + 移动）0 warning，各 2 条 bounce-easing advisory（见 `qa-report.md §7`）
 
-> 已推送到 <https://github.com/SpeakerC/worddrill-web> 并触发 Actions 部署；本机无法核对 GitHub 侧自定义域名 / DNS 设置。真实 iOS Safari / Android Chrome 设备未人工走查（见 `qa-report.md §8`）。
+> 已推送到 <https://github.com/SpeakerC/worddrill-web> 并由 Actions 部署；自定义域名 `wordrill.zzlltt.xyz` 已实测生效（`speakerc.github.io/worddrill-web/` 302 到该域名）。真实 iOS Safari / Android Chrome 设备未人工走查（见 `qa-report.md §8`）。
