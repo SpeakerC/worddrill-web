@@ -59,6 +59,7 @@ const POS_ALIASES: Readonly<Record<string, string>> = {
   vi: 'v',
   adv: 'ad',
   adj: 'ad',
+  a: 'ad',
   interj: 'int',
 };
 
@@ -220,7 +221,7 @@ export class Pool {
         const list = this.byFirstChar.get(first);
         if (list) list.push(entry);
         else this.byFirstChar.set(first, [entry]);
-        if (entry.norm.length >= 4) {
+        if (entry.norm.length >= 3) {
           const tail = entry.norm.slice(-2);
           const tailList = this.byTail2.get(tail);
           if (tailList) tailList.push(entry);
@@ -246,7 +247,7 @@ export class Pool {
       );
     }
     const first = target.norm.length > 0 ? target.norm[0]! : null;
-    const tail = target.norm.length >= 4 ? target.norm.slice(-2) : null;
+    const tail = target.norm.length >= 3 ? target.norm.slice(-2) : null;
     const seen = new Set<number>();
     const out: PoolEntry[] = [];
     if (first !== null) {

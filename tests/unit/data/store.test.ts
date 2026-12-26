@@ -296,17 +296,20 @@ describe('backup / snapshots', () => {
     await setNote(w1.id, '助记一');
     await answerWord(w1.id, 'EN_ZH', false, 1000, false);
     await answerWord(w1.id, 'EN_ZH', true, 1000, false);
+    await checkAchievements();
     const imported = await importEntries(null, '导出词表', [{ word: 'exported', pos: 'n.', meaning: '导出的' }]);
     const json = await exportBackup();
     const payload = JSON.parse(json);
     expect(payload.format).toBe('worddrill-backup');
-    expect(payload.version).toBe(2);
+    expect(payload.version).toBe(3);
     expect(payload.books.map((b: { name: string }) => b.name)).toEqual(['导出词表']);
     expect(payload.starred).toContain('abandon');
     expect(payload.mistakes).toHaveLength(1);
     expect(payload.practice).toEqual(expect.arrayContaining([expect.objectContaining({ w: 'abandon', times: 2 })]));
     expect(payload.notes).toEqual(expect.arrayContaining([expect.objectContaining({ w: 'abandon', note: '助记一' })]));
     expect(payload.review).toEqual(expect.arrayContaining([expect.objectContaining({ w: 'abandon', level: 1 })]));
+    expect(payload.practiceEvents).toEqual(expect.arrayContaining([expect.objectContaining({ w: 'abandon' })]));
+    expect(payload.settings).toMatchObject({ dailyGoal: 30 });
 
     // 新库导入
     __setAssetsForTests(makeAssets());
@@ -323,6 +326,8 @@ describe('backup / snapshots', () => {
     expect(s.mistakes).toHaveLength(1);
     expect(s.review).toHaveLength(1);
     expect(s.daily).toHaveLength(1);
+    expect(s.practiceEvents).toHaveLength(2);
+    expect(s.achievements).toHaveLength(1);
     expect(imported.bookId).toBeGreaterThanOrEqual(20001);
 
     // 再次合并导入：不新增词库/单词，已存在进度
@@ -334,7 +339,7 @@ describe('backup / snapshots', () => {
     await clearPracticeLog();
     await clearMistakes(null);
     const summary3 = await replaceFromBackup(json);
-    expect(summary3).toContain('导入完成');
+    expect(summary3).toContain('恢复完成');
     s = getAppState();
     expect(s.words.find((w) => w.word === 'abandon')!.starred).toBe(true);
     expect(s.practiceLog.some((p) => p.wordId === 1)).toBe(true);
@@ -355,7 +360,7 @@ describe('backup / snapshots', () => {
     expect(getAppState().snapshotLastAt).toBeGreaterThan(0);
     await setStar(w1.id, false);
     const msg = await restoreLatestSnapshot();
-    expect(msg).toContain('导入完成');
+    expect(msg).toContain('恢复完成');
     expect(getAppState().words.find((w) => w.id === w1.id)!.starred).toBe(true);
     await clearSnapshots();
     expect(getAppState().snapshotCount).toBe(0);

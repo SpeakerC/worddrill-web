@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { meaningWithPos, type Word } from '../domain/models';
 import { Button, FrostedCircleButton, PillBadge } from './ui';
 import { Icon } from './icons';
+import { MarkdownView } from './MarkdownView';
 
 /* -------------------------------------------------------------------------- */
 /* BottomSheet                                                                */
@@ -316,6 +317,7 @@ export function AppTextSheet({
   subtitle,
   body,
   closeLabel = '关闭',
+  markdown = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -323,6 +325,8 @@ export function AppTextSheet({
   subtitle?: string;
   body: string;
   closeLabel?: string;
+  /** 为 true 时按安全 Markdown 渲染（隐私政策 / 开源许可）；默认纯文本。 */
+  markdown?: boolean;
 }) {
   return (
     <BottomSheet
@@ -332,7 +336,11 @@ export function AppTextSheet({
       subtitle={subtitle}
       footer={<SheetActionRow dismissLabel={null} onDismiss={null} confirmLabel={closeLabel} onConfirm={onClose} />}
     >
-      <div className="sheet-text-body">{body}</div>
+      {markdown ? (
+        <MarkdownView source={body} className="sheet-text-body" />
+      ) : (
+        <div className="sheet-text-body">{body}</div>
+      )}
     </BottomSheet>
   );
 }

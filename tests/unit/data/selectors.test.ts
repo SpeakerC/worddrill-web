@@ -5,6 +5,7 @@ import {
   buildMistakesCsv,
   dailyPack,
   filterQuizWordIds,
+  letterCounts,
   learnedStats,
   learnedWords,
   masteryStats,
@@ -151,9 +152,9 @@ describe('custom quiz filter', () => {
     source: QuizSourceScope;
     excludeKnown: boolean;
     posFilter: string;
-    shuffleOrder: boolean;
+    order: 'SHUFFLE' | 'BOOK' | 'ALPHABET';
     limit: number;
-  } = { bookId: 1, source: 'UNLEARNED', excludeKnown: true, posFilter: '', shuffleOrder: false, limit: 20 };
+  } = { bookId: 1, source: 'UNLEARNED', excludeKnown: true, posFilter: '', order: 'BOOK', limit: 20 };
 
   it('supports each source scope', () => {
     const t = tables();
@@ -180,6 +181,21 @@ describe('custom quiz filter', () => {
     expect(ids('ALL', { excludeKnown: false })).toEqual([1, 2, 4, 5, 6]);
     expect(ids('ALL', { posFilter: 'v' })).toEqual([1, 4, 6]);
     expect(ids('ALL', { posFilter: 'adj' })).toEqual([]);
+    // rc5：出题顺序 ALPHABET 按英文 A→Z；SHUFFLE 使用注入随机数。
+    expect(ids('ALL', { order: 'ALPHABET' })).toEqual([1, 2, 4, 6]); // abandon, ability, absorb, adapt
+    const shuffledIds = filterQuizWordIds(t, { ...base, source: 'ALL', order: 'SHUFFLE' }, NOW, () => 0);
+    expect(shuffledIds.slice().sort((a, b) => a - b)).toEqual([1, 2, 4, 6]);
+  });
+
+  it('letterCounts reports per-letter available/total words and respects allowRepeat', () => {
+    const t = tables();
+    t.practiceLog = [{ wordId: 1, times: 1, lastAt: NOW }];
+    const counts = letterCounts(t, 1, false);
+    // book1 未屏蔽/未掌握：abandon(已练), ability, absorb, adapt；absent 被屏蔽、child 已掌握
+    expect(counts.A).toEqual({ available: 3, total: 4 });
+    expect(counts.C).toEqual({ available: 0, total: 0 });
+    expect(counts.Z).toEqual({ available: 0, total: 0 });
+    expect(letterCounts(t, 1, true).A).toEqual({ available: 4, total: 4 });
   });
 });
 
@@ -233,7 +249,8 @@ describe('stats & reports', () => {
       { id: 3, wordId: 1, mode: 'EN_ZH', correct: false, elapsedMs: 1000, at: NOW },
     ];
     t.daily = [{ date: '2026-12-25', answered: 1, correct: 1 }];
-    expect(achievementSnapshot(t, NOW)).toEqual({ practicedWords: 1, streak: 1, masteredWords: 1, fastCorrect: 1 });
+    // 对齐 Android rc5：已掌握 = known 或 review.level>=5；tables() 中 child(known) 也计入。
+    expect(achievementSnapshot(t, NOW)).toEqual({ practicedWords: 1, streak: 1, masteredWords: 2, fastCorrect: 1 });
   });
 });
 
@@ -263,5 +280,17 @@ describe('mistakes & CSV', () => {
     const zh = buildMistakesCsv(t, 1, 'PRACTICE_ZH');
     expect(zh).toContain('中文释义');
     expect(zh).toContain('吸收');
+
+    // 审计 F-19：公式注入中和（= + - @ 开头前置单引号）
+    const inj = tables();
+    inj.words[0]!.word = '=SUM(A1:A2)';
+    inj.words[3]!.word = '@cmd';
+    inj.mistakes = [
+      { wordId: 1, mode: 'EN_ZH', wrong: 1, lastAt: NOW, streak: 0 },
+      { wordId: 4, mode: 'EN_ZH', wrong: 1, lastAt: NOW, streak: 0 },
+    ];
+    const csv = buildMistakesCsv(inj, 1, 'PRACTICE_EN');
+    expect(csv).toContain("'=SUM(A1:A2)");
+    expect(csv).toContain("'@cmd");
   });
 });

@@ -10,6 +10,7 @@ import {
   TabHeader,
 } from '../components/ui';
 import { Icon } from '../components/icons';
+import { AppConfirmSheet } from '../components/BottomSheet';
 import {
   ACCENTS,
   ACCENT_META,
@@ -21,6 +22,7 @@ import {
 import {
   getAppState,
   importBackup,
+  replaceFromBackup,
   refreshSnapshotMeta,
   setAccent,
   setNotice,
@@ -55,7 +57,9 @@ export default function MinePage() {
   const [ttsDiag, setTtsDiag] = useState('');
   const [reminderBusy, setReminderBusy] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importModeRef = useRef<'merge' | 'replace'>('merge');
   const mountedRef = useRef(true);
 
   const bookId = useMemo(() => {
@@ -152,11 +156,18 @@ export default function MinePage() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || backupBusy) return;
+    const mode = importModeRef.current;
+    importModeRef.current = 'merge';
+    // 审计 F-22：限制备份文件大小，避免误选超大文件导致页面卡顿/内存占用过高。
+    if (file.size > 10 * 1024 * 1024) {
+      setNotice('备份文件过大（超过 10 MB），请确认是否选择了正确的 JSON 备份文件');
+      return;
+    }
     setBackupBusy(true);
     try {
       const text = await file.text();
-      const summaryText = await importBackup(text);
-      setNotice(summaryText || '备份已导入');
+      const summaryText = mode === 'replace' ? await replaceFromBackup(text) : await importBackup(text);
+      setNotice(summaryText || (mode === 'replace' ? '备份已覆盖恢复' : '备份已导入'));
     } catch (err) {
       setNotice(`导入失败：${err instanceof Error ? err.message : '文件格式不正确或已损坏'}`);
     } finally {
@@ -473,7 +484,7 @@ export default function MinePage() {
                 icon="save"
                 tone="mint"
                 title="导出 JSON 备份"
-                subtitle="自建词库、错题、星标、打卡与复习排期"
+                subtitle="自建词库、错题、星标、打卡、复习排期、成就与设置"
                 showChevron
                 onClick={() => void handleExport()}
               />
@@ -482,9 +493,21 @@ export default function MinePage() {
                 icon="restore"
                 tone="brand"
                 title="导入 JSON 备份"
-                subtitle="与现有数据合并，不覆盖已有词条"
+                subtitle="与现有数据合并，不覆盖已有词条（支持旧版 v2 备份）"
                 showChevron
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  importModeRef.current = 'merge';
+                  fileInputRef.current?.click();
+                }}
+              />
+              <SettingDivider />
+              <SettingRow
+                icon="restore"
+                tone="warm"
+                title="覆盖恢复 JSON 备份"
+                subtitle="清空当前进度、成就与自建词库后按备份恢复（不可撤销）"
+                showChevron
+                onClick={() => setConfirmReplace(true)}
               />
               <SettingDivider />
               <SettingRow
@@ -505,7 +528,7 @@ export default function MinePage() {
                 icon="deleteSweep"
                 tone="wrong"
                 title="清空练习记录"
-                subtitle="所有词重置为未练习，保留星标与错题"
+                subtitle="练习次数清零（学习包重抽新词），保留星标、错题与复习排期"
                 showChevron
                 onClick={() => setSheet('clearLogConfirm')}
               />
@@ -594,8 +617,21 @@ export default function MinePage() {
                 onClick={() => setSheet('about')}
               />
             </GlassCard>
-          </section>
-        </div>
+      </section>
+
+      <AppConfirmSheet
+        open={confirmReplace}
+        onClose={() => setConfirmReplace(false)}
+        title="覆盖恢复 JSON 备份？"
+        message="将先清空当前学习进度、成就与全部自建词库，再按所选备份文件恢复；内置词库与自动快照保留。此操作不可撤销，建议先导出一份当前备份。"
+        confirmLabel="选择备份文件"
+        destructive
+        onConfirm={() => {
+          setConfirmReplace(false);
+          importModeRef.current = 'replace';
+          fileInputRef.current?.click();
+        }}
+      />
 
         <GlassCard soft padded className="mine-webnote">
           <span className="mine-webnote__icon tone-brand" aria-hidden>
@@ -610,6 +646,7 @@ export default function MinePage() {
             </p>
           </div>
         </GlassCard>
+      </div>
       </div>
 
       <MineSheets sheet={sheet} setSheet={setSheet} docs={docs} ttsDiag={ttsDiag} />

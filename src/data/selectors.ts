@@ -32,6 +32,7 @@ import {
   type MistakeSort,
   type ModeStat,
   type PracticeLogRow,
+  type PracticeOrder,
   type QuizSourceScope,
   type ReviewRow,
   type StudySummary,
@@ -285,6 +286,8 @@ export function pickWords(
   allowRepeat: boolean,
   filter: WordFilter = 'ALL',
   random: () => number = Math.random,
+  order: PracticeOrder = 'SHUFFLE',
+  startLetter: string | null = null,
 ): Word[] {
   if (count <= 0 || filter === 'BLOCKED') return [];
   const ordMap = visibleOrdMap(tables, bookId);
@@ -294,6 +297,7 @@ export function pickWords(
   for (const m of tables.mistakes) mistakeSet.add(m.wordId);
 
   const pool: Word[] = [];
+  const targetLetter = startLetter?.trim().toUpperCase() || null;
   for (const w of tables.words) {
     if (w.bookId !== bookId || w.blocked || w.known) continue;
     if (filter === 'MISTAKES' && !mistakeSet.has(w.id)) continue;
@@ -301,6 +305,7 @@ export function pickWords(
     if (filter === 'STARRED' && !w.starred) continue;
     const ord = ordMap.get(w.id) ?? w.ord;
     if (ord < startOrd || ord > endOrd) continue;
+    if (targetLetter !== null && w.word.trimStart().slice(0, 1).toUpperCase() !== targetLetter) continue;
     const mapped = ord === w.ord ? w : { ...w, ord };
     pool.push(mapped);
   }
@@ -309,7 +314,47 @@ export function pickWords(
   if (filter === 'ALL' && !allowRepeat) {
     finalPool = pool.filter((w) => !logSet.has(w.id));
   }
-  return shuffled(finalPool, random).slice(0, Math.floor(count));
+  let ordered: Word[];
+  switch (order) {
+    case 'BOOK':
+      ordered = finalPool.slice().sort((a, b) => a.ord - b.ord || a.id - b.id);
+      break;
+    case 'ALPHABET':
+      ordered = finalPool
+        .slice()
+        .sort((a, b) => a.word.trim().toLowerCase().localeCompare(b.word.trim().toLowerCase()) || a.id - b.id);
+      break;
+    case 'SHUFFLE':
+    default:
+      ordered = shuffled(finalPool, random);
+      break;
+  }
+  return ordered.slice(0, Math.floor(count));
+}
+
+/** 各首字母（A–Z）的总词数与当前可用词数（对齐 Android rc5 `letterCounts`，供首页字母条）。 */
+export function letterCounts(
+  tables: Tables,
+  bookId: number,
+  allowRepeat: boolean,
+): Record<string, { available: number; total: number }> {
+  const practiced = new Set<number>();
+  if (!allowRepeat) for (const p of tables.practiceLog) practiced.add(p.wordId);
+  const totals = new Array<number>(26).fill(0);
+  const avail = new Array<number>(26).fill(0);
+  for (const w of tables.words) {
+    if (w.bookId !== bookId || w.blocked || w.known) continue;
+    const ch = w.word.trimStart().slice(0, 1).toUpperCase();
+    if (ch.length === 0 || ch < 'A' || ch > 'Z') continue;
+    const idx = ch.charCodeAt(0) - 65;
+    totals[idx] = (totals[idx] ?? 0) + 1;
+    if (allowRepeat || !practiced.has(w.id)) avail[idx] = (avail[idx] ?? 0) + 1;
+  }
+  const out: Record<string, { available: number; total: number }> = {};
+  for (let i = 0; i < 26; i += 1) {
+    out[String.fromCharCode(65 + i)] = { available: avail[i] ?? 0, total: totals[i] ?? 0 };
+  }
+  return out;
 }
 
 /**
@@ -324,7 +369,7 @@ export function filterQuizWordIds(
   now: number = Date.now(),
   random: () => number = Math.random,
 ): number[] {
-  const { bookId, source, excludeKnown, posFilter, shuffleOrder } = filter;
+  const { bookId, source, excludeKnown, posFilter, order } = filter;
   const cutoff = now - 7 * DAY_MS;
 
   const logSet = new Set<number>();
@@ -381,9 +426,15 @@ export function filterQuizWordIds(
     matched.push(w);
   }
 
-  matched.sort((a, b) => a.ord - b.ord || a.id - b.id);
+  if (order === 'ALPHABET') {
+    matched.sort(
+      (a, b) => a.word.trim().toLowerCase().localeCompare(b.word.trim().toLowerCase()) || a.id - b.id,
+    );
+  } else {
+    matched.sort((a, b) => a.ord - b.ord || a.id - b.id);
+  }
   const ids = matched.map((w) => w.id);
-  return shuffleOrder ? shuffled(ids, random) : ids;
+  return order === 'SHUFFLE' ? shuffled(ids, random) : ids;
 }
 
 /* ------------------------------------------------------------------ */
@@ -928,8 +979,14 @@ export function topWrongWords(
 export function achievementSnapshot(tables: Tables, now: number = Date.now()): AchievementSnapshot {
   const practicedWords = tables.practiceLog.length;
 
+  // 对齐 Android rc5 StatsRepository：已掌握 = 未屏蔽 且（known=1 或 review.level>=5）。
+  const reviewLevelById = new Map<number, number>();
+  for (const r of tables.review) reviewLevelById.set(r.wordId, r.level);
   let masteredWords = 0;
-  for (const r of tables.review) if (r.level >= 5) masteredWords += 1;
+  for (const w of tables.words) {
+    if (w.blocked) continue;
+    if (w.known || (reviewLevelById.get(w.id) ?? 0) >= 5) masteredWords += 1;
+  }
 
   let fastCorrect = 0;
   for (const e of tables.practiceEvents) {
@@ -966,10 +1023,12 @@ function csvCell(value: string): string {
     .replace(/\r\n/g, ' ')
     .replace(/\n/g, ' ')
     .replace(/\r/g, ' ');
-  if (text.includes(',') || text.includes('"')) {
-    return `"${text.replace(/"/g, '""')}"`;
+  // 审计 F-19：CSV 公式注入中和（Excel 会把 = + - @ 开头单元格当公式执行）；前置单引号并保持 CSV 转义。
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  if (safe.includes(',') || safe.includes('"')) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return text;
+  return safe;
 }
 
 function csvLine(cells: string[]): string {

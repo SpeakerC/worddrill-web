@@ -315,16 +315,12 @@
   }
 }
 
-/* Sticky bottom CTA ------------------------------------------------------- */
+/* Report bottom CTA：普通文档流（审计 F-08：原先 sticky + 负 margin 会遮挡热力图） */
 .list-cta {
-  position: sticky;
-  /* 次级页不显示 Dock（Dock 仅在一级 Tab 显示）；底部留白由 app-main 的 padding 提供，
-     用负 margin 让 CTA 的自然停靠位置与吸底位置基本一致，避免滚动到末尾时跳动。 */
-  bottom: calc(40px + env(safe-area-inset-bottom, 0px));
-  z-index: 30;
+  position: static;
   width: 100%;
   max-width: 560px;
-  margin: 14px auto -88px;
+  margin: 20px auto 8px;
   padding: 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--glass-dialog) 90%, transparent);
@@ -341,8 +337,7 @@
 
 @media (min-width: 1024px) {
   .list-cta {
-    bottom: 40px;
-    margin-bottom: -28px;
+    margin: 24px auto 8px;
   }
 }
 
@@ -498,7 +493,19 @@
 .chart__fill {
   width: 100%;
   border-radius: 9px;
+  transform-origin: bottom center;
+  animation: chart-grow 520ms var(--ease-decel) both;
   transition: height 560ms var(--ease-decel);
+}
+@keyframes chart-grow {
+  from {
+    transform: scaleY(0.08);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
 }
 
 .chart__fill--brand {
@@ -861,6 +868,8 @@
 }
 
 .ach-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 11px;
@@ -883,6 +892,41 @@
   box-shadow:
     inset 0 1px 0 var(--glass-highlight),
     0 10px 28px color-mix(in srgb, var(--star) 10%, transparent);
+}
+
+/* rc4：已解锁徽章卡片扫过一层柔光（不拦截交互，减少动效时关闭）。 */
+.ach-card.is-unlocked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 32%,
+    rgba(255, 255, 255, 0.16) 46%,
+    rgba(255, 255, 255, 0.05) 54%,
+    transparent 66%
+  );
+  transform: translateX(-120%);
+  animation: ach-shimmer 3.6s linear infinite;
+}
+@keyframes ach-shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  55%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart__fill {
+    animation: none;
+  }
+  .ach-card.is-unlocked::after {
+    animation: none;
+    display: none;
+  }
 }
 
 .ach-card__head {

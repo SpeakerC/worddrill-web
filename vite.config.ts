@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
@@ -35,6 +36,21 @@ function swAssetManifest(): Plugin {
             `<noscript><link rel="stylesheet"${pre}href="${href}"${post}></noscript>`,
         );
         if (patched !== html) writeFileSync(indexPath, patched);
+        // 自动注入 SW 缓存版本：package.version + 构建内容哈希（审计 F-07）。
+        // 每次发版（含词库/协议/依赖变更）都会得到新的 VERSION，老用户不会长期命中旧缓存。
+        const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')) as { version?: string };
+        const buildHash = createHash('sha256')
+          .update(files.join('|'))
+          .update(patched)
+          .digest('hex')
+          .slice(0, 8);
+        const swPath = join(outDir, 'sw.js');
+        const sw = readFileSync(swPath, 'utf8');
+        const injected = sw.replace(
+          /const VERSION = '[^']+';/,
+          `const VERSION = 'worddrill-web-${pkg.version ?? 'dev'}-${buildHash}';`,
+        );
+        if (injected !== sw) writeFileSync(swPath, injected);
       } catch {
         /* 清单生成失败不阻断构建；SW 仍会按 index.html 预缓存首屏资源 */
       }

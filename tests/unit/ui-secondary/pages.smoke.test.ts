@@ -96,7 +96,7 @@ describe('secondary pages smoke render (SSR)', () => {
     const html = renderPage(createElement(MinePage), '/mine');
     for (const text of [
       '我的',
-      '2.0.0-rc3',
+      '2.0.0-rc5',
       '今日已练',
       '天打卡',
       '待复习',
@@ -284,6 +284,6 @@ describe('secondary pages smoke render (SSR)', () => {
     ]) {
       expect(html, `ImportPage 应包含：${text}`).toContain(text);
     }
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?保存导入 \(<!-- -->0<!-- -->\)/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?保存导入 \(0\)/);
   });
 });

@@ -2,10 +2,10 @@
  * 词组辨析 & 熟词僻义内置题库加载与出题（1:1 移植 Android `SpecialPracticeLoader.kt`）。
  *
  * Web 端 domain 层为纯函数：输入 JSON 字符串（由 data 层 fetch `/data/*.json` 后传入），
- * 不直接访问文件系统或网络。词组/僻义题与当前词库解耦；若 `wordsByNorm` 中存在同名词，
- * 则复用该词的正 ID（联动星标/笔记/进度），否则使用负数合成 ID：
- *  - 词组辨析：`-(idx + 1)`（idx 为本次生成题目的下标，从 0 起）；
- *  - 熟词僻义：`-(10000 + idx)`。
+ * 不直接访问文件系统或网络。词组/僻义题与当前词库解耦，**始终使用负数合成 ID**（审计 F-03）：
+ *  - 词组辨析：`-(1000 + groupIdx * 10 + itemIdx)`（按题库位置稳定）；
+ *  - 熟词僻义：`-(10000 + entryIdx)`。
+ * 这样答错短语/僻义不会污染母词（同名词）的错题/复习/星标记录，也不会因同组共用 word.id 发生去重冲突。
  * 负数合成 ID 不写错题/复习/练习记录（由会话/数据层按负 ID 处理，仅累计 daily）。
  */
 
@@ -27,7 +27,7 @@ import { QuizEngine } from './quizEngine';
 
 export type { PhraseEntry, PhraseGroup, RareMeaningEntry };
 
-/** `wordsByNorm` 允许 Map 或普通对象（key 建议用 `normalizeWord(word)` / `normalizeWordsMap` 生成）。 */
+/** 保留参数以兼容调用方/测试；rc5 起词组/僻义题不再复用母词 ID。 */
 export type WordsByNorm = ReadonlyMap<string, Word> | Readonly<Record<string, Word | undefined>>;
 
 /**
@@ -38,27 +38,6 @@ export function normalizeWordsMap(words: Iterable<Word>): Map<string, Word> {
   const map = new Map<string, Word>();
   for (const w of words) map.set(normalizeWord(w.word), w);
   return map;
-}
-
-function lookupWord(wordsByNorm: WordsByNorm, raw: string): Word | undefined {
-  const normalized = normalizeWord(raw);
-  const lower = raw.trim().toLowerCase();
-  const keys = normalized === lower ? [normalized] : [normalized, lower];
-  if (wordsByNorm instanceof Map) {
-    for (const key of keys) {
-      const hit = wordsByNorm.get(key);
-      if (hit !== undefined) return hit;
-    }
-    return undefined;
-  }
-  const record = wordsByNorm as Readonly<Record<string, Word | undefined>>;
-  for (const key of keys) {
-    if (Object.prototype.hasOwnProperty.call(record, key)) {
-      const hit = record[key];
-      if (hit !== undefined) return hit;
-    }
-  }
-  return undefined;
 }
 
 /** `rarePos` 非空时为 `rarePos + ' ' + rareZh`，否则即 `rareZh`。 */
@@ -152,8 +131,8 @@ export function meaningTokens(raw: string): Set<string> {
  * 构建词组辨析题：
  * 随机抽 count 个 (group, answer) 对；每题选项 = 正确答案 + 同组其余 3 条（打乱），
  * 题干 = `exZh\nexEn`（保留挖空），答后通过 `phraseGroup` 展示整组对比。
- * 若当前词库存在 head 同名词（`wordsByNorm`），复用其 Word（含正 ID/星标等）；
- * 否则使用合成 Word：id=-(idx+1)、bookId=-1、ord=idx+1、pos='phr.'、meaning=zh，
+ * 始终使用合成 Word：id=-(1000 + groupIdx*10 + itemIdx)、bookId=-1、ord=groupIdx*10+itemIdx+1、
+ * pos='phr.'、meaning=zh，
  * example 为 `exEn 填回答案 || exZh`。
  */
 export function buildPhraseQuizItems(
@@ -168,26 +147,27 @@ export function buildPhraseQuizItems(
     for (const entry of group.items) allPairs.push({ group, entry });
   }
   const picked = shuffled(allPairs, random).slice(0, count);
-  return picked.map((pair, idx) => {
+  const groupIndex = new Map<PhraseGroup, number>();
+  groups.forEach((group, idx) => groupIndex.set(group, idx));
+  return picked.map((pair) => {
     const { group, entry: answer } = pair;
     const others = shuffled(
       group.items.filter((it) => it.en !== answer.en),
       random,
     ).slice(0, QuizEngine.OPTION_COUNT - 1);
     const optionsEntries = shuffled([answer, ...others], random);
-    const matchedWord = lookupWord(wordsByNorm, group.head);
-    const word: Word =
-      matchedWord ??
-      createWord({
-        id: -(idx + 1),
-        bookId: -1,
-        ord: idx + 1,
-        word: answer.en,
-        pos: 'phr.',
-        meaning: answer.zh,
-        starred: false,
-        example: `${answer.exEn.split(QuizEngine.BLANK).join(answer.en)}${EXAMPLE_SEP}${answer.exZh}`,
-      });
+    const gIdx = groupIndex.get(group) ?? 0;
+    const iIdx = Math.max(0, group.items.findIndex((it) => it.en === answer.en));
+    const word: Word = createWord({
+      id: -(1000 + gIdx * 10 + iIdx),
+      bookId: -1,
+      ord: gIdx * 10 + iIdx + 1,
+      word: answer.en,
+      pos: 'phr.',
+      meaning: answer.zh,
+      starred: false,
+      example: `${answer.exEn.split(QuizEngine.BLANK).join(answer.en)}${EXAMPLE_SEP}${answer.exZh}`,
+    });
     const options = optionsEntries.map((it) => it.en);
     return makeQuizItem(word, `${answer.exZh}\n${answer.exEn}`, answer.en, {
       options,
@@ -205,8 +185,8 @@ export function buildPhraseQuizItems(
  * 构建熟词僻义题：
  * 随机抽 count 条；干扰项从其它条目中筛掉「与 common 释义或正确答案释义有 token 重叠」者，
  * 再打乱、按 rareWithPos 去重、取 3 条；正确答案 + 干扰项整体打乱。
- * 若当前词库存在同名词，复用其 Word；否则合成 Word：id=-(10000+idx)、bookId=-1、
- * ord=idx+1、pos=rarePos、meaning=rareZh、example=`exEn || exZh`。
+ * 始终合成 Word：id=-(10000 + entryIdx)、bookId=-1、ord=entryIdx+1、pos=rarePos、meaning=rareZh、
+ * example=`exEn || exZh`（避免污染同名词的错题/复习/星标）。
  */
 export function buildRareMeaningQuizItems(
   entries: readonly RareMeaningEntry[],
@@ -216,7 +196,9 @@ export function buildRareMeaningQuizItems(
 ): QuizItem[] {
   if (entries.length === 0 || count <= 0) return [];
   const picked = shuffled(entries, random).slice(0, count);
-  return picked.map((entry, idx) => {
+  const entryIndex = new Map<RareMeaningEntry, number>();
+  entries.forEach((entry, idx) => entryIndex.set(entry, idx));
+  return picked.map((entry) => {
     const commonTokens = meaningTokens(entry.common);
     const answerTokens = meaningTokens(entry.rareZh);
     const entryRare = entryRareWithPos(entry);
@@ -239,19 +221,17 @@ export function buildRareMeaningQuizItems(
       distractors.push(value);
     }
     const options = shuffled([entryRare, ...distractors], random);
-    const matchedWord = lookupWord(wordsByNorm, entry.word);
-    const word: Word =
-      matchedWord ??
-      createWord({
-        id: -(10000 + idx),
-        bookId: -1,
-        ord: idx + 1,
-        word: entry.word,
-        pos: entry.rarePos,
-        meaning: entry.rareZh,
-        starred: false,
-        example: `${entry.exEn}${EXAMPLE_SEP}${entry.exZh}`,
-      });
+    const eIdx = entryIndex.get(entry) ?? 0;
+    const word: Word = createWord({
+      id: -(10000 + eIdx),
+      bookId: -1,
+      ord: eIdx + 1,
+      word: entry.word,
+      pos: entry.rarePos,
+      meaning: entry.rareZh,
+      starred: false,
+      example: `${entry.exEn}${EXAMPLE_SEP}${entry.exZh}`,
+    });
     return makeQuizItem(word, `${entry.word}\n${entry.exEn}`, entryRare, {
       options,
       correctOption: options.indexOf(entryRare),

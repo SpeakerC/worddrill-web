@@ -68,7 +68,7 @@
   {"head":"call","items":[
     {"en":"call off","zh":"取消","exEn":"The match was ____ due to heavy rain.","exZh":"由于大雨，比赛被取消了。"},
     {"en":"call for","zh":"需要；要求；呼吁","exEn":"This crisis ____ immediate action.","exZh":"这场危机需要立即采取行动。"},
-    {"en":"call on","zh":"拜访（某人）；号召","exEn":"The teacher will ____ students to answer.","exZh":"老师将点名请学生回答。"},
+    {"en":"call on","zh":"拜访（某人）；号召；点名（请……发言）","exEn":"The teacher will ____ students to answer.","exZh":"老师将点名请学生回答。"},
     {"en":"call up","zh":"打电话给；唤起（记忆）","exEn":"Let me ____ Tom to confirm the time.","exZh":"我给汤姆打个电话确认时间。"}
   ]},
   {"head":"cut","items":[
@@ -80,7 +80,7 @@
   {"head":"hold","items":[
     {"en":"hold back","zh":"抑制；阻碍；隐瞒","exEn":"She could hardly ____ her tears.","exZh":"她几乎忍不住眼泪。"},
     {"en":"hold on","zh":"坚持住；稍等","exEn":"Please ____ for a moment on the line.","exZh":"请别挂断，稍等一下。"},
-    {"en":"hold up","zh":"延误；支撑；举起","exEn":"Heavy traffic may ____ our flight arrival.","exZh":"交通拥堵可能会耽误我们赶飞机。"},
+    {"en":"hold up","zh":"延误；支撑；举起","exEn":"Heavy traffic may ____ our arrival at the airport.","exZh":"交通拥堵可能会耽误我们抵达机场。"},
     {"en":"hold out","zh":"伸出；坚持；维持","exEn":"Our supplies will ____ for three more days.","exZh":"我们的补给还能维持三天。"}
   ]},
   {"head":"run","items":[
@@ -188,7 +188,7 @@
   {"head":"draw","items":[
     {"en":"draw up","zh":"起草（合同/计划）；停住","exEn":"Lawyers helped ____ the final agreement.","exZh":"律师协助起草了最终协议。"},
     {"en":"draw back","zh":"退缩；撤回","exEn":"Never ____ when facing a fair challenge.","exZh":"面对公平的挑战时切勿退缩。"},
-    {"en":"draw on","zh":"利用；凭藉；临近","exEn":"Writers often ____ real-life experiences.","exZh":"作家经常汲取现实生活经验。"},
+    {"en":"draw on","zh":"利用；凭借；临近","exEn":"Writers often ____ real-life experiences.","exZh":"作家经常汲取现实生活经验。"},
     {"en":"draw out","zh":"拉长；引出（话语）；提取","exEn":"She knew how to ____ shy speakers.","exZh":"她懂得如何引导害羞的发言者开口。"}
   ]},
   {"head":"drop","items":[
@@ -218,13 +218,13 @@
   {"head":"send","items":[
     {"en":"send out","zh":"发出（信号/邀请）；长出","exEn":"The committee will ____ invitations tomorrow.","exZh":"委员会将于明天发出邀请函。"},
     {"en":"send for","zh":"派人去请；函购","exEn":"We need to ____ a technician immediately.","exZh":"我们需要马上派人请技术员来。"},
-    {"en":"send off","zh":"送行；寄出","exEn":"The whole family went to the station to ____ him.","exZh":"全家人去车站为他送行。"},
-    {"en":"send back","zh":"退回；送回","exEn":"The dish was cold, so they decided to ____ it.","exZh":"菜凉了，他们决定退回重做。"}
+    {"en":"send off","zh":"送行；寄出","exEn":"The whole family went to the station to ____ their son.","exZh":"全家人去车站为儿子送行。"},
+    {"en":"send back","zh":"退回；送回","exEn":"The soup was cold, so they decided to ____ the dish.","exZh":"汤凉了，他们决定把这道菜退回去。"}
   ]},
   {"head":"show","items":[
     {"en":"show up","zh":"如约出现；露面","exEn":"Only half the invited guests ____ on time.","exZh":"受邀客人只有一半准时露面。"},
     {"en":"show off","zh":"炫耀；卖弄","exEn":"He loves to ____ his new sports watch.","exZh":"他喜欢炫耀自己的新运动手表。"},
-    {"en":"show around","zh":"带……参观","exEn":"Let me ____ you the new library building.","exZh":"我带你参观一下新图书馆大楼。"},
+    {"en":"show around","zh":"带……参观","exEn":"The guide offered to ____ the new visitors.","exZh":"导游主动提出带新访客四处参观。"},
     {"en":"show out","zh":"送（客人）出门","exEn":"The receptionist kindly ____ the visitor.","exZh":"前台礼貌地将访客送出门。"}
   ]},
   {"head":"clear","items":[
@@ -284,7 +284,7 @@
   {"head":"hear","items":[
     {"en":"hear from","zh":"收到某人的来信/消息","exEn":"I hope to ____ you very soon.","exZh":"希望很快能收到你的消息。"},
     {"en":"hear of","zh":"听说过（某事/某人）","exEn":"Have you ever ____ that mountain village?","exZh":"你听说过那个山村吗？"},
-    {"en":"hear out","zh":"耐心地听完（某人说话）","exEn":"Just ____ me before you judge.","exZh":"下判断前先听我把话说完。"},
+    {"en":"hear out","zh":"耐心地听完（某人说话）","exEn":"Just ____ the witness before you judge.","exZh":"下判断前先听证人把话说完。"},
     {"en":"hear about","zh":"得知（具体消息/详情）","exEn":"I was thrilled to ____ your promotion.","exZh":"得知你升职的消息我太开心了。"}
   ]},
   {"head":"agree","items":[
@@ -297,7 +297,7 @@
     {"en":"result in","zh":"导致；造成（结果）","exEn":"Lack of sleep can ____ poor focus.","exZh":"睡眠不足会导致注意力不集中。"},
     {"en":"result from","zh":"起因于；由……造成","exEn":"Most mistakes ____ rushing through the work.","exZh":"大多数错误源于做事过于仓促。"},
     {"en":"as a result","zh":"因此；结果","exEn":"It snowed heavily; ____, schools closed.","exZh":"雪下得很大；因此学校停课了。"},
-    {"en":"in the result","zh":"结果；归根到底","exEn":"____, honesty always wins respect.","exZh":"归根到底，诚实总能赢得尊重。"}
+    {"en":"as a result of","zh":"由于；作为……的结果","exEn":"The game was delayed ____ the heavy rain.","exZh":"由于大雨，比赛被推迟了。"}
   ]},
   {"head":"consist","items":[
     {"en":"consist of","zh":"由……组成（无被动）","exEn":"The team ____ five skilled engineers.","exZh":"这个团队由五名经验丰富的工程师组成。"},

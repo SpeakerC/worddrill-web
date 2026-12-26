@@ -44,11 +44,13 @@ export default function WordDetailSheet({
   );
   const [editingNote, setEditingNote] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [confirmingAi, setConfirmingAi] = useState(false);
   const [selectedConfusableId, setSelectedConfusableId] = useState<number | null>(null);
 
   useEffect(() => {
     setEditingNote(false);
     setGenerating(false);
+    setConfirmingAi(false);
     setSelectedConfusableId(null);
   }, [word?.id]);
 
@@ -99,6 +101,7 @@ export default function WordDetailSheet({
 
   const handleGenerateExample = async () => {
     if (generating) return;
+    setConfirmingAi(false);
     setGenerating(true);
     try {
       const urls = parseSmartParseUrls(settings.smartParseUrl);
@@ -178,11 +181,40 @@ export default function WordDetailSheet({
                 {exampleZh ? <div className="word-detail__example-zh">{exampleZh}</div> : null}
               </div>
             </div>
+          ) : confirmingAi ? (
+            <div className="word-detail__ai-confirm" role="group" aria-label="AI 生成双语例句确认">
+              <p className="word-detail__ai-confirm-title">
+                <Icon name="sparkle" size={15} aria-hidden />
+                使用 AI 生成「{live.word}」的双语例句？
+              </p>
+              <p className="word-detail__ai-confirm-text">
+                将把单词与释义发送至 AI 服务（{parseSmartParseUrls(settings.smartParseUrl)[0] ?? '未配置'}）生成例句，
+                仅用于本次生成、不保存在服务器；生成结果会保存到本词条。请勿提交个人敏感信息。
+              </p>
+              <div className="word-detail__ai-confirm-actions">
+                <button
+                  type="button"
+                  className="btn btn--outline btn--sm"
+                  onClick={() => setConfirmingAi(false)}
+                  disabled={generating}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => void handleGenerateExample()}
+                  disabled={generating}
+                >
+                  {generating ? '正在生成例句…' : '确认生成'}
+                </button>
+              </div>
+            </div>
           ) : (
             <button
               type="button"
               className="btn btn--outline btn--sm word-detail__ai-btn"
-              onClick={() => void handleGenerateExample()}
+              onClick={() => setConfirmingAi(true)}
               disabled={generating}
             >
               {generating ? <span className="btn__spinner" aria-hidden /> : <Icon name="sparkle" size={15} aria-hidden />}

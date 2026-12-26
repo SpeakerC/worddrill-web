@@ -1,7 +1,9 @@
 /**
- * 备份导出 / 导入 / 覆盖恢复（对齐 Android `BackupRepository.kt` v2.0.0-rc3）。
+ * 备份导出 / 导入 / 覆盖恢复（对齐 Android `BackupRepository.kt` v2.0.0-rc5，并扩展 Web 审计 F-06）。
  *
- * 互通格式固定 `format: "worddrill-backup"`, `version: 2`（交接文档 §4.3）。
+ * 格式固定 `format: "worddrill-backup"`；当前导出 `version: 3`（向下兼容读取 v1/v2）：
+ * - v3 新增：`review.ease`、`mistakes.streak`、`practiceEvents`、`achievements`、`settings`；
+ * - 仍保留 v2 的全部基础字段，v2 备份可无损导入（缺失字段用安全默认值）。
  * 纯函数部分（`exportBackupJson` / `importBackupJson` / `replaceFromBackupJson` 等）
  * 不改入参、不访问 IDB，便于单测与复用；store 在其上做原子持久化与状态通知。
  *
@@ -9,18 +11,23 @@
  * - 自定义词库按 `name` 复用或新建；词按 `lower(word)` 去重，新词 ord 顺延；
  * - 书内单词的 `star/block/known/note` 逐项合并；数组 `starred/mistakes/review/practice/known/blocked/notes`
  *   通过 `WordRenames.canonical` 归一后按 `lower(word)` 跨全部词库合并；
- * - `mistakes` 取 max(wrong)/max(lastAt)，streak 归零、mode 用导入值（INSERT OR REPLACE 语义）；
- * - `daily` 取 max(answered)/max(correct)；`review` 仅在缺失时插入（ease 默认 2.5）；
+ * - `mistakes` 取 max(wrong)/max(lastAt)/max(streak)，mode 用导入值；
+ * - `daily` 取 max(answered)/max(correct)；`review` 仅在缺失时插入（ease 取备份值，非法则 2.5）；
  * - `practice` 取 max(times)/max(lastAt)；`known` 会删除对应 review/mistakes；
- * - `replace` 先清空 5 张进度表、重置内置词 flags、删除自建词库（含其词），保留内置词库与成就表，再执行导入。
+ * - v3：`practiceEvents` 按新 ID 追加（replace 时先清空）、`achievements` 合并（replace 时先清空再导入）、
+ *   `settings` 由 store 在提交成功后应用；
+ * - `replace` 先清空 6 张进度/成就表、重置内置词 flags、删除自建词库（含其词），保留内置词库，再执行导入。
  */
 
-import { Pos, type Word } from '../domain';
+import { Pos, type PracticeEventRow, type SettingsSnapshot, type Word } from '../domain';
 import { canonicalWord, type RenameMap } from './assets';
+import { sanitizeSettings } from './settings';
 import type { DataTables } from './types';
 
 export const BACKUP_FORMAT = 'worddrill-backup';
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
+/** 可读取的最低/最高备份版本（v1/v2 旧备份兼容；v3 当前）。 */
+export const BACKUP_MIN_VERSION = 1;
 export const CUSTOM_BOOK_ID_START = 20001;
 export const CUSTOM_WORD_ID_START = 200001;
 
@@ -52,6 +59,8 @@ export interface BackupMistake {
   wrong: number;
   mode: string;
   lastAt: number;
+  /** v3：错题连对次数（v2 缺失时按 0）。 */
+  streak?: number;
 }
 
 export interface BackupDaily {
@@ -66,6 +75,8 @@ export interface BackupReview {
   dueAt: number;
   lastAt: number;
   lapses: number;
+  /** v3：SM-2 难度因子（v2 缺失/非法时按 2.5）。 */
+  ease?: number;
 }
 
 export interface BackupPractice {
@@ -77,6 +88,21 @@ export interface BackupPractice {
 export interface BackupNote {
   w: string;
   note: string;
+}
+
+/** v3：练习事件（近 90 天，用于平均耗时/分题型正确率/成就进度）。 */
+export interface BackupPracticeEvent {
+  w: string;
+  mode: string;
+  correct: boolean;
+  elapsedMs: number;
+  at: number;
+}
+
+/** v3：成就解锁记录。 */
+export interface BackupAchievement {
+  key: string;
+  unlockedAt: number;
 }
 
 export interface BackupPayload {
@@ -92,6 +118,9 @@ export interface BackupPayload {
   review: BackupReview[];
   practice: BackupPractice[];
   notes: BackupNote[];
+  practiceEvents?: BackupPracticeEvent[];
+  achievements?: BackupAchievement[];
+  settings?: Partial<SettingsSnapshot>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -128,6 +157,7 @@ function int(value: unknown, fallback: number): number {
 
 function bool(value: unknown, fallback = false): boolean {
   if (typeof value === 'boolean') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return value !== 0;
   if (typeof value === 'string') {
     const lower = value.trim().toLowerCase();
     if (lower === 'true') return true;
@@ -146,8 +176,15 @@ function arrayString(value: unknown): string {
 /* 导出                                                                 */
 /* ------------------------------------------------------------------ */
 
-/** 构造备份载荷（不序列化）；`exportedAt` 使用 `now`。仅导出自建词库的 `books` 段。 */
-export function exportBackupPayload(tables: DataTables, now: number = Date.now()): BackupPayload {
+/**
+ * 构造备份载荷（不序列化）；`exportedAt` 使用 `now`。仅导出自建词库的 `books` 段。
+ * `settings` 可选（store 总是传入；纯数据测试可不传）；传入时写入 `settings` 字段。
+ */
+export function exportBackupPayload(
+  tables: DataTables,
+  now: number = Date.now(),
+  settings?: SettingsSnapshot,
+): BackupPayload {
   const wordById = new Map<number, Word>();
   for (const w of tables.words) if (!wordById.has(w.id)) wordById.set(w.id, w);
 
@@ -192,7 +229,7 @@ export function exportBackupPayload(tables: DataTables, now: number = Date.now()
   for (const m of tables.mistakes) {
     const w = wordById.get(m.wordId);
     if (!w) continue;
-    mistakes.push({ w: w.word, wrong: m.wrong, mode: m.mode, lastAt: m.lastAt });
+    mistakes.push({ w: w.word, wrong: m.wrong, mode: m.mode, lastAt: m.lastAt, streak: m.streak });
   }
 
   const starred: string[] = [];
@@ -215,7 +252,14 @@ export function exportBackupPayload(tables: DataTables, now: number = Date.now()
   for (const r of tables.review) {
     const w = wordById.get(r.wordId);
     if (!w) continue;
-    review.push({ w: w.word, level: r.level, dueAt: r.dueAt, lastAt: r.lastAt, lapses: r.lapses });
+    review.push({
+      w: w.word,
+      level: r.level,
+      dueAt: r.dueAt,
+      lastAt: r.lastAt,
+      lapses: r.lapses,
+      ease: r.ease,
+    });
   }
 
   const practice: BackupPractice[] = [];
@@ -225,7 +269,18 @@ export function exportBackupPayload(tables: DataTables, now: number = Date.now()
     practice.push({ w: w.word, times: p.times, lastAt: p.lastAt });
   }
 
-  return {
+  const practiceEvents: BackupPracticeEvent[] = [];
+  for (const e of tables.practiceEvents) {
+    const w = wordById.get(e.wordId);
+    if (!w) continue;
+    practiceEvents.push({ w: w.word, mode: e.mode, correct: e.correct, elapsedMs: e.elapsedMs, at: e.at });
+  }
+  const achievements: BackupAchievement[] = tables.achievements
+    .slice()
+    .sort((a, b) => a.unlockedAt - b.unlockedAt)
+    .map((a) => ({ key: a.key, unlockedAt: a.unlockedAt }));
+
+  const payload: BackupPayload = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exportedAt: now,
@@ -238,12 +293,20 @@ export function exportBackupPayload(tables: DataTables, now: number = Date.now()
     review,
     practice,
     notes,
+    practiceEvents,
+    achievements,
   };
+  if (settings) payload.settings = { ...settings };
+  return payload;
 }
 
 /** 导出为 JSON 字符串（compact，与 Android `JSONObject.toString()` 对齐）。 */
-export function exportBackupJson(tables: DataTables, now: number = Date.now()): string {
-  return JSON.stringify(exportBackupPayload(tables, now));
+export function exportBackupJson(
+  tables: DataTables,
+  now: number = Date.now(),
+  settings?: SettingsSnapshot,
+): string {
+  return JSON.stringify(exportBackupPayload(tables, now, settings));
 }
 
 /* ------------------------------------------------------------------ */
@@ -260,6 +323,12 @@ export function parseBackupPayload(text: string): BackupPayload {
   }
   if (!isRecord(root)) throw new Error('不是 WordDrill 的备份文件');
   if (root.format !== BACKUP_FORMAT) throw new Error('不是 WordDrill 的备份文件');
+  const version = num(root.version, Number.NaN);
+  if (!Number.isInteger(version) || version < BACKUP_MIN_VERSION || version > BACKUP_VERSION) {
+    throw new Error(
+      `备份文件版本不受支持（version=${String(root.version ?? '缺失')}；当前支持 v${BACKUP_MIN_VERSION}–v${BACKUP_VERSION}）`,
+    );
+  }
   return root as unknown as BackupPayload;
 }
 
@@ -268,7 +337,8 @@ export function isValidBackupJson(text: string): boolean {
   try {
     const root: unknown = JSON.parse(text);
     if (!isRecord(root) || root.format !== BACKUP_FORMAT) return false;
-    return int(root.version, 0) >= 1;
+    const version = int(root.version, 0);
+    return version >= BACKUP_MIN_VERSION && version <= BACKUP_VERSION;
   } catch {
     return false;
   }
@@ -294,6 +364,9 @@ export interface BackupApplyOptions {
   now?: number;
   nextBookId?: number;
   nextWordId?: number;
+  nextEventId?: number;
+  /** 覆盖恢复模式：仅影响总结文案（恢复完成 / 已恢复），对齐 Android rc5。 */
+  replace?: boolean;
 }
 
 export interface BackupApplyResult {
@@ -301,13 +374,18 @@ export interface BackupApplyResult {
   summary: string;
   nextBookId: number;
   nextWordId: number;
+  nextEventId: number;
+  /** 备份中携带的合法设置（v3）；未携带时为 null，由 store 决定是否应用。 */
+  settings: SettingsSnapshot | null;
 }
 
-/** Android 导入总结文案（1:1）。 */
-export function backupImportSummary(c: ImportCounts): string {
+/** Android 导入/恢复总结文案（1:1；rc5 起覆盖恢复使用「恢复完成 / 已恢复」）。 */
+export function backupImportSummary(c: ImportCounts, replace = false): string {
+  const action = replace ? '恢复完成' : '导入完成';
+  const verb = replace ? '已恢复' : '合并';
   return (
-    `导入完成：新增词库 ${c.addedBooks} 个、单词 ${c.addedWords} 个；` +
-    `合并星标 ${c.mergedStars} 个、错题 ${c.mergedMistakes} 条、打卡 ${c.mergedDays} 天、` +
+    `${action}：新增词库 ${c.addedBooks} 个、单词 ${c.addedWords} 个；` +
+    `${verb}星标 ${c.mergedStars} 个、错题 ${c.mergedMistakes} 条、打卡 ${c.mergedDays} 天、` +
     `复习 ${c.mergedReview} 条、练习记录 ${c.mergedPractice} 条、` +
     `已掌握 ${c.mergedKnown} 个、已屏蔽 ${c.mergedBlocked} 个`
   );
@@ -361,6 +439,7 @@ function importInto(
 
   let nextBookId = Math.max(opts.nextBookId ?? CUSTOM_BOOK_ID_START, CUSTOM_BOOK_ID_START);
   let nextWordId = Math.max(opts.nextWordId ?? CUSTOM_WORD_ID_START, CUSTOM_WORD_ID_START);
+  let nextEventId = Math.max(opts.nextEventId ?? 1, 1);
 
   const books = tables.books;
   const words = tables.words;
@@ -392,7 +471,7 @@ function importInto(
   };
 
   const bookByName = new Map<string, (typeof books)[number]>();
-  for (const b of books) bookByName.set(b.name, b);
+  for (const b of books) bookByName.set(b.name.trim(), b);
 
   const wordsByLower = new Map<string, Word[]>();
   for (const w of words) {
@@ -424,13 +503,13 @@ function importInto(
   /* ---- books ---- */
   for (const rawBook of arr(payload.books)) {
     if (!isRecord(rawBook)) continue;
-    const rawName = str(rawBook.name);
-    const name = rawName.trim().length === 0 ? '导入词库' : rawName;
+    const trimmedName = str(rawBook.name).trim();
+    const name = trimmedName.length === 0 ? '导入词库' : trimmedName;
     let book = bookByName.get(name);
     if (!book) {
       const created = {
         id: allocBookId(),
-        name: name.trim(),
+        name,
         builtin: false,
         createdAt: now,
       };
@@ -518,6 +597,7 @@ function importInto(
     const wrong = int(raw.wrong, 1);
     const mode = str(raw.mode, 'EN_ZH');
     const lastAt = int(raw.lastAt, now);
+    const streak = Math.max(0, int(raw.streak, 0));
     for (const id of findWordIds(key)) {
       const current = mistakes.get(id);
       mistakes.set(id, {
@@ -525,7 +605,7 @@ function importInto(
         mode,
         wrong: Math.max(current?.wrong ?? 0, wrong),
         lastAt: Math.max(current?.lastAt ?? 0, lastAt),
-        streak: 0,
+        streak: Math.max(current?.streak ?? 0, streak),
       });
       counts.mergedMistakes += 1;
     }
@@ -554,13 +634,15 @@ function importInto(
     if (key.length === 0) continue;
     for (const id of findWordIds(key)) {
       if (reviews.has(id)) continue;
+      const rawEase = num(raw.ease, 2.5);
+      const ease = Number.isFinite(rawEase) && rawEase > 0 ? rawEase : 2.5;
       reviews.set(id, {
         wordId: id,
         level: int(raw.level, 0),
         dueAt: int(raw.dueAt, now),
         lastAt: int(raw.lastAt, now),
         lapses: int(raw.lapses, 0),
-        ease: 2.5,
+        ease,
       });
       counts.mergedReview += 1;
     }
@@ -615,6 +697,52 @@ function importInto(
     }
   }
 
+  /* ---- practiceEvents（v3）---- */
+  const eventSeen = new Set<string>();
+  for (const e of tables.practiceEvents) {
+    eventSeen.add(`${e.wordId}|${e.mode}|${e.correct ? 1 : 0}|${e.elapsedMs}|${e.at}`);
+  }
+  for (const raw of arr(payload.practiceEvents)) {
+    if (!isRecord(raw)) continue;
+    const key = canonicalWord(renames, str(raw.w));
+    if (key.length === 0) continue;
+    const ids = findWordIds(key);
+    if (ids.length === 0) continue;
+    const wordId = ids[0]!;
+    const mode = str(raw.mode, 'EN_ZH');
+    const correct = bool(raw.correct, false);
+    const elapsedMs = Math.max(0, int(raw.elapsedMs, 0));
+    const at = int(raw.at, now);
+    const fingerprint = `${wordId}|${mode}|${correct ? 1 : 0}|${elapsedMs}|${at}`;
+    if (eventSeen.has(fingerprint)) continue;
+    eventSeen.add(fingerprint);
+    tables.practiceEvents.push({
+      id: nextEventId,
+      wordId,
+      mode: mode as PracticeEventRow['mode'],
+      correct,
+      elapsedMs,
+      at,
+    });
+    nextEventId += 1;
+  }
+
+  /* ---- achievements（v3，INSERT OR IGNORE 语义：已有成就保留原解锁时间）---- */
+  const achievementSeen = new Set<string>(tables.achievements.map((a) => a.key));
+  for (const raw of arr(payload.achievements)) {
+    if (!isRecord(raw)) continue;
+    const key = str(raw.key).trim();
+    if (key.length === 0 || achievementSeen.has(key)) continue;
+    achievementSeen.add(key);
+    tables.achievements.push({ key, unlockedAt: int(raw.unlockedAt, now) });
+  }
+
+  /* ---- settings（v3）---- */
+  let settings: SettingsSnapshot | null = null;
+  if (isRecord(payload.settings)) {
+    settings = sanitizeSettings(payload.settings);
+  }
+
   tables.mistakes = Array.from(mistakes.values());
   tables.review = Array.from(reviews.values());
   tables.practiceLog = Array.from(logs.values());
@@ -623,9 +751,11 @@ function importInto(
   const counters = finalizeCounters(tables.books, tables.words, nextBookId, nextWordId);
   return {
     tables,
-    summary: backupImportSummary(counts),
+    summary: backupImportSummary(counts, opts.replace === true),
     nextBookId: counters.nextBookId,
     nextWordId: counters.nextWordId,
+    nextEventId,
+    settings,
   };
 }
 
@@ -658,7 +788,7 @@ export function importBackupPayload(
   return importInto(cloned, payload, renames, opts);
 }
 
-/** 构造覆盖恢复前的清空表（保留内置词库/词并重置 flags/note；清空 5 张进度表；保留成就）。 */
+/** 构造覆盖恢复前的清空表（保留内置词库/词并重置 flags/note；清空进度/事件/成就；自建词库删除）。 */
 function wipedTablesForReplace(tables: DataTables): DataTables {
   const builtinBookIds = new Set<number>();
   for (const b of tables.books) if (b.builtin) builtinBookIds.add(b.id);
@@ -672,7 +802,7 @@ function wipedTablesForReplace(tables: DataTables): DataTables {
     daily: [],
     review: [],
     practiceEvents: [],
-    achievements: tables.achievements.map((a) => ({ ...a })),
+    achievements: [],
   };
 }
 
@@ -688,7 +818,7 @@ export function replaceFromBackupJson(
 ): BackupApplyResult {
   const payload = parseBackupPayload(text);
   const wiped = wipedTablesForReplace(tables);
-  return importInto(wiped, payload, renames, opts);
+  return importInto(wiped, payload, renames, { ...opts, replace: true });
 }
 
 /** 覆盖恢复已解析 payload（内部/测试用）。 */

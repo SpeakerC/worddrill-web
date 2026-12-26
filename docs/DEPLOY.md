@@ -26,7 +26,7 @@
    cd worddrill-web-rebuild
    git init
    git add .
-   git commit -m "WordDrill Web v2.0.0-rc3"
+git commit -m "WordDrill Web v2.0.0-rc5"
    git branch -M main
    git remote add origin https://github.com/<你的用户名>/worddrill-web.git
    git push -u origin main
@@ -112,8 +112,9 @@ npm run verify:gh-pages
 ## 6. 更新发布
 
 - 代码更新推送到 `main` 即自动发布；
-- **若改动静态资源/缓存策略**：修改 `public/sw.js` 顶部的 `VERSION`（当前 `worddrill-web-v2.0.0-rc3-7`），否则已安装用户可能继续命中旧缓存；新版本激活后只清理 `worddrill-web-*` 旧缓存（保留旧版 `worddrill-3.0.0`）；构建会自动生成 `dist/sw-assets.json`（懒加载 chunk 清单），随 `dist/` 一起发布；
-- 若更新内置词库 JSON：已安装用户需在「我的 → 词库管理 → 重新部署内置词库」或等待手动重建；新用户自动使用最新词库。
+- **Service Worker 版本自动注入**：`vite.config.ts` 在构建结束时按 `package.json version` + 构建产物 hash 生成 `worddrill-web-<version>-<hash>` 写入 `dist/sw.js`（当前形如 `worddrill-web-2.0.0-rc5-xxxxxxxx`），无需手动改 `public/sw.js`；新版本激活后只清理 `worddrill-web-*` 旧缓存（保留旧版 `worddrill-3.0.0`）；构建同时生成 `dist/sw-assets.json`（懒加载 chunk 清单）；
+- 若更新内置词库 JSON：同步递增 `store.ts` 的 `BUILTIN_DATA_VERSION` 并在 `word_renames.json` 登记改名/删除；已安装用户下次启动后台自动迁移（保留 ID/进度，失败下次重试），也可在「我的 → 词库管理 → 重新部署内置词库」手动重建；新用户直接使用最新词库；
+- `package-lock.json` 的 `resolved` 统一指向 `https://registry.npmjs.org/`（不使用镜像源）；工作流 `npm ci` 可复现构建；
 
 ## 7. 已知限制（与部署相关）
 
@@ -174,7 +175,7 @@ npm run verify:gh-pages
 
 - [x] `https://speakerc.github.io/worddrill-web/`（302 → `https://wordrill.zzlltt.xyz/`）首屏加载并自动进入 `/#/practice`（2026-12-26 实测）
 - [ ] 刷新任意 `/#/xxx` 路由不 404
-- [x] 两个内置词库计数为 3846 / 4543（线上实测）
+- [x] 两个内置词库计数为 3846 / 4542（rc5 线上实测）
 - [x] Service Workers 显示 activated 且 scope 为自定义域名根 `/`（线上实测；本地 `/worddrill/` 子路径由 `verify:gh-pages` 验证）
 - [ ] 断网刷新可进入练习并作答（首次访问后等待 SW 完成预缓存）
 - [ ] 「我的 → 安装到桌面（PWA）」可安装（Chrome / Edge）

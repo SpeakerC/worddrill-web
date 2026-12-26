@@ -1,7 +1,8 @@
-# WordDrill Web 验收对照（Android v2.0.0-rc3 → Web）
+# WordDrill Web 验收对照（Android v2.0.0-rc5 → Web）
 
 > 状态图例：✅ 已实现并验证 · 🟡 已实现待复核 · ➖ 按设计不做（Web 适配说明）。
 > 最终结果与证据见 `docs/qa-report.md`、`docs/screenshots/`、`docs/playwright-report/`。
+> 审计与 rc4/rc5 同步逐项对照见 [`docs/audit-fixes.md`](audit-fixes.md)。
 
 ## A. 信息架构与页面
 
@@ -28,17 +29,17 @@
 | FLASHCARD | 翻面/例句/短语/笔记；左滑忘/右滑过；**不重练**；**不限步数撤销**；太简单 | `FlashcardDeck` + `PracticeSession`；3D 翻面 + 拖拽 + 按钮 + 键盘；快照回滚 5 表 | ✅ |
 | MIXED | 多题型混出；同词同会话题型稳定 | `QuizEngine.pickMixed` 基于 word.id 稳定哈希；TTS/rich 过滤 | ✅ |
 | CONFUSABLE | 形近词 4 选 1；答错双词对比 | `Confuse` + `ConfusableComparisonCard`（LCS 标亮） | ✅ |
-| PHRASE_DISTINCTION | 60 组/240 条；同族 4 选 1；答后全组对比+点读；不自动读答案 | `SpecialPracticeLoader` + `PhraseFamilyCard`；自动 TTS 排除该模式 | ✅ |
-| RARE_MEANING | 207 条；4 选 1；排除 common 干扰；答后常见义 vs 僻义 | `SpecialPracticeLoader` + `RareMeaningComparisonCard` | ✅ |
+| PHRASE_DISTINCTION | 60 组/240 条；同族 4 选 1；答后全组对比+点读；不自动读答案；始终合成负 ID | `SpecialPracticeLoader` + `PhraseFamilyCard`；自动 TTS 排除该模式；F-03 修复 | ✅ |
+| RARE_MEANING | 207 条；4 选 1；排除 common 干扰；答后常见义 vs 僻义；始终合成负 ID | `SpecialPracticeLoader` + `RareMeaningComparisonCard`；F-03 修复 | ✅ |
 | EN_ZH | 4 选 1 | `QuizEngine` + 选项卡 | ✅ |
-| ZH_EN | 4 选 1 | 同上 | ✅ |
+| ZH_EN | 4 选 1；同义干扰项排除；答前不显示音标/不朗读 | `QuizEngine` + `QuizBody`（F-01/F-14） | ✅ |
 | LISTEN_ZH | 听音选义（TTS） | 自动/点击朗读；无 TTS 时模式禁用 | ✅ |
 | ZH_EN_SPELL | 中文拼英文；诊断/提示 | 首字母提示 + 错拼诊断（编辑距离/连字/双写等） | ✅ |
 | LISTEN_SPELL | 听音拼写（TTS） | 同上 | ✅ |
-| EX_SPELL | 例句填词；自建词库缺少数据禁用 | `blankExample`；`allowRichModes` | ✅ |
-| FORM | 过去式/名词复数；自建词库禁用 | `WordForms` | ✅ |
+| EX_SPELL | 例句填词；自建词库缺少数据禁用；答前不显示音标/不朗读 | `blankExample`；`allowRichModes`；F-01 | ✅ |
+| FORM | 过去式/名词复数；备选形 accept；自建词库禁用 | `WordForms`（rc5 补全 + F-02） | ✅ |
 
-## C. v2.0.0-rc3 关键行为
+## C. v2.0.0-rc5 关键行为
 
 | 规则 | 验证点 | 状态 |
 | --- | --- | --- |
@@ -47,8 +48,13 @@
 | 闪卡连续撤销不限步数、含太简单、完整回滚 | 单元测试（snapshot 恢复 5 表 + event）、E2E 连续撤销 | ✅ |
 | 撤销不跨结算页 | 结算后无撤销按钮；控制器清空栈 | ✅ |
 | KnownBehavior 三档 | 单元测试 + 设置持久化 + E2E 切换 | ✅ |
-| 词组/僻义独立题库；负数合成 ID 仅记 daily，不写 words/review/mistakes/practice_log；不显示星标/笔记 | 单元测试 + 控制器 + UI | ✅ |
-| 匹配当前词库同名（归一化小写）复用 wordId | `wordsByNorm` + `normalizeWord`；单测 | ✅ |
+| 词组/僻义独立题库；**始终**负数合成 ID，仅记 daily 与练习事件，不写 words/review/mistakes/practice_log；不显示星标/笔记；不参与错题重练 | 单元测试 + 控制器 + E2E（F-03/F-12） | ✅ |
+| 透题防护：ZH_EN / CONFUSABLE / EX_SPELL / PHRASE_DISTINCTION 答前不自动朗读、不显示音标与朗读按钮，答后恢复 | 单测 + E2E（F-01） | ✅ |
+| 词组辨析 / 熟词僻义不再复用母词 ID（即使母词存在也不复用） | 单测（合成负 ID 表达式） | ✅ |
+| 出题顺序：随机 / 词库序 / 字母 A→Z；A–Z 首字母筛选 + 可用词数 | 单测（pickWords/letterCounts/filterQuizWordIds）+ E2E | ✅ |
+| 首页「编辑精选」自定义模式与顺序（≥1，可恢复默认） | 单测（settings sanitize）+ E2E | ✅ |
+| 内置词库迁移 v2：acut→acute 保留 ID/进度、cigaret 删除并清进度、错误例句替换 | `migration.test.ts` + `redeployBuiltinBooks` | ✅ |
+| 备份 v3：ease / streak / practiceEvents / achievements / settings 往返；兼容 v1/v2 | `backup.test.ts` + `store.test.ts` + E2E | ✅ |
 | 每日学习包去重（due→mistakes→fresh） | selectors 单测 | ✅ |
 | 错题连对 2 次自动移出 | 状态测试 | ✅ |
 | 3 秒内答对计秒答 | `QuizEngine.isFast` + 成就 | ✅ |
@@ -129,8 +135,8 @@
 
 ## I. 验收证据清单
 
-- [x] `npm run typecheck` 通过（2026-12-26，0 error）
-- [x] `npm test` 全部通过：**262 / 262**（18 文件；domain 145 + data 37 + session 55 + ui-secondary 25）
+- [x] `npm run typecheck` 通过（2026-12-27，0 error）
+- [x] `npm test` 全部通过：**283 / 283**（21 文件）
 - [x] `npm run build` 通过（首屏 JS 398 KB / gzip 129 KB；首屏 CSS 64 KB / gzip 15 KB；懒加载 chunk 按需；`dist/` ~5.35 MB 含旧版）
 - [x] `npm run test:e2e` 通过：**desktop 19 + mobile 7 = 26 passed**（12 个桌面专用用例在移动端 skip；0 failed）
 - [x] 截图：58 张，覆盖练习 / 复习 / 词库 + 详情 / 闪卡 / 选择题 + 反馈 / 结算 / 我的 / 报告 + 分享图 / 成就 / 导入 + 预览 / 错题本 / 已学 / 星标 / 屏蔽 / 移动端 / **旧版 web-3.0 + 我的旧版入口 + 升级迁移**；见 `docs/visual-review.md`

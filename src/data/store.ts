@@ -94,6 +94,48 @@ const META_NEXT_WORD_ID = 'next_word_id';
 const META_NEXT_EVENT_ID = 'next_event_id';
 const META_AUTO_BACKUP = 'auto_backup';
 
+/**
+ * 内置词库数据版本（对齐 Android `WordlistMigration.VERSION`，rc5 = 2）：
+ * rc5 词库勘误（accuse/statue/acute/abortion/... 与 cet4 680 处修正、清理 cigaret）后，
+ * 已有 rc3 数据的浏览器在启动时后台重建内置词库（保留旧词 ID/进度，按词形映射更新）。
+ */
+const BUILTIN_DATA_VERSION = 2;
+const BUILTIN_DATA_VERSION_KEY = 'worddrill-web-builtin-data-version';
+
+function getBuiltinDataVersion(): number {
+  try {
+    if (typeof localStorage === 'undefined') return 0;
+    const raw = localStorage.getItem(BUILTIN_DATA_VERSION_KEY);
+    const n = raw === null ? 0 : Number.parseInt(raw, 10);
+    return Number.isFinite(n) ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function markBuiltinDataVersion(version: number = BUILTIN_DATA_VERSION): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(BUILTIN_DATA_VERSION_KEY, String(version));
+    }
+  } catch {
+    /* 隐私模式写不进去：下次启动会再检查/重建，结果幂等 */
+  }
+}
+
+/** 判断示例是否损坏（中英反转/双语皆中文/缺失），用于重建内置词库时用新数据替换旧例句。 */
+function isBrokenExample(raw: string): boolean {
+  const parts = raw.split('||');
+  if (parts.length !== 2) return false;
+  const en = parts[0]!.trim();
+  const zh = parts[1]!.trim();
+  if (en.length === 0 || zh.length === 0) return true;
+  if (en === zh) return true;
+  const enHasCjk = /[\u4e00-\u9fff]/.test(en);
+  const zhLatinCount = (zh.match(/[a-zA-Z]/g) ?? []).length;
+  return enHasCjk && zhLatinCount >= 8;
+}
+
 const BUILTIN_BOOKS = [
   { id: 1, name: '高中 3500 词', startId: 1 },
   { id: 2, name: '大学英语四级', startId: 10001 },
@@ -862,7 +904,8 @@ export async function redeployBuiltinBooks(): Promise<string> {
           word: entry.word,
           pos: entry.pos,
           meaning: entry.meaning,
-          example: source.example !== '' ? source.example : entry.ex,
+          // 旧例句损坏（中英反转/双语皆中文/缺失）时用新词表例句替换（对齐 Android WordlistMigration v2）。
+          example: source.example !== '' && !isBrokenExample(source.example) ? source.example : entry.ex,
           phoneticUs: entry.us !== '' ? entry.us : source.phoneticUs,
           phoneticUk: entry.uk !== '' ? entry.uk : source.phoneticUk,
           phrases: entry.ph !== '' ? entry.ph : source.phrases,
@@ -936,7 +979,18 @@ export async function redeployBuiltinBooks(): Promise<string> {
   };
   const ok = await commit(ops);
   if (!ok) return '重建内置词库失败：本地保存失败，数据已恢复';
+  markBuiltinDataVersion(BUILTIN_DATA_VERSION);
   return `内置词库已重建：沿用 ${reused} 条、改名 ${renamed} 条、新增 ${inserted} 条、删除 ${removed} 条`;
+}
+
+/**
+ * 内置词库数据版本迁移（rc3 → rc5）：仅当本地记录的词库数据版本低于当前版本时重建。
+ * 返回重建总结；无需迁移或失败时返回 null（失败不更新版本号，下次启动重试）。
+ */
+export async function migrateBuiltinDataIfNeeded(): Promise<string | null> {
+  if (getBuiltinDataVersion() >= BUILTIN_DATA_VERSION) return null;
+  const summary = await redeployBuiltinBooks();
+  return summary.startsWith('内置词库已重建') ? summary : null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1268,67 +1322,107 @@ export async function checkAchievements(): Promise<AchievementDef[]> {
 /** 导出备份 JSON（等待排队写入完成，再基于当前内存真相序列化；供下载）。 */
 export async function exportBackup(): Promise<string> {
   await waitForWrites();
-  return exportBackupJson(state, Date.now());
+  return exportBackupJson(state, Date.now(), state.settings);
+}
+
+/**
+ * 备份/恢复携带的设置在提交成功后应用（F-06/F-17）：
+ * - 校验 selectedBookId 是否存在于导入后的词库；不存在则回退当前选择或首个词库；
+ * - 写入 state + localStorage，并立即应用主题。
+ */
+function applyImportedSettings(restored: SettingsSnapshot | null, books: readonly BookRow[]): void {
+  const sorted = books.slice().sort(compareBooks);
+  let base: SettingsSnapshot;
+  if (restored) {
+    base = restored;
+  } else {
+    base = state.settings;
+  }
+  let selectedId = base.selectedBookId;
+  if (!sorted.some((b) => b.id === selectedId)) {
+    selectedId = sorted.some((b) => b.id === state.settings.selectedBookId)
+      ? state.settings.selectedBookId
+      : (sorted[0]?.id ?? -1);
+  }
+  const nextSettings: SettingsSnapshot = { ...base, selectedBookId: selectedId };
+  state = { ...state, settings: nextSettings };
+  saveSettings(nextSettings);
+  applyThemeSettings(nextSettings.themeMode, nextSettings.colorPalette);
+  emit();
 }
 
 /** 合并导入备份（保留现有数据，按文本合并）；返回 Android 总结文案。失败抛中文错误。 */
 export async function importBackup(text: string): Promise<string> {
   await waitForWrites();
+  const prevBookId = nextBookId;
+  const prevWordId = nextWordId;
+  const prevEventId = nextEventId;
   let result: BackupApplyResult;
   try {
     result = importBackupJson(state, text, state.renames, {
       now: Date.now(),
       nextBookId,
       nextWordId,
+      nextEventId,
     });
   } catch (error) {
     throw error instanceof Error ? error : new Error(String(error));
   }
-  nextBookId = result.nextBookId;
-  nextWordId = result.nextWordId;
   const ops = diffTables(state, result.tables);
   ops.meta = {
     puts: [
-      { key: META_NEXT_BOOK_ID, value: nextBookId },
-      { key: META_NEXT_WORD_ID, value: nextWordId },
+      { key: META_NEXT_BOOK_ID, value: result.nextBookId },
+      { key: META_NEXT_WORD_ID, value: result.nextWordId },
+      { key: META_NEXT_EVENT_ID, value: result.nextEventId },
     ],
   };
   const ok = await commit(ops);
-  if (!ok) throw new Error('本地保存失败，已恢复原数据');
+  if (!ok) {
+    nextBookId = prevBookId;
+    nextWordId = prevWordId;
+    nextEventId = prevEventId;
+    throw new Error('本地保存失败，已恢复原数据');
+  }
+  nextBookId = result.nextBookId;
+  nextWordId = result.nextWordId;
+  nextEventId = result.nextEventId;
+  if (result.settings) applyImportedSettings(result.settings, result.tables.books);
   return result.summary;
 }
 
 /** 覆盖恢复备份（清空进度/自建词库后导入）；返回 Android 总结文案。失败抛中文错误。 */
 export async function replaceFromBackup(text: string): Promise<string> {
   await waitForWrites();
+  const prevBookId = nextBookId;
+  const prevWordId = nextWordId;
+  const prevEventId = nextEventId;
   const result = replaceFromBackupJson(state, text, state.renames, {
     now: Date.now(),
     nextBookId,
     nextWordId,
+    nextEventId,
   });
-  nextBookId = result.nextBookId;
-  nextWordId = result.nextWordId;
-
-  // 当前选中的自建词库被覆盖删除时，回退到排序后的第一个内置词库
-  if (!result.tables.books.some((b) => b.id === state.settings.selectedBookId)) {
-    const fallback = result.tables.books.slice().sort(compareBooks)[0];
-    const nextSettings: SettingsSnapshot = {
-      ...state.settings,
-      selectedBookId: fallback ? fallback.id : -1,
-    };
-    state = { ...state, settings: nextSettings };
-    saveSettings(nextSettings);
-  }
 
   const ops = diffTables(state, result.tables);
   ops.meta = {
     puts: [
-      { key: META_NEXT_BOOK_ID, value: nextBookId },
-      { key: META_NEXT_WORD_ID, value: nextWordId },
+      { key: META_NEXT_BOOK_ID, value: result.nextBookId },
+      { key: META_NEXT_WORD_ID, value: result.nextWordId },
+      { key: META_NEXT_EVENT_ID, value: result.nextEventId },
     ],
   };
   const ok = await commit(ops);
-  if (!ok) throw new Error('本地保存失败，已恢复原数据');
+  if (!ok) {
+    nextBookId = prevBookId;
+    nextWordId = prevWordId;
+    nextEventId = prevEventId;
+    throw new Error('本地保存失败，已恢复原数据');
+  }
+  nextBookId = result.nextBookId;
+  nextWordId = result.nextWordId;
+  nextEventId = result.nextEventId;
+  // 恢复备份携带的设置；无设置（v2 备份）时校正当前选中词库（自建词库可能已被覆盖删除）。
+  applyImportedSettings(result.settings, result.tables.books);
   return result.summary;
 }
 
@@ -1395,7 +1489,7 @@ export async function takeSnapshotNow(): Promise<boolean> {
   try {
     await waitForWrites();
     const now = Date.now();
-    const json = exportBackupJson(state, now);
+    const json = exportBackupJson(state, now, state.settings);
     const prev = await readAutoBackup();
     const next = appendAutoBackupItem(prev, json, now, state.settings.backupKeepCount);
     await enqueueWrite({ meta: { puts: [{ key: META_AUTO_BACKUP, value: next }] } });
@@ -1657,7 +1751,7 @@ async function doInit(): Promise<void> {
   let mergedAutoMeta = autoMeta;
   if (shouldAutoSnapshot) {
     try {
-      const json = exportBackupJson(currentTables, now);
+      const json = exportBackupJson(currentTables, now, settings);
       mergedAutoMeta = appendAutoBackupItem(autoMeta, json, now, settings.backupKeepCount);
       autoSnapshotWritten = true;
     } catch (error) {
@@ -1723,7 +1817,25 @@ async function doInit(): Promise<void> {
     notice: bootNotice ? makeNotice(bootNotice) : null,
   };
   markSeededFlag(true);
+  const seededNow = seedWords.length > 0;
+  // 测试注入资产或本次刚 seed：数据即当前版本；否则检查是否需后台重建（rc3 → rc5 词库勘误）。
+  if (seededNow || testAssets !== null) markBuiltinDataVersion(BUILTIN_DATA_VERSION);
+  const hasBuiltinRows = mergedWords.some((w) => BUILTIN_BOOKS.some((b) => b.id === w.bookId));
+  const needsBuiltinMigration =
+    !seededNow &&
+    !deferBook2 &&
+    testAssets === null &&
+    hasBuiltinRows &&
+    getBuiltinDataVersion() < BUILTIN_DATA_VERSION;
   emit();
+
+  // 已有 rc3 内置数据升级到 rc5：后台按词形映射重建（保留旧词 ID 与进度；失败下次启动重试）。
+  if (needsBuiltinMigration) {
+    void (async () => {
+      const summary = await migrateBuiltinDataIfNeeded();
+      if (summary) setNotice(`内置词库已更新：${summary}`);
+    })();
+  }
 
   // 首访：四级词表在后台加载并 seed（不阻塞首屏；弱网失败自动重试，联网后也会再试）。
   if (deferBook2) {

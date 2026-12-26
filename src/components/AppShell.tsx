@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { APP_VERSION } from '../domain';
 import { useAppState, clearNotice, setThemeMode } from '../data/store';
 import { Icon, type IconName } from './icons';
 import { Toast } from './ui';
@@ -121,7 +122,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Icon name="palette" size={18} aria-hidden />
             </button>
             <span className="rail-version" aria-hidden>
-              v2.0.0-rc3 · WEB
+              v{APP_VERSION} · WEB
             </span>
           </div>
         </aside>
@@ -132,7 +133,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {showDock ? (
-        <div className="dock-wrap">
+        <>
+          <button
+            type="button"
+            className="dock-theme-btn"
+            onClick={toggleTheme}
+            aria-label={isDark ? '切换到浅色外观' : '切换到深色外观'}
+            title={isDark ? '切换到浅色外观' : '切换到深色外观'}
+          >
+            <Icon name="palette" size={18} aria-hidden />
+          </button>
+          <div className="dock-wrap">
           <nav className="dock" aria-label="主导航">
             {SHELL_TABS.map((tab) => {
               const active = tab.path === activePath;
@@ -153,7 +164,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-        </div>
+          </div>
+        </>
       ) : null}
 
       {notice ? <Toast message={notice.message} /> : null}

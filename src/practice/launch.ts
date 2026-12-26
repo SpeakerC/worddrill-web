@@ -1,5 +1,5 @@
 import type { NavigateFunction } from 'react-router-dom';
-import type { PracticeMode, WordFilter } from '../domain/models';
+import type { PracticeMode, PracticeOrder, WordFilter } from '../domain/models';
 
 /** 练习启动协议：与 Android `PracticeLaunch` 一一对应。 */
 export type PracticeLaunch =
@@ -12,6 +12,10 @@ export type PracticeLaunch =
       endOrd: number;
       allowRepeat: boolean;
       filter?: WordFilter;
+      /** 出题顺序（rc5）；缺省随机。 */
+      order?: PracticeOrder;
+      /** 字母序模式下限定的首字母（A–Z，可空=全部）。 */
+      startLetter?: string | null;
     }
   | {
       type: 'dailyPack';
@@ -28,6 +32,8 @@ export type PracticeLaunch =
       type: 'specificWords';
       wordIds: number[];
       mode: PracticeMode;
+      /** 快速组卷按词库序/字母序出题时保持给定顺序（不重新洗牌）。 */
+      preserveOrder?: boolean;
     };
 
 export const PENDING_LAUNCH_KEY = 'worddrill-web-pending-launch';

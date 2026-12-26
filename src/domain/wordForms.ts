@@ -8,9 +8,70 @@ import type { Word } from './models';
 export interface FormQuestion {
   label: string;
   answer: string;
+  /** 可接受的备选答案（如 burnt / burned），对齐 Android rc5 `FormQuestion.accept`。 */
+  accept: string[];
 }
 
+/** 不规则过去式的可接受备选形（rc5 新增，解决 burnt/burned、learnt/learned 等双形）。 */
+export const IRREGULAR_PAST_ALT: Readonly<Record<string, readonly string[]>> = {
+  awake: ['awaked'],
+  be: ['were'],
+  burn: ['burned'],
+  forbid: ['forbad'],
+  kneel: ['kneeled'],
+  knit: ['knit'],
+  lean: ['leant'],
+  leap: ['leapt'],
+  learn: ['learned'],
+  light: ['lighted'],
+  quit: ['quitted'],
+  shrink: ['shrunk'],
+  smell: ['smelt'],
+  spell: ['spelt'],
+  spill: ['spilt'],
+  spit: ['spit'],
+  spoil: ['spoilt'],
+  spring: ['sprung'],
+  thrive: ['throve'],
+  weave: ['weaved'],
+};
+
+/** 多音节、末尾重读闭音节动词（需双写尾辅音；Android rc5 显式集合）。 */
+export const STRESS_FINAL_DOUBLING: ReadonlySet<string> = new Set([
+  'admit',
+  'commit',
+  'compel',
+  'confer',
+  'control',
+  'defer',
+  'deter',
+  'emit',
+  'equip',
+  'excel',
+  'expel',
+  'fulfil',
+  'incur',
+  'infer',
+  'occur',
+  'omit',
+  'patrol',
+  'permit',
+  'prefer',
+  'propel',
+  'rebel',
+  'recur',
+  'refer',
+  'regret',
+  'remit',
+  'repel',
+  'submit',
+  'transfer',
+  'transmit',
+]);
+
 export const IRREGULAR_PAST: Readonly<Record<string, string>> = {
+  arise: 'arose',
+  awake: 'awoke',
   be: 'was',
   bear: 'bore',
   beat: 'beat',
@@ -23,10 +84,12 @@ export const IRREGULAR_PAST: Readonly<Record<string, string>> = {
   build: 'built',
   burn: 'burnt',
   buy: 'bought',
+  cast: 'cast',
   catch: 'caught',
   choose: 'chose',
   come: 'came',
   cost: 'cost',
+  creep: 'crept',
   cut: 'cut',
   deal: 'dealt',
   dig: 'dug',
@@ -41,12 +104,15 @@ export const IRREGULAR_PAST: Readonly<Record<string, string>> = {
   fight: 'fought',
   find: 'found',
   fly: 'flew',
+  forbid: 'forbade',
+  foresee: 'foresaw',
   forget: 'forgot',
   forgive: 'forgave',
   freeze: 'froze',
   get: 'got',
   give: 'gave',
   go: 'went',
+  grind: 'ground',
   grow: 'grew',
   hang: 'hung',
   have: 'had',
@@ -56,9 +122,13 @@ export const IRREGULAR_PAST: Readonly<Record<string, string>> = {
   hold: 'held',
   hurt: 'hurt',
   keep: 'kept',
+  kneel: 'knelt',
+  knit: 'knitted',
   know: 'knew',
   lay: 'laid',
   lead: 'led',
+  lean: 'leaned',
+  leap: 'leaped',
   learn: 'learnt',
   leave: 'left',
   lend: 'lent',
@@ -69,9 +139,17 @@ export const IRREGULAR_PAST: Readonly<Record<string, string>> = {
   make: 'made',
   mean: 'meant',
   meet: 'met',
+  mislead: 'misled',
+  overcome: 'overcame',
+  overtake: 'overtook',
   pay: 'paid',
+  prove: 'proved',
   put: 'put',
+  quit: 'quit',
   read: 'read',
+  rebuild: 'rebuilt',
+  rewrite: 'rewrote',
+  rid: 'rid',
   ride: 'rode',
   ring: 'rang',
   rise: 'rose',
@@ -82,34 +160,62 @@ export const IRREGULAR_PAST: Readonly<Record<string, string>> = {
   sell: 'sold',
   send: 'sent',
   set: 'set',
+  sew: 'sewed',
   shake: 'shook',
+  shed: 'shed',
   shine: 'shone',
   shoot: 'shot',
   show: 'showed',
+  shrink: 'shrank',
   shut: 'shut',
   sing: 'sang',
   sink: 'sank',
   sit: 'sat',
   sleep: 'slept',
+  slide: 'slid',
+  smell: 'smelled',
+  sow: 'sowed',
   speak: 'spoke',
+  spell: 'spelled',
   spend: 'spent',
+  spill: 'spilled',
+  spin: 'spun',
+  spit: 'spat',
   split: 'split',
+  spoil: 'spoiled',
   spread: 'spread',
+  spring: 'sprang',
   stand: 'stood',
   steal: 'stole',
   stick: 'stuck',
+  sting: 'stung',
   strike: 'struck',
+  swear: 'swore',
+  sweep: 'swept',
+  swell: 'swelled',
   swim: 'swam',
+  swing: 'swung',
   take: 'took',
   teach: 'taught',
   tear: 'tore',
   tell: 'told',
   think: 'thought',
   throw: 'threw',
+  thrust: 'thrust',
+  thrive: 'thrived',
+  undergo: 'underwent',
+  undertake: 'undertook',
+  undo: 'undid',
   understand: 'understood',
+  upset: 'upset',
   wake: 'woke',
   wear: 'wore',
+  weave: 'wove',
+  weep: 'wept',
   win: 'won',
+  wind: 'wound',
+  withdraw: 'withdrew',
+  withstand: 'withstood',
   write: 'wrote',
 };
 
@@ -183,14 +289,18 @@ export const WordForms = {
   questionFor(word: Word): FormQuestion | null {
     const base = word.word.trim().toLowerCase();
     if (base.length === 0 || !allLetters(base)) return null;
-    const pos = word.pos.trim().toLowerCase();
-    if (pos.startsWith('v')) {
+    const posTokens = new Set(word.pos.toLowerCase().match(/[a-z]+/g) ?? []);
+    const isVerb = posTokens.has('v') || posTokens.has('vt') || posTokens.has('vi');
+    const isNoun = posTokens.has('n');
+    if (isVerb) {
       const past = WordForms.pastForm(base);
-      return past === null ? null : { label: '过去式', answer: past };
+      if (past !== null) {
+        return { label: '过去式', answer: past, accept: [...(IRREGULAR_PAST_ALT[base] ?? [])] };
+      }
     }
-    if (pos.startsWith('n')) {
+    if (isNoun) {
       const plural = IRREGULAR_PLURAL[base];
-      return plural === undefined ? null : { label: '复数', answer: plural };
+      if (plural !== undefined) return { label: '复数', answer: plural, accept: [] };
     }
     return null;
   },
@@ -208,7 +318,8 @@ export const WordForms = {
     if (base.endsWith('y') && !isVowel(base[base.length - 2]!)) {
       return `${base.slice(0, -1)}ied`;
     }
-    if (isDoubling(base)) return `${base}${base[base.length - 1]}ed`;
+    if (base.endsWith('ic')) return `${base}ked`;
+    if (STRESS_FINAL_DOUBLING.has(base) || isDoubling(base)) return `${base}${base[base.length - 1]}ed`;
     return `${base}ed`;
   },
 };

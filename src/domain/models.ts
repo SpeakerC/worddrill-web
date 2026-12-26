@@ -101,7 +101,7 @@ export const PRACTICE_MODE_META = {
   },
   CONFUSABLE: {
     label: '易混词辨析',
-    subtitle: '专练形近易混词，答错弹出双词对比',
+    subtitle: '看中文释义，从 4 个形近易混词中选出正确英文；答错弹出双词对比',
     shortHint: '双词对比 · 专克形近词',
     group: 'CHOICE',
     needsTts: false,
@@ -118,7 +118,7 @@ export const PRACTICE_MODE_META = {
   RARE_MEANING: {
     label: '熟词僻义',
     subtitle: '结合例句专考高频熟词的不常见释义',
-    shortHint: '语境选义 · 熟词生义',
+    shortHint: '语境选义 · 熟词僻义',
     group: 'CHOICE',
     needsTts: false,
     icon: 'grade',
@@ -181,7 +181,7 @@ export const PRACTICE_MODE_META = {
   },
   MIXED: {
     label: '混合题型',
-    subtitle: '多种题型混着来，同一个词每次都是同一题',
+    subtitle: '多种题型混着来，同一个词固定对应同一题型',
     shortHint: '多题型 · 综合训练',
     group: 'FEATURED',
     needsTts: false,
@@ -254,10 +254,19 @@ export const QUIZ_SOURCE_SCOPE_META: Record<QuizSourceScope, { label: string }> 
   UNLEARNED: { label: '仅未学新词' },
   STARRED: { label: '仅星标' },
   MISTAKES_ALL: { label: '全部错题' },
-  MISTAKES_7D: { label: '近7天错题' },
-  DIFFICULT: { label: '难词低熟练' },
+  MISTAKES_7D: { label: '近 7 天错题' },
+  DIFFICULT: { label: '低熟练难词' },
   WITH_NOTE: { label: '带助记笔记' },
   ALL: { label: '整本词库' },
+};
+
+/** 出题顺序（对齐 Android `PracticeOrder`，rc5 新增）。 */
+export const PRACTICE_ORDERS = ['SHUFFLE', 'BOOK', 'ALPHABET'] as const;
+export type PracticeOrder = (typeof PRACTICE_ORDERS)[number];
+export const PRACTICE_ORDER_META: Record<PracticeOrder, { label: string }> = {
+  SHUFFLE: { label: '随机' },
+  BOOK: { label: '词库序' },
+  ALPHABET: { label: '字母 A→Z' },
 };
 
 export const MISTAKE_SORTS = ['RECENT', 'WRONG', 'DUE', 'ALPHABET'] as const;
@@ -548,7 +557,7 @@ export interface CustomQuizFilter {
   source: QuizSourceScope;
   excludeKnown: boolean;
   posFilter: string;
-  shuffleOrder: boolean;
+  order: PracticeOrder;
   limit: number;
 }
 
@@ -589,6 +598,10 @@ export interface SettingsSnapshot {
   backupIntervalHours: number;
   backupKeepCount: number;
   knownBehavior: KnownBehavior;
+  /** 首页/练习页出题顺序（rc5）。 */
+  practiceOrder: PracticeOrder;
+  /** 首页「精选」模式自定义列表（rc5）。 */
+  featuredModes: PracticeMode[];
 }
 
 export const SMART_PARSE_URL =
@@ -617,6 +630,8 @@ export const SETTINGS_DEFAULTS: SettingsSnapshot = {
   backupIntervalHours: 6,
   backupKeepCount: 3,
   knownBehavior: 'ENTER_REVIEW',
+  practiceOrder: 'SHUFFLE',
+  featuredModes: [...FEATURED_MODES],
 };
 
 export const SPEECH_RATES = [0.75, 1.0, 1.25] as const;
@@ -627,7 +642,7 @@ export const COUNT_PRESETS = [10, 20, 30, 50] as const;
 export const LIMIT_PRESETS = [10, 20, 30, 50, 100] as const;
 export const REMINDER_HOURS = [8, 12, 18, 20, 21, 22] as const;
 export const BACKUP_RANGE = { minKeep: 1, maxKeep: 50, maxIntervalHours: 168 } as const;
-export const APP_VERSION = '2.0.0-rc3';
+export const APP_VERSION = '2.0.0-rc5';
 export const APP_NAME = 'WordDrill 单词练习';
 
 /* ------------------------------------------------------------------ */

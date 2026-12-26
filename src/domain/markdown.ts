@@ -32,12 +32,20 @@ function clean(cell: string): string {
 }
 
 function isHeader(cells: readonly string[]): boolean {
-  const joined = cells.join('');
-  return joined.includes('英文') && (joined.includes('汉语') || joined.includes('中文'));
+  const joined = cells.join('').toLowerCase();
+  const hasWordCol =
+    joined.includes('英文') || joined.includes('单词') || joined.includes('词汇') || joined.includes('word');
+  const hasMeaningCol =
+    joined.includes('汉语') ||
+    joined.includes('中文') ||
+    joined.includes('释义') ||
+    joined.includes('翻译') ||
+    joined.includes('meaning');
+  return hasWordCol && hasMeaningCol;
 }
 
 function isValidWord(word: string): boolean {
-  return word.trim().length > 0 && /\p{L}/u.test(word) && !word.includes('|');
+  return word.trim().length > 0 && /[a-zA-Z]/.test(word) && !word.includes('|');
 }
 
 export const VocabMarkdownParser = {

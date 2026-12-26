@@ -69,17 +69,33 @@ describe('VocabMarkdownParser (ported VocabMarkdownParserTest + edge cases)', ()
     const md =
       'some notes\r\n' +
       '| 英文 | 汉语 |\r\n' +
-      '| **`word`** | `释义` |\r\n' +
+      '| **`vocab`** | `释义` |\r\n' +
       '| `**nested**` | x |\r\n' +
       '| plain | 普通 |\r\n' +
       'not a table row\r\n';
     const parsed = VocabMarkdownParser.parse(md);
     expect(parsed).toEqual([
-      { word: 'word', pos: '', meaning: '释义' },
-      // clean() removes ** then ` (in that order), so "`**nested**`" keeps its ** markers.
-      // isValidWord only requires at least one letter, so the entry is kept (Kotlin parity).
+      { word: 'vocab', pos: '', meaning: '释义' },
+      // rc5：isValidWord 要求含英文字母，清理后仍带 ** 的 `**nested**` 仍含字母，保留；
+      // 纯中文/符号词头会被拒绝（见下方用例）。
       { word: '**nested**', pos: '', meaning: 'x' },
       { word: 'plain', pos: '', meaning: '普通' },
+    ]);
+  });
+
+  it('rc5：表头识别支持 单词/词汇/word + 释义/翻译/meaning；纯中文词头被拒绝', () => {
+    const md = [
+      '| 单词 | 释义 |',
+      '| --- | --- |',
+      '| apple | 苹果 |',
+      '| 香蕉 | 香蕉 |',
+      '| word | meaning |',
+      '| --- | --- |',
+      '| book | 书 |',
+    ].join('\n');
+    expect(VocabMarkdownParser.parse(md)).toEqual([
+      { word: 'apple', pos: '', meaning: '苹果' },
+      { word: 'book', pos: '', meaning: '书' },
     ]);
   });
 

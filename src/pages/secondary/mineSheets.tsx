@@ -321,8 +321,9 @@ export function MineSheets({ sheet, setSheet, docs, ttsDiag }: MineSheetsProps) 
         open
         onClose={close}
         title="隐私政策"
-        subtitle="数据保存在本机，不收集个人信息"
+        subtitle="Web / PWA 版 · 数据保存在本机，不收集个人信息"
         body={docs?.privacyMd?.trim() || PRIVACY_FALLBACK}
+        markdown
       />
     );
   }
@@ -333,8 +334,9 @@ export function MineSheets({ sheet, setSheet, docs, ttsDiag }: MineSheetsProps) 
         open
         onClose={close}
         title="开放源代码许可"
-        subtitle="GNU General Public License v3.0"
+        subtitle="GNU General Public License v3.0 · Web 版组件与字体"
         body={docs?.licenseMd?.trim() || LICENSE_FALLBACK}
+        markdown
       />
     );
   }
@@ -731,7 +733,7 @@ function ClearLogConfirmSheet({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="清空练习记录？"
-      message="清空后所有单词计为未练习，星标与错题保留。复习排期与答题统计将一并清空；此操作不可撤销，建议先导出一份 JSON 备份。"
+      message="清空后，所有单词的练习次数与最近练习时间将清零（每日学习包会重新抽取新词）；星标、错题、复习排期、打卡统计与成就保留。此操作不可撤销，建议先导出一份 JSON 备份。"
       confirmLabel="确认清空"
       destructive
       loading={busy}

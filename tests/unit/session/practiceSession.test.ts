@@ -31,6 +31,7 @@ import {
   canUndoSession,
   initialSessionState,
   isSyntheticWordId,
+  revealsAnswerBeforeAnswer,
   sessionCounterText,
   sessionProgress,
   type SessionActions,
@@ -846,7 +847,7 @@ describe('PracticeSession · flashcard & undo', () => {
     // 移除 index 2 后，原 index 3 前移到 2，下一题即 index 2
     expect(h.session.getState().currentIndex).toBe(2);
     expect(h.session.getState().undoCount).toBe(3);
-    expect(h.session.getState().snackMessage).toBe(`「${w2.word}」已标记为掌握，可点左上撤销`);
+    expect(h.session.getState().snackMessage).toBe(`「${w2.word}」已标记为掌握，可点右上撤销`);
     expect(h.actions.log.knownSnapshot).toEqual([{ wordId: w2.id, known: true }]);
     expect(h.actions.log.restore).toHaveLength(0);
 
@@ -1146,25 +1147,31 @@ describe('PracticeSession · phrase distinction & rare meaning', () => {
     expect(h.session.getState().currentIndex).toBe(1);
   });
 
-  it('phrase: reuses matching positive word ID from the book and respects target book words', async () => {
-    // 两个词组 head 都在词库中 → 任意抽到的题目都复用正 ID
+  it('phrase: always uses synthetic negative IDs (never pollutes mother words) even when head exists in book', async () => {
+    // 两个词组 head 都在词库中；审计 F-03：仍必须使用合成负 ID，错题/复习不会写到 turn/make 上。
     const bookWords = [word(1, 'turn', '转动', { pos: 'v.' }), word(2, 'make', '制作', { pos: 'v.' })];
     const h = harness({ words: bookWords });
     await h.session.start(standard('PHRASE_DISTINCTION', 2, { bookId: 1 }));
     const st = h.session.getState();
-    expect(st.currentItem!.word.id).toBeGreaterThan(0);
-    expect(st.currentItem!.word.id).toBeLessThanOrEqual(2);
-    expect(st.currentItem!.word.word).not.toBe(st.currentItem!.answer); // 复用 head 词，而非短语本身
-    // 第二轮抽题（可选）：无论抽到 turn / make 组，都能复用正 ID
+    expect(st.currentItem!.word.id).toBeLessThanOrEqual(-1000);
+    expect(st.currentItem!.word.bookId).toBe(-1);
+    expect(st.currentItem!.word.word).toBe(st.currentItem!.answer); // 题目词条就是短语本身
+    // 答错后不会产生正 ID 的错题/复习/练习记录（仅 daily 计数）
+    const wrongIdx = st.currentItem!.options.findIndex((_, i) => i !== st.currentItem!.correctOption);
+    h.session.submitOption(wrongIdx);
+    await flush();
+    expect(h.actions.log.answer[0]!.wordId).toBe(st.currentItem!.word.id);
+    expect(h.actions.log.answer[0]!.wordId).toBeLessThan(0);
+    // 第二轮抽题也保持负 ID
     h.session.submitOption(st.currentItem!.correctOption);
     h.session.nextQuestion();
     const next = h.session.getState();
     if (next.currentItem) {
-      expect(next.currentItem.word.id).toBeGreaterThan(0);
+      expect(next.currentItem.word.id).toBeLessThanOrEqual(-1000);
     }
   });
 
-  it('rare: synthetic ID is -(10000 + idx), auto-speaks word, and reuses positive ID when matched', async () => {
+  it('rare: synthetic ID is -(10000 + entryIdx), auto-speaks word, never reuses positive IDs', async () => {
     // 先验证无匹配词库：负 ID 位于 -10000..-10001
     const h = harness({ words: [] });
     await h.session.start(standard('RARE_MEANING', 2));
@@ -1172,7 +1179,7 @@ describe('PracticeSession · phrase distinction & rare meaning', () => {
     expect(item.mode).toBe('RARE_MEANING');
     expect(item.rareEntry).not.toBeNull();
     expect(item.word.id).toBeLessThanOrEqual(-10000);
-    expect(item.word.id).toBeGreaterThanOrEqual(-10002);
+    expect(item.word.id).toBeLessThanOrEqual(-10000);
     expect(item.options).toHaveLength(4);
     expect(item.longPrompt).toBe(true);
     // 熟词僻义会自动朗读单词
@@ -1182,7 +1189,7 @@ describe('PracticeSession · phrase distinction & rare meaning', () => {
     expect(h.actions.log.known).toHaveLength(0);
     h.session.dispose();
 
-    // 词库包含全部 4 个熟词：任意抽到的条目都复用正 ID
+    // 词库包含熟词：仍使用合成负 ID，不污染同名词条
     const words = [
       word(1, 'address', '地址', { pos: 'n.' }),
       word(2, 'book', '书', { pos: 'n.' }),
@@ -1192,8 +1199,8 @@ describe('PracticeSession · phrase distinction & rare meaning', () => {
     const h2 = harness({ words });
     await h2.session.start(standard('RARE_MEANING', 2));
     const st = h2.session.getState();
-    expect(st.currentItem!.word.id).toBeGreaterThan(0);
-    expect(st.currentItem!.word.id).toBeLessThanOrEqual(4);
+    expect(st.currentItem!.word.id).toBeLessThanOrEqual(-10000);
+    expect(st.currentItem!.word.bookId).toBe(-1);
     expect(st.currentItem!.rareEntry!.word).toBe(st.currentItem!.word.word);
   });
 
@@ -1713,6 +1720,55 @@ describe('PracticeSession · star, note, self-rating', () => {
 });
 
 describe('PracticeSession · TTS rules', () => {
+  it('审计 F-01：汉译英/易混词辨析/例句填词答前不自动朗读、不显示朗读按钮；答后恢复', async () => {
+    for (const mode of ['ZH_EN', 'CONFUSABLE'] as const) {
+      const h = harness({ words: baseWords() });
+      await h.session.start(standard(mode, 2));
+      const st = h.session.getState();
+      expect(st.currentItem!.mode).toBe(mode);
+      expect(revealsAnswerBeforeAnswer(mode)).toBe(true);
+      // 答前：不自动朗读，且「朗读发音」按钮隐藏（否则会透题）
+      expect(h.tts.log.speaks).toHaveLength(0);
+      expect(canShowSpeakButton(st)).toBe(false);
+      // 答后：允许朗读与显示音标
+      h.session.submitOption(st.currentItem!.correctOption);
+      const answered = h.session.getState();
+      expect(answered.answered).toBe(true);
+      expect(canShowSpeakButton(answered)).toBe(true);
+      h.session.speakCurrent();
+      expect(h.tts.log.speaks).toHaveLength(1);
+      expect(h.tts.log.speaks[0]).toMatchObject({ text: st.currentItem!.word.word, force: true });
+      h.session.dispose();
+    }
+
+    // 例句填词：题干挖空，答前同样不能朗读/显示目标词音标
+    const words = [
+      word(1, 'apple', '苹果', { example: 'I eat an apple every day.||我每天吃一个苹果。' }),
+      word(2, 'banana', '香蕉', { example: 'She peeled a banana.||她剥了一根香蕉。' }),
+      word(3, 'cherry', '樱桃', { example: 'The cherry is red.||樱桃是红色的。' }),
+      word(4, 'dragon', '龙', { example: 'The dragon flies.||龙在飞。' }),
+    ];
+    const h2 = harness({ words });
+    await h2.session.start(standard('EX_SPELL', 1));
+    expect(h2.session.getState().currentItem!.mode).toBe('EX_SPELL');
+    expect(h2.tts.log.speaks).toHaveLength(0);
+    expect(canShowSpeakButton(h2.session.getState())).toBe(false);
+    h2.session.dispose();
+
+    // 非透题模式（英译汉/闪卡/熟词僻义/词形变化）仍按原规则自动朗读
+    for (const mode of ['EN_ZH', 'FLASHCARD'] as const) {
+      const h = harness({ words: baseWords() });
+      await h.session.start(standard(mode, 2));
+      expect(h.tts.log.speaks).toHaveLength(1);
+      expect(canShowSpeakButton(h.session.getState())).toBe(true);
+      h.session.dispose();
+    }
+    expect(revealsAnswerBeforeAnswer('EN_ZH')).toBe(false);
+    expect(revealsAnswerBeforeAnswer('FORM')).toBe(false);
+    expect(revealsAnswerBeforeAnswer('RARE_MEANING')).toBe(false);
+    expect(revealsAnswerBeforeAnswer('PHRASE_DISTINCTION')).toBe(true);
+  });
+
   it('auto-speaks each new item except PHRASE_DISTINCTION; explicit speak errors become snack', async () => {
     const h = harness({ words: baseWords() }, { ttsErrorOn: 'banana' });
     await h.session.start(standard('EN_ZH', 3));

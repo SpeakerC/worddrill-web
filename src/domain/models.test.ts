@@ -301,7 +301,7 @@ describe('models · metadata contract', () => {
     expect(ACCENTS).toEqual(['US', 'UK']);
     expect(REVIEW_RATINGS).toEqual(['KNOW', 'FUZZY', 'FORGOT']);
     expect(WORD_FILTERS).toEqual(['ALL', 'STARRED', 'MISTAKES', 'BLOCKED', 'LEARNED']);
-    expect(APP_VERSION).toBe('2.0.0-rc3');
+    expect(APP_VERSION).toBe('2.0.0-rc5');
   });
 
   it('settings defaults match Android contract', () => {
@@ -318,5 +318,7 @@ describe('models · metadata contract', () => {
     expect(SETTINGS_DEFAULTS.selectedBookId).toBe(-1);
     expect(SETTINGS_DEFAULTS.themeMode).toBe('SYSTEM');
     expect(SETTINGS_DEFAULTS.colorPalette).toBe('INDIGO_MIST');
+    expect(SETTINGS_DEFAULTS.practiceOrder).toBe('SHUFFLE');
+    expect(SETTINGS_DEFAULTS.featuredModes).toEqual(FEATURED_MODES);
   });
 });

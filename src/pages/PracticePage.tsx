@@ -18,21 +18,25 @@ import {
   COUNT_PRESETS,
   CHOICE_MODES,
   FEATURED_MODES,
+  PRACTICE_ORDERS,
   PRACTICE_MODES,
   PRACTICE_MODE_GROUPS,
   PRACTICE_MODE_GROUP_META,
   PRACTICE_MODE_META,
+  PRACTICE_ORDER_META,
   SPELL_MODES,
   dailyPackTotal,
   emptyDailyPack,
   modeNeedsTts,
   type PracticeMode,
   type PracticeModeGroup,
+  type PracticeOrder,
 } from '../domain/models';
 import { DAY_MS } from '../domain/scheduler';
-import { useAppState, selectBook, selectMode } from '../data/store';
-import { bookWordCount, dailyPack, masteryStats, studySummary } from '../data/selectors';
+import { useAppState, selectBook, selectMode, updateSettings } from '../data/store';
+import { bookWordCount, dailyPack, letterCounts, masteryStats, studySummary } from '../data/selectors';
 import { launchPractice } from '../practice/launch';
+import { FeaturedModesSheet } from '../components/FeaturedModesSheet';
 import { LEGACY_APP_URL } from './secondary/texts';
 import './practice.css';
 
@@ -42,6 +46,8 @@ const MODE_GROUP_ITEMS: Record<PracticeModeGroup, PracticeMode[]> = {
   SPELL: SPELL_MODES,
   ALL: PRACTICE_MODES,
 };
+
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
@@ -145,13 +151,17 @@ export default function PracticePage() {
   /* ------------------------------------------------------------------ */
 
   const [selectedGroup, setSelectedGroup] = useState<PracticeModeGroup>(() =>
-    FEATURED_MODES.includes(state.selectedMode) ? 'FEATURED' : 'ALL',
+    (settings.featuredModes.length > 0 ? settings.featuredModes : FEATURED_MODES).includes(state.selectedMode)
+      ? 'FEATURED'
+      : 'ALL',
   );
   const [countText, setCountText] = useState('20');
   const [showRange, setShowRange] = useState(false);
   const [startText, setStartText] = useState('');
   const [endText, setEndText] = useState('');
   const [allowRepeat, setAllowRepeat] = useState(false);
+  const [selectedLetter, setSelectedLetter] = useState<string | null>(null);
+  const [showFeaturedEditor, setShowFeaturedEditor] = useState(false);
   const [showLegacyNotice, setShowLegacyNotice] = useState(() => {
     try {
       return localStorage.getItem('worddrill-web-legacy-notice') !== 'off';
@@ -175,6 +185,17 @@ export default function PracticePage() {
   const modeNoTts = modeNeedsTts(selectedMode) && !settings.ttsEnabled;
   const modeNoRich = !isBuiltin && (selectedMode === 'EX_SPELL' || selectedMode === 'FORM');
   const modeUsable = !modeNoTts && !modeNoRich;
+  const practiceOrder: PracticeOrder = settings.practiceOrder ?? 'SHUFFLE';
+  const featuredModes = settings.featuredModes.length > 0 ? settings.featuredModes : FEATURED_MODES;
+
+  /* 字母序 A→Z 模式下统计各首字母可用词数（rc5）。 */
+  const letterStats = useMemo(
+    () =>
+      practiceOrder === 'ALPHABET' && bookId > 0
+        ? letterCounts(state, bookId, allowRepeat)
+        : {},
+    [practiceOrder, state, bookId, allowRepeat],
+  );
 
   /* 当前模式因关闭朗读或切换自建词库而不可用时，自动回退到「英译汉」。 */
   useEffect(() => {
@@ -182,22 +203,45 @@ export default function PracticePage() {
     if (modeNoTts || modeNoRich) selectMode('EN_ZH');
   }, [selectedBook, modeUsable, modeNoTts, modeNoRich]);
 
+  /* 切离字母序时清空字母选择；精选列表变更后若当前模式已不在精选内则回退到第一个精选。 */
+  useEffect(() => {
+    if (practiceOrder !== 'ALPHABET') setSelectedLetter(null);
+  }, [practiceOrder]);
+  useEffect(() => {
+    if (selectedGroup !== 'FEATURED') return;
+    if (featuredModes.includes(selectedMode)) return;
+    const first = featuredModes[0];
+    if (first) selectMode(first);
+  }, [selectedGroup, featuredModes, selectedMode]);
+
   /* ------------------------------------------------------------------ */
   /* Computed controls                                                   */
   /* ------------------------------------------------------------------ */
 
   const currentCount = parsePositiveInt(countText);
   const effectiveCount = clamp(currentCount ?? 20, 1, 200);
-  const hasRange = startText !== '' || endText !== '' || allowRepeat;
+  const hasRange =
+    startText !== '' ||
+    endText !== '' ||
+    allowRepeat ||
+    (practiceOrder === 'ALPHABET' && selectedLetter !== null) ||
+    practiceOrder !== 'SHUFFLE';
   const hasCustomFilter = currentCount === null || !COUNT_PRESETS.includes(currentCount as (typeof COUNT_PRESETS)[number]) || hasRange;
   const rangeSelected = showRange || hasCustomFilter;
 
   const startClamped = clamp(parsePositiveInt(startText) ?? 1, 1, maxOrd);
   const endClamped = clamp(parsePositiveInt(endText) ?? maxOrd, startClamped, maxOrd);
-  const rangeSuffix = hasRange
-    ? ` · ${startText || '1'}–${endText || maxOrd}${allowRepeat ? ' · 可重复' : ''}`
-    : '';
-  const quickHint = `${modeMeta.shortHint}${rangeSuffix}`;
+  const orderSuffix =
+    practiceOrder === 'ALPHABET'
+      ? ` · ${selectedLetter ? `字母 ${selectedLetter}` : 'A→Z'}`
+      : practiceOrder === 'BOOK'
+        ? ' · 词库序'
+        : '';
+  const rangeSuffix =
+    startText !== '' || endText !== '' || allowRepeat
+      ? ` · ${startText || '1'}–${endText || maxOrd}${allowRepeat ? ' · 可重复' : ''}`
+      : '';
+  const quickHint = `${modeMeta.shortHint}${orderSuffix}${rangeSuffix}`;
 
   const bookEmpty = !selectedBook || selectedBook.wordCount <= 0;
   const canStart = !bookEmpty && modeUsable;
@@ -210,7 +254,8 @@ export default function PracticePage() {
   const remainingMastery = Math.max(0, mastery.total - mastery.mastered);
   const suggestedPerDay = daysLeft > 0 ? Math.max(1, Math.ceil(remainingMastery / daysLeft)) : 0;
 
-  const visibleModes = MODE_GROUP_ITEMS[selectedGroup];
+  const visibleModes =
+    selectedGroup === 'FEATURED' ? featuredModes : MODE_GROUP_ITEMS[selectedGroup];
   const groupLabel = (group: PracticeModeGroup) =>
     group === 'ALL'
       ? `${PRACTICE_MODE_GROUP_META[group].label}(${PRACTICE_MODES.length})`
@@ -239,6 +284,8 @@ export default function PracticePage() {
       startOrd: startClamped,
       endOrd: endClamped,
       allowRepeat,
+      order: practiceOrder,
+      startLetter: practiceOrder === 'ALPHABET' ? selectedLetter : null,
     });
   };
 
@@ -519,6 +566,75 @@ export default function PracticePage() {
                       autoComplete="off"
                     />
                   </div>
+                  <div className="practice-order">
+                    <span className="practice-order__label">出题顺序</span>
+                    <div className="practice-order__chips" role="group" aria-label="出题顺序">
+                      {PRACTICE_ORDERS.map((order) => {
+                        const selected = practiceOrder === order;
+                        return (
+                          <button
+                            key={order}
+                            type="button"
+                            className={`practice-count-chip practice-order__chip${selected ? ' is-selected' : ''}`}
+                            aria-pressed={selected}
+                            onClick={() => updateSettings({ practiceOrder: order })}
+                          >
+                            {PRACTICE_ORDER_META[order].label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {practiceOrder !== 'SHUFFLE' &&
+                    (selectedMode === 'PHRASE_DISTINCTION' || selectedMode === 'RARE_MEANING') ? (
+                      <p className="practice-order__note">
+                        提示：词组辨析与熟词僻义使用独立题库，暂不按词序 / 字母序抽取。
+                      </p>
+                    ) : null}
+                    {practiceOrder === 'ALPHABET' ? (
+                      <div className="practice-letter" aria-label="按首字母筛选">
+                        <p className="practice-letter__hint">
+                          {selectedLetter === null
+                            ? '全部字母按 A→Z 顺序连续抽取'
+                            : letterStats[selectedLetter] &&
+                                letterStats[selectedLetter]!.available === 0 &&
+                                !allowRepeat
+                              ? `字母 ${selectedLetter} 已刷完（0 / ${letterStats[selectedLetter]!.total}），可开启重复抽取`
+                              : `字母 ${selectedLetter} 开头 · 可用 ${
+                                  letterStats[selectedLetter]?.available ?? 0
+                                } / 共 ${letterStats[selectedLetter]?.total ?? 0} 词`}
+                        </p>
+                        <div className="practice-letter__row" role="group" aria-label="首字母 A 到 Z">
+                          <button
+                            type="button"
+                            className={`practice-letter__chip${selectedLetter === null ? ' is-selected' : ''}`}
+                            aria-pressed={selectedLetter === null}
+                            onClick={() => setSelectedLetter(null)}
+                          >
+                            全部
+                          </button>
+                          {LETTERS.map((ch) => {
+                            const stat = letterStats[ch];
+                            const empty = stat !== undefined && stat.available === 0;
+                            const selected = selectedLetter === ch;
+                            return (
+                              <button
+                                key={ch}
+                                type="button"
+                                className={`practice-letter__chip${selected ? ' is-selected' : ''}${
+                                  empty && !selected ? ' is-empty' : ''
+                                }`}
+                                aria-pressed={selected}
+                                aria-label={`字母 ${ch}${stat ? `，可用 ${stat.available} / 共 ${stat.total} 词` : ''}`}
+                                onClick={() => setSelectedLetter(selected ? null : ch)}
+                              >
+                                {ch}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
                   <div className="practice-range__switch-row">
                     <div className="practice-range__switch-copy">
                       <span className="practice-range__switch-title">重复抽取练过的单词</span>
@@ -539,15 +655,24 @@ export default function PracticePage() {
 
           {/* ============================ Mode section ============================ */}
           <section className="practice-modes" aria-labelledby="practice-modes-title">
-            <SectionHeader
-              title={
-                <span id="practice-modes-title" className="practice-modes__heading">
-                  <Icon name="tune" size={17} aria-hidden />
-                  练习模式
-                </span>
-              }
-              caption={`当前 · ${modeMeta.label}`}
-            />
+            <div className="practice-modes__head">
+              <SectionHeader
+                title={
+                  <span id="practice-modes-title" className="practice-modes__heading">
+                    <Icon name="tune" size={17} aria-hidden />
+                    练习模式
+                  </span>
+                }
+                caption={`当前 · ${modeMeta.label}`}
+              />
+              <button
+                type="button"
+                className="practice-featured-edit"
+                onClick={() => setShowFeaturedEditor(true)}
+              >
+                编辑精选
+              </button>
+            </div>
 
             <div className="practice-groups" role="group" aria-label="模式分组">
               {PRACTICE_MODE_GROUPS.map((group) => {
@@ -615,6 +740,19 @@ export default function PracticePage() {
           </aside>
         </div>
       </div>
+
+      <FeaturedModesSheet
+        open={showFeaturedEditor}
+        current={featuredModes}
+        onClose={() => setShowFeaturedEditor(false)}
+        onSave={(next) => {
+          updateSettings({ featuredModes: next });
+          if (selectedGroup === 'FEATURED' && !next.includes(selectedMode)) {
+            const first = next[0];
+            if (first) selectMode(first);
+          }
+        }}
+      />
     </div>
   );
 }

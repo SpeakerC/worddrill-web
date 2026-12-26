@@ -268,6 +268,19 @@
   border-radius: 999px;
   background: var(--surface-variant);
   overflow: hidden;
+  transform-origin: left center;
+  animation: mastery-reveal 560ms var(--ease-decel) both;
+}
+
+@keyframes mastery-reveal {
+  from {
+    transform: scaleX(0.02);
+    opacity: 0.55;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
 }
 
 .review-mastery__seg {
@@ -403,7 +416,20 @@
   max-width: 24px;
   border-radius: 7px 7px 3px 3px;
   background: color-mix(in srgb, var(--brand) 34%, transparent);
+  transform-origin: bottom center;
+  animation: forecast-grow 520ms var(--ease-decel) both;
   transition: height 420ms var(--ease-decel);
+}
+
+@keyframes forecast-grow {
+  from {
+    transform: scaleY(0.1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
 }
 
 .review-forecast__bar.is-today {
@@ -514,5 +540,9 @@
   .review-mastery__seg,
   .review-forecast__bar {
     transition: none;
+  }
+  .review-mastery__bar,
+  .review-forecast__bar {
+    animation: none;
   }
 }

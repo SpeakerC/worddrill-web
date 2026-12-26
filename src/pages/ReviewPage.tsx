@@ -88,13 +88,14 @@ export default function ReviewPage() {
     { key: 'mastered', label: '已掌握', count: m.mastered, color: 'var(--correct)' },
     { key: 'familiar', label: '较熟', count: m.familiar, color: 'var(--cyan)' },
     { key: 'learning', label: '学习中', count: m.learning, color: 'var(--brand)' },
-    { key: 'fresh', label: '未学', count: m.fresh, color: 'var(--text-hint)' },
+    { key: 'fresh', label: '新词', count: m.fresh, color: 'var(--text-hint)' },
   ] as const;
   const legend = [
     { label: `已掌握 ${m.mastered}`, color: 'var(--correct)', key: 'mastered' },
     { label: `较熟 ${m.familiar}`, color: 'var(--cyan)', key: 'familiar' },
     { label: `学习中 ${m.learning}`, color: 'var(--brand)', key: 'learning' },
-    { label: `未学 ${m.untouched}`, color: 'var(--text-hint)', key: 'untouched' },
+    // 审计 F-04：图例必须与进度条同口径（m.fresh = 未掌握且 level 0，含答错待巩固词），否则合计会少于总词数。
+    { label: `新词 ${m.fresh}`, color: 'var(--text-hint)', key: 'fresh' },
   ] as const;
 
   const modeUsable = (mode: PracticeMode): boolean =>
@@ -192,8 +193,8 @@ export default function ReviewPage() {
               <div
                 className="review-mastery__bar"
                 role="img"
-                aria-label={`掌握度分布：已掌握 ${m.mastered} 词，较熟 ${m.familiar} 词，学习中 ${m.learning} 词，未学 ${m.fresh} 词`}
-                title={`已掌握 ${m.mastered} · 较熟 ${m.familiar} · 学习中 ${m.learning} · 未学 ${m.fresh}`}
+                aria-label={`掌握度分布：已掌握 ${m.mastered} 词，较熟 ${m.familiar} 词，学习中 ${m.learning} 词，新词 ${m.fresh} 词`}
+                title={`已掌握 ${m.mastered} · 较熟 ${m.familiar} · 学习中 ${m.learning} · 新词 ${m.fresh}`}
               >
                 {segments.map((seg) => {
                   const pct = m.total > 0 ? (seg.count / m.total) * 100 : 0;
@@ -267,7 +268,7 @@ export default function ReviewPage() {
           <div className="review-col review-col--right">
             <section className="review-section" aria-labelledby="review-section-books">
               <SectionHeader
-                title={<span id="review-section-books">复习与词本</span>}
+                title={<span id="review-section-books">复习与词库</span>}
                 caption="错题、已学、星标与屏蔽"
               />
               <GlassCard className="review-list">

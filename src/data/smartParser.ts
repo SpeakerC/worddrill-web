@@ -10,6 +10,8 @@
 export const MAX_CHUNK_CHARS = 300;
 export const MAX_SPLIT_DEPTH = 3;
 export const REQUEST_TIMEOUT_MS = 30_000;
+/** 单次智能解析的总字符上限（审计 F-18）：避免把超大文本整段发给 AI/长时间占用额度。 */
+export const MAX_TOTAL_CHARS = 10_000;
 
 const SEPARATOR_REGEX = /^\|[\s:|-]+\|$/;
 const DEFAULT_HEADER = '| 英文 | 词性 | 汉语 |';
@@ -161,6 +163,7 @@ function networkErrorMessage(error: unknown): string {
 async function postJson(
   url: string,
   payload: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<{ status: number; body: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => {
@@ -170,6 +173,17 @@ async function postJson(
       /* ignore */
     }
   }, REQUEST_TIMEOUT_MS);
+  const abortFromCaller = () => {
+    try {
+      controller.abort();
+    } catch {
+      /* ignore */
+    }
+  };
+  if (signal) {
+    if (signal.aborted) abortFromCaller();
+    else signal.addEventListener('abort', abortFromCaller, { once: true });
+  }
 
   try {
     let response: Response;
@@ -184,6 +198,8 @@ async function postJson(
         signal: controller.signal,
       });
     } catch (error) {
+      if (signal?.aborted) throw new Error('已取消 AI 解析');
+      if (error instanceof Error && isAbortError(error)) throw new Error(networkErrorMessage(error));
       throw new Error(networkErrorMessage(error));
     }
 
@@ -210,6 +226,7 @@ async function postJson(
     return { status: response.status, body };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', abortFromCaller);
   }
 }
 
@@ -239,21 +256,27 @@ class HostPicker {
   }
 }
 
-async function requestOnce(url: string, text: string): Promise<Part> {
-  const { body } = await postJson(url, { text });
+async function requestOnce(url: string, text: string, signal?: AbortSignal): Promise<Part> {
+  const { body } = await postJson(url, { text }, signal);
   return parsePart(body);
 }
 
-async function parseWithFallback(picker: HostPicker, chunk: string, depth: number): Promise<Part[]> {
+async function parseWithFallback(
+  picker: HostPicker,
+  chunk: string,
+  depth: number,
+  signal?: AbortSignal,
+): Promise<Part[]> {
   try {
-    const part = await picker.withHost((url) => requestOnce(url, chunk));
+    const part = await picker.withHost((url) => requestOnce(url, chunk, signal));
     return [part];
   } catch (error) {
+    if (signal?.aborted) throw new Error('已取消 AI 解析');
     const halves = splitInHalf(chunk);
     if (depth >= MAX_SPLIT_DEPTH || halves.length < 2) throw error;
     const parts: Part[] = [];
     for (const half of halves) {
-      parts.push(...(await parseWithFallback(picker, half, depth + 1)));
+      parts.push(...(await parseWithFallback(picker, half, depth + 1, signal)));
     }
     return parts;
   }
@@ -263,23 +286,34 @@ async function smartParseRequest(
   urls: readonly string[],
   text: string,
   onProgress: SmartParseProgress = () => {},
+  options: { signal?: AbortSignal } = {},
 ): Promise<SmartParseResult> {
   if (!urls || urls.length === 0) throw new Error('没有配置智能解析服务地址');
-  if (String(text ?? '').trim().length === 0) throw new Error('内容为空');
+  const signal = options.signal;
+  if (signal?.aborted) throw new Error('已取消 AI 解析');
+  const trimmed = String(text ?? '').trim();
+  if (trimmed.length === 0) throw new Error('内容为空');
+  if (trimmed.length > MAX_TOTAL_CHARS) {
+    throw new Error(`内容过长（${trimmed.length} 字符，上限 ${MAX_TOTAL_CHARS} 字符），请拆分后分批解析`);
+  }
 
   const picker = new HostPicker(urls.slice());
   const chunks = splitChunks(text);
   const rows: string[] = [];
   let header = DEFAULT_HEADER;
   let lastError: Error | null = null;
+  let failedChunks = 0;
 
   for (let index = 0; index < chunks.length; index += 1) {
+    if (signal?.aborted) throw new Error('已取消 AI 解析');
     onProgress(index + 1, chunks.length);
     let parts: Part[] | null = null;
     try {
-      parts = await parseWithFallback(picker, chunks[index]!, 0);
+      parts = await parseWithFallback(picker, chunks[index]!, 0, signal);
     } catch (error) {
+      if (signal?.aborted) throw new Error('已取消 AI 解析');
       lastError = error instanceof Error ? error : new Error(String(error));
+      failedChunks += 1;
     }
     if (!parts) continue;
     for (const part of parts) {
@@ -288,6 +322,13 @@ async function smartParseRequest(
     }
   }
 
+  // 部分分片失败时不能静默丢弃并覆盖用户原文（审计 F-18）：整次失败并保留原文，让用户缩小范围重试。
+  if (failedChunks > 0) {
+    const detail = lastError?.message ? `（${lastError.message}）` : '';
+    throw new Error(
+      `有 ${failedChunks}/${chunks.length} 段未能整理${detail}；已保留原始文本，请缩小范围或稍后重试`,
+    );
+  }
   if (rows.length === 0) {
     throw new Error(lastError?.message || '服务未返回可用词条');
   }
@@ -298,6 +339,7 @@ async function smartParseRequest(
 export const SmartParser = {
   MAX_CHUNK_CHARS,
   MAX_SPLIT_DEPTH,
+  MAX_TOTAL_CHARS,
   request: smartParseRequest,
   parseResponse,
   sanitize,

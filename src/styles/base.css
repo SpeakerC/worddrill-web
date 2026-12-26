@@ -393,6 +393,42 @@ select:focus-visible {
   .dock-wrap {
     display: none;
   }
+
+  .dock-theme-btn {
+    display: none;
+  }
+}
+
+/* 移动端快捷深浅切换（审计 F-24）：悬浮在 Dock 右上方，不占用 Dock 标签位。 */
+.dock-theme-btn {
+  position: fixed;
+  right: 18px;
+  bottom: calc(var(--dock-height) + 24px + env(safe-area-inset-bottom, 0px));
+  z-index: 46;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  background: var(--glass-dialog);
+  border: 1px solid var(--glass-stroke);
+  box-shadow: var(--shadow-dock);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    color var(--dur-base) var(--ease-standard),
+    background-color var(--dur-base) var(--ease-standard);
+}
+
+.dock-theme-btn:hover {
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.dock-theme-btn:active {
+  transform: scale(0.92);
 }
 
 .dock {

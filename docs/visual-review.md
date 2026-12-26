@@ -1,9 +1,10 @@
-# WordDrill Web · 视觉审查记录（v2.0.0-rc3）
+# WordDrill Web · 视觉审查记录（v2.0.0-rc5）
 
 > 审查对象：生产构建（`dist/`）在 Edge（Chromium）桌面 1440×1000 与移动 390×844（DPR 2）下的实际截图。
-> 截图目录：`docs/screenshots/`（共 58 张；由 `npm run screenshots`、`npm run verify:gh-pages`、`npm run verify:migration` 生成/覆盖）。
+> 截图目录：`docs/screenshots/`（共 64 张；由 `npm run screenshots`、`npm run screenshots:rc5`、`npm run verify:gh-pages`、`npm run verify:migration` 生成/覆盖）。
 > 基准：`design/WordDrill-v2-DesignSystem/` 的设计语言（Glass 表面、Hero 渐变卡、靛蓝/薄荷/暖橙语义色、柔和大圆角、胶囊按钮、12 模式卡片）与 Android v2.0.0-rc3 的页面结构；详见 `DESIGN.md`。
 > 性能优化轮（首屏静态启动页 / 非阻塞 CSS / 路由懒加载 / 四级词表后台加载）不改变页面视觉与交互，以下截图继续有效；静态启动页样式与 `BootSplash` 一致（图标 + 标题 + 副标题 + 进度），仅改为 HTML 内联以提前 FCP（5.17s → 0.60s）。
+> rc5 轮（词库勘误、A–Z 字母序、编辑精选、安全 Markdown 隐私/许可、备份 v3、审计修复 UI）已重新生成全部基础截图并新增 6 张 rc5 专项截图（见 1.1 末与 1.4 末）；旧版 web-3.0 与部署截图保持不变。
 
 ## 1. 截图索引
 
@@ -32,6 +33,10 @@
 | `desktop-27-report-share.png` | 分享打卡图预览弹层（1080×1080） |
 | `desktop-28-legacy-web-3.0.png` | 旧版 web-3.0 首页（同源 `/legacy/`，保留旧数据） |
 | `desktop-29-mine-legacy-row.png` | 我的 → 数据与备份 → 「访问旧版（保留旧数据）」入口（滚动定位） |
+| `desktop-33-range-order-az.png` | rc5：范围面板的出题顺序（字母 A→Z）与 A–Z 字母条（可用/总数） |
+| `desktop-34-featured-editor.png` | rc5：「编辑精选」弹层（上移/下移/移除/添加/恢复默认/保存） |
+| `desktop-35-privacy-markdown.png` | 审计 F-11：隐私政策（Web/PWA 版）安全 Markdown 渲染（标题/表格/列表/链接） |
+| `desktop-36-license-markdown.png` | 审计 F-11：开放源代码许可安全 Markdown 渲染（依赖清单/代码块/链接） |
 
 ### 1.2 桌面 · 深色（墨蓝澄雾，切换后）
 
@@ -58,6 +63,8 @@
 | `mobile-12-flashcard-front.png` / `mobile-13-flashcard-back.png` | 移动端闪卡 |
 | `mobile-14-practice-dark.png` / `mobile-15-mine-dark.png` | 移动端深色 |
 | `mobile-16-legacy-web-3.0.png` | 移动端旧版 web-3.0 首页 |
+| `mobile-17-range-order-az.png` | rc5：移动端范围面板（出题顺序 + 字母条） |
+| `mobile-18-privacy-markdown.png` | 审计 F-11：移动端隐私政策 Markdown 渲染 |
 
 ### 1.5 部署验证
 
@@ -114,8 +121,9 @@
 ```bash
 # 终端 A
 npm run build && npm run preview
-# 终端 B：重新生成全部截图（会重置浏览器上下文，数据为全新 seed）
+# 终端 B：重新生成全部基础截图 + rc5 补充截图（会重置浏览器上下文，数据为全新 seed）
 npm run screenshots
+npm run screenshots:rc5
 # 对比与浏览
 start docs/screenshots
 ```

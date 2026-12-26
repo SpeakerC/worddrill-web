@@ -50,7 +50,7 @@ export function makeAssets(): LoadedAssets {
     phraseGroups,
     rareMeanings,
     renames: { colour: 'color' },
-    aboutText: '名称 = 单词练习\n版本 = 2.0.0-rc3\n',
+    aboutText: '名称 = 单词练习\n版本 = 2.0.0-rc5\n',
     privacyMd: '# 隐私政策\n数据保存在本机。',
     licenseMd: '# GPLv3',
   };

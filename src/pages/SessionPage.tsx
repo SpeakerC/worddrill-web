@@ -38,7 +38,7 @@ import {
 import { getSpecialPracticeData } from '../data/assets';
 import { speak as ttsSpeak, stopSpeaking } from '../data/tts';
 import { FlashcardDeck } from '../components/FlashcardDeck';
-import { WordNoteDialog } from '../components/BottomSheet';
+import { AppConfirmSheet, WordNoteDialog } from '../components/BottomSheet';
 import { Icon } from '../components/icons';
 import {
   Button,
@@ -224,11 +224,13 @@ export default function SessionPage() {
   const [booted, setBooted] = useState(false);
   const [missing, setMissing] = useState(false);
   const [noteWord, setNoteWord] = useState<Word | null>(null);
+  const [confirmExit, setConfirmExit] = useState(false);
 
   const bootRef = useRef(false);
   const finishedSeenRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const activeLaunchRef = useRef<PracticeLaunch | null>(null);
 
   /* ------------------------------ lifecycle ------------------------------ */
 
@@ -239,6 +241,7 @@ export default function SessionPage() {
     if (launch) {
       // 重新写入 sessionStorage：练习中刷新页面可从最近一次启动参数恢复。
       storePendingLaunch(launch);
+      activeLaunchRef.current = launch;
       void session.start(launch);
     } else {
       setMissing(true);
@@ -276,6 +279,7 @@ export default function SessionPage() {
   /* ------------------------------ navigation ----------------------------- */
 
   const exitSession = useCallback(() => {
+    setConfirmExit(false);
     consumePendingLaunch();
     session.dispose();
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
@@ -283,10 +287,22 @@ export default function SessionPage() {
     else navigate('/practice', { replace: true });
   }, [navigate, session]);
 
+  // 审计 F-24：练习进行中按 Esc / 点返回时二次确认，避免误触丢失本轮节奏。
+  const requestExit = useCallback(() => {
+    const cur = session.getState();
+    if (cur.currentItem && !cur.finished) setConfirmExit(true);
+    else exitSession();
+  }, [exitSession, session]);
+
   const handleRetryWrong = useCallback(
     (wordIds: number[]) => {
-      const mode = getAppState().selectedMode;
-      const launch: PracticeLaunch = { type: 'specificWords', wordIds, mode };
+      const ids = wordIds.filter((id) => id > 0);
+      if (ids.length === 0) return;
+      const lastMode = activeLaunchRef.current?.mode ?? getAppState().selectedMode;
+      // 对齐 Android rc5：词组辨析/熟词僻义使用独立题库，错题重练回退到英译汉（正 ID 词条）。
+      const mode = lastMode === 'PHRASE_DISTINCTION' || lastMode === 'RARE_MEANING' ? 'EN_ZH' : lastMode;
+      const launch: PracticeLaunch = { type: 'specificWords', wordIds: ids, mode };
+      activeLaunchRef.current = launch;
       setPendingLaunchForRetry(launch);
       setNoteWord(null);
       void session.start(launch);
@@ -316,7 +332,7 @@ export default function SessionPage() {
       const target = e.target;
       if (e.key === 'Escape') {
         e.preventDefault();
-        exitSession();
+        requestExit();
         return;
       }
       if (isTypingTarget(target)) return;
@@ -381,7 +397,7 @@ export default function SessionPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exitSession, noteWord, session]);
+  }, [noteWord, requestExit, session]);
 
   /* --------------------------- scroll & feedback ------------------------- */
 
@@ -448,7 +464,7 @@ export default function SessionPage() {
   if (!booted) {
     content = (
       <div className="session-frame">
-        <SessionTopbar title="练习" onBack={exitSession} />
+        <SessionTopbar title="练习" onBack={requestExit} />
         <div className="session-state session-state--busy" role="status" aria-live="polite">
           <Spinner ariaLabel="正在准备练习" />
           <p>正在准备练习…</p>
@@ -470,7 +486,7 @@ export default function SessionPage() {
   } else if (noLaunchEmpty) {
     content = (
       <div className="session-frame">
-        <SessionTopbar title="练习" onBack={exitSession} />
+        <SessionTopbar title="练习" onBack={requestExit} />
         <div className="session-state">
           <EmptyState
             icon="flashcard"
@@ -491,7 +507,7 @@ export default function SessionPage() {
       <div className="session-frame">
         <SessionTopbar
           title={modeLabel}
-          onBack={exitSession}
+          onBack={requestExit}
           undoCount={canUndoSession(state) ? state.undoCount : 0}
           onUndo={() => session.undoLastFlashcard()}
           counter={state.totalPlanned > 0 ? sessionCounterText(state) : null}
@@ -627,6 +643,16 @@ export default function SessionPage() {
         initialNote={noteWord?.note ?? ''}
         onClose={() => setNoteWord(null)}
         onSave={handleSaveNote}
+      />
+      <AppConfirmSheet
+        open={confirmExit}
+        onClose={() => setConfirmExit(false)}
+        title="退出本次练习？"
+        message="已作答的题目进度会保留；本轮剩余题目将不再继续，可从练习页重新开始。"
+        confirmLabel="退出练习"
+        dismissLabel="继续练习"
+        destructive
+        onConfirm={exitSession}
       />
     </div>
   );

@@ -1,7 +1,7 @@
-# WordDrill Web 重构架构契约（v2.0.0-rc3）
+# WordDrill Web 重构架构契约（v2.0.0-rc5）
 
 > 本文件是团队并行开发的接口契约。所有 agent 以本文件 + `src/domain/models.ts` 为准；不要修改不属于自己 write scope 的文件。
-> 输入材料：`handoff/WordDrill-v2.0.0-rc3-WebHandoff/`（Android 源码、交接文档、设计系统）与 `design/WordDrill-v2-DesignSystem/`。
+> 输入材料：`handoff/WordDrill-v2.0.0-rc3-WebHandoff/`（Android 源码、交接文档、设计系统）与 `design/WordDrill-v2-DesignSystem/`；v2.0.0-rc5 同步输入：`worddrill_v2_ga_audit_report.md`、`worddrill_dictionary_anomalies.md`、Android `mteacase/worddrill-v2` rc4/rc5（`d07d757` / `618814b` / `7381fca`）。逐项状态见 `docs/audit-fixes.md`。
 > 用户明确要求：**不得参考工作区根目录已有的 `worddrill_web` / `worddrill_src`**，只允许使用上述交接包与设计系统。
 >
 > 交付后追加需求（2026-12-26）：新站需保留旧版入口以防老用户丢数据。因此 `public/legacy/` 原样托管了本仓库历史 `main` 的 web-3.0 静态文件（来自远端仓库而非工作区旧目录），新旧同源共存；旧版与其 SW 仅做缓存清理范围兼容，详见 `docs/DEPLOY.md §9`。新版实现本身未参考旧版代码。
@@ -27,7 +27,7 @@
 - 日期 key 一律本地时区 `YYYY-MM-DD`（`src/domain/dates.ts` 的 `todayKey()` 等）。
 - 时间统一用 `number`（epoch ms）。
 - 单词原始 ord 保留不变；被屏蔽的词不参与练习与统计，练习范围使用「可见序号」（按 book 内原始 ord 排序、排除 blocked 后重新 1-based 编号）。`Book.wordCount` 只计未屏蔽词。
-- 无特殊说明时，所有 Android v2.0.0-rc3 行为与文案 1:1 对齐；Web 无需实现 APK 更新、Android 离线语音包、桌面小组件；改为 PWA 安装、Web Speech API、浏览器通知提醒。
+- 无特殊说明时，所有 Android v2.0.0-rc5 行为与文案 1:1 对齐；Web 无需实现 APK 更新、Android 离线语音包、桌面小组件；改为 PWA 安装、Web Speech API、浏览器通知提醒。隐私政策/开源许可为 Web/PWA 版重写；备份 v3 在 Android v2 字段上扩展 `practiceEvents` / `achievements` / `settings` 并兼容读取 v1/v2。
 - 输入/按钮/弹层必须可键盘操作，图标按钮带 `aria-label`，弹层 `role="dialog" aria-modal="true"`，Esc 关闭，关闭后焦点归还触发元素。
 
 ## 3. Domain API（domain-engine 提供）
@@ -39,10 +39,11 @@
 - `text.ts`: `Pos`, `TextDistance`.
 - `confusable.ts`: `Confuse`（含 `Confuse.Pool`、`pickConfusablePartners`、`findConfusables`、`pickDistractors`、`areConfusable`）。
 - `quizEngine.ts`: `QuizEngine`、`RandomFn`、`createSeededRandom` 等。
-- `wordForms.ts`: `WordForms`.
+- `wordForms.ts`: `WordForms`（rc5：`FormQuestion { label, answer, accept }`、严格不规则/尾重读双写/`-ic→ked`/备选形）。
 - `queue.ts`: `PracticeQueue`、`PracticeNext`。
-- `specialPractice.ts`: `SpecialPracticeLoader`、`PhraseEntry`、`PhraseGroup`、`RareMeaningEntry`。
-- `markdown.ts`: `VocabEntry`、`VocabMarkdownParser`.
+- `specialPractice.ts`: `SpecialPracticeLoader`、`PhraseEntry`、`PhraseGroup`、`RareMeaningEntry`（始终合成负 ID：`-(1000+g*10+i)` / `-(10000+idx)`，不查找/复用母词）。
+- `markdown.ts`: `VocabEntry`、`VocabMarkdownParser`（rc5 表头扩展 + 词头须含英文字母）。
+- `safeMarkdown.ts`: 安全 Markdown AST 解析（隐私政策/许可渲染；无 raw HTML；链接仅 http/https/mailto）。
 - `achievements.ts`: `AchievementDef`、`AchievementSnapshot`、`AchievementMetric`、`Achievements`.
 - `index.ts`: barrel.
 

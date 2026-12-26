@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AppConfirmSheet,
@@ -16,10 +16,14 @@ import { Icon } from '../components/icons';
 import { VocabMarkdownParser, type VocabEntry } from '../domain';
 import { importEntries, selectBook, setNotice, useAppState } from '../data/store';
 import { parseSmartParseUrls } from '../data/settings';
-import { SmartParser } from '../data/smartParser';
+import { MAX_TOTAL_CHARS, SmartParser } from '../data/smartParser';
 import { IMPORT_FORMAT_HINTS, IMPORT_PROMPT_TEXT } from './secondary/texts';
 import { useGoBack } from './secondary/useGoBack';
 import './secondary.css';
+
+/** 单次导入文本上限（字符）：避免每次按键解析超大文本造成卡顿（审计 F-22）。 */
+const MAX_IMPORT_TEXT_CHARS = 200_000;
+const PARSE_DEBOUNCE_MS = 180;
 
 /** 读取文本文件：优先严格 UTF-8，失败时回退 GBK（对齐 Android 自动识别 UTF-8 / GBK）。 */
 async function readTextFile(file: File): Promise<string> {
@@ -27,13 +31,19 @@ async function readTextFile(file: File): Promise<string> {
     throw new Error('文件过大（超过 2 MB），请拆分后再导入');
   }
   const buffer = await file.arrayBuffer();
+  const check = (text: string): string => {
+    if (text.length > MAX_IMPORT_TEXT_CHARS) {
+      throw new Error(`文本过长（${text.length} 字符，上限 ${MAX_IMPORT_TEXT_CHARS} 字符），请拆分后分批导入`);
+    }
+    return text;
+  };
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    return check(new TextDecoder('utf-8', { fatal: true }).decode(buffer));
   } catch {
     try {
-      return new TextDecoder('gbk').decode(buffer);
+      return check(new TextDecoder('gbk').decode(buffer));
     } catch {
-      return new TextDecoder('utf-8').decode(buffer);
+      return check(new TextDecoder('utf-8').decode(buffer));
     }
   }
 }
@@ -74,7 +84,7 @@ export default function ImportPage() {
   const customBooks = useMemo(() => state.books.filter((b) => !b.builtin), [state.books]);
 
   const [targetExistingBookId, setTargetExistingBookId] = useState<number | null>(null);
-  const [bookName, setBookName] = useState('自组词汇库');
+  const [bookName, setBookName] = useState('自建词库');
   const [rawText, setRawText] = useState('');
   const [parsedEntries, setParsedEntries] = useState<VocabEntry[]>([]);
   const [aiParsing, setAiParsing] = useState(false);
@@ -83,6 +93,7 @@ export default function ImportPage() {
   const [showPrompt, setShowPrompt] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
 
   const existingTarget = useMemo(
     () => customBooks.find((b) => b.id === targetExistingBookId) ?? null,
@@ -97,9 +108,31 @@ export default function ImportPage() {
   const parsedCount = parsedEntries.length;
   const canSave = parsedCount > 0 && !aiParsing && !saving;
 
-  const applyText = useCallback((text: string) => {
+  // 解析防抖：输入时先更新原文，180ms 后再解析（审计 F-22：避免每次按键同步全量解析大文本）。
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setParsedEntries(VocabMarkdownParser.parse(rawText));
+    }, PARSE_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [rawText]);
+
+  // 组件卸载时取消在途 AI 请求。
+  useEffect(
+    () => () => {
+      aiAbortRef.current?.abort();
+    },
+    [],
+  );
+
+  const applyText = useCallback((text: string): boolean => {
+    if (text.length > MAX_IMPORT_TEXT_CHARS) {
+      const msg = `文本过长（${text.length} 字符，上限 ${MAX_IMPORT_TEXT_CHARS} 字符），请拆分后分批导入`;
+      setError(msg);
+      setNotice(msg);
+      return false;
+    }
     setRawText(text);
-    setParsedEntries(VocabMarkdownParser.parse(text));
+    return true;
   }, []);
 
   /* ------------------------------ 选文件 ------------------------------ */
@@ -112,9 +145,10 @@ export default function ImportPage() {
       const text = await readTextFile(file);
       const name = file.name.replace(/\.[^.]+$/, '').trim();
       if (name) setBookName(name.slice(0, 40));
-      applyText(text);
-      const count = VocabMarkdownParser.parse(text).length;
-      setNotice(`已读取文件，识别到 ${count} 条词汇`);
+      if (applyText(text)) {
+        const count = VocabMarkdownParser.parse(text).length;
+        setNotice(`已读取文件，识别到 ${count} 条词汇`);
+      }
     } catch (err) {
       const msg = `读取失败：${err instanceof Error ? err.message : '请确认文件为文本格式'}`;
       setError(msg);
@@ -137,9 +171,10 @@ export default function ImportPage() {
         setNotice('剪贴板为空');
         return;
       }
-      applyText(clip);
-      const count = VocabMarkdownParser.parse(clip).length;
-      setNotice(`已粘贴，识别到 ${count} 条词汇`);
+      if (applyText(clip)) {
+        const count = VocabMarkdownParser.parse(clip).length;
+        setNotice(`已粘贴，识别到 ${count} 条词汇`);
+      }
     } catch {
       const msg = '无法读取剪贴板：请允许剪贴板权限，或直接粘贴（Ctrl / ⌘ + V）到文本框';
       setError(msg);
@@ -150,8 +185,13 @@ export default function ImportPage() {
   /* ------------------------------ 文本输入 ------------------------------ */
   const handleTextChange = useCallback(
     (value: string) => {
+      if (value.length > MAX_IMPORT_TEXT_CHARS) {
+        const msg = `文本过长（${value.length} 字符，上限 ${MAX_IMPORT_TEXT_CHARS} 字符），请拆分后分批导入`;
+        setError(msg);
+        setNotice(msg);
+        return;
+      }
       setRawText(value);
-      setParsedEntries(VocabMarkdownParser.parse(value));
       if (error) setError(null);
     },
     [error],
@@ -183,36 +223,54 @@ export default function ImportPage() {
       setNotice(msg);
       return;
     }
+    if (rawText.trim().length > MAX_TOTAL_CHARS) {
+      const msg = `内容过长（${rawText.trim().length} 字符），AI 解析上限为 ${MAX_TOTAL_CHARS} 字符，请拆分后分批整理`;
+      setError(msg);
+      setNotice(msg);
+      return;
+    }
     setShowAiConfirm(true);
   }, [parseUrls.length, rawText]);
 
   const handleAiConfirm = useCallback(async () => {
     setShowAiConfirm(false);
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
     setAiParsing(true);
     setAiProgress('正在整理…');
     setError(null);
     try {
       const result = await SmartParser.request(parseUrls, rawText, (done, total) => {
         setAiProgress(`整理 ${done}/${total}`);
-      });
+      }, { signal: controller.signal });
       const markdown = result.markdown;
       const parsed = VocabMarkdownParser.parse(markdown);
       setRawText(markdown);
       setParsedEntries(parsed);
       setNotice(`已整理 ${parsed.length} 条，核对后保存导入`);
     } catch (err) {
+      if (controller.signal.aborted) {
+        setNotice('已取消 AI 解析，原文未改动');
+        setError(null);
+        return;
+      }
       const msg = `AI 解析失败：${err instanceof Error ? err.message : '未知错误'}`;
       setError(msg);
       setNotice(msg);
     } finally {
+      if (aiAbortRef.current === controller) aiAbortRef.current = null;
       setAiParsing(false);
       setAiProgress('');
     }
   }, [parseUrls, rawText]);
 
+  const handleAiCancel = useCallback(() => {
+    aiAbortRef.current?.abort();
+  }, []);
+
   /* ------------------------------ 保存导入 ------------------------------ */
   const handleSave = useCallback(async () => {
-    if (!canSave) return;
+    if (!canSave || saving) return;
     setError(null);
     const trimmedName = bookName.trim();
     if (!existingTarget && trimmedName.length === 0) {
@@ -239,7 +297,7 @@ export default function ImportPage() {
       setNotice(msg);
       setSaving(false);
     }
-  }, [bookName, canSave, existingTarget, navigate, parsedEntries]);
+  }, [bookName, canSave, existingTarget, navigate, parsedEntries, saving]);
 
   const preview = parsedEntries.slice(0, 8);
   const restCount = parsedCount - preview.length;
@@ -286,7 +344,7 @@ export default function ImportPage() {
                   label="词库名称"
                   value={bookName}
                   onChange={(v) => setBookName(v.slice(0, 40))}
-                  placeholder="自组词汇库"
+                  placeholder="自建词库"
                   maxLength={40}
                   hint="新词库会出现在词库页，之后可继续追加导入；留空无法保存。"
                 />
@@ -341,7 +399,7 @@ export default function ImportPage() {
                 disabled={aiParsing}
                 spellCheck={false}
                 placeholder={'competence | n. | 能力；胜任\nabandon | v. | 放弃；抛弃\n\n或直接粘贴 Markdown 表格：\n| 英文 | 词性 | 汉语 |\n| --- | --- | --- |\n| abandon | v. | 放弃 |'}
-                hint="实时解析：每行一个词条，竖线分隔三字段；序号列、表头行与分隔行会自动跳过，按英文去重并保留首次出现。"
+                hint={`实时解析：每行一个词条，竖线分隔三字段；序号列、表头行与分隔行会自动跳过，按英文去重并保留首次出现。（${rawText.length}/${MAX_IMPORT_TEXT_CHARS} 字符）`}
                 className="imp-textarea"
               />
 
@@ -382,6 +440,11 @@ export default function ImportPage() {
                   >
                     {aiParsing ? aiProgress || '正在整理…' : 'AI 智能解析'}
                   </Button>
+                  {aiParsing ? (
+                    <Button variant="outline" size="sm" onClick={handleAiCancel}>
+                      取消
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             </GlassCard>
@@ -460,7 +523,7 @@ export default function ImportPage() {
                 disabled={parsedCount === 0 || aiParsing}
                 onClick={() => void handleSave()}
               >
-                保存导入 ({parsedCount})
+                {saving ? '正在导入…' : `保存导入 (${parsedCount})`}
               </Button>
               <p className="imp-save__hint">
                 {parsedCount === 0
@@ -490,7 +553,7 @@ export default function ImportPage() {
         open={showAiConfirm}
         onClose={() => setShowAiConfirm(false)}
         title="AI 智能解析"
-        message={`内容将发送至 AI 服务整理为标准三字段格式，仅用于本次转换，不保存在服务器。\n\n服务：${sourceService}${
+        message={`内容（${rawText.trim().length} 字符，约 ${Math.max(1, Math.ceil(rawText.trim().length / 300))} 段）将发送至 AI 服务整理为标准三字段格式，仅用于本次转换，不保存在服务器。\n\n服务：${sourceService}${
           parseUrls.length > 1 ? `（共 ${parseUrls.length} 个候选地址，失败会自动切换）` : ''
         }`}
         confirmLabel="开始整理"

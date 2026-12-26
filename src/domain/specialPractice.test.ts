@@ -104,7 +104,7 @@ describe('SpecialPracticeLoader · phrase_groups.json', () => {
     });
   });
 
-  it('buildPhraseQuizItems builds 30 valid family quizzes (Kotlin test)', () => {
+  it('buildPhraseQuizItems builds 30 valid family quizzes with synthetic negative IDs (F-03)', () => {
     const groups = parsePhraseGroups(readData('phrase_groups.json'));
     const wordsByNorm = new Map<string, Word>([['turn', phraseWords]]);
     const items = buildPhraseQuizItems(groups, 30, wordsByNorm, createSeededRandom(123));
@@ -122,25 +122,24 @@ describe('SpecialPracticeLoader · phrase_groups.json', () => {
       expect(item.prompt).toBe(`${item.phraseAnswer!.exZh}\n${item.phraseAnswer!.exEn}`);
       const groupEns = item.phraseGroup!.items.map((it) => it.en);
       for (const opt of item.options) expect(groupEns).toContain(opt);
-      if (item.phraseGroup!.head === 'turn') {
-        expect(item.word.id).toBe(42);
-        expect(item.word).toBe(phraseWords);
-      }
+      // 审计 F-03：即使词库中存在 head 同名词（turn），词组题也始终使用合成负 ID，不污染母词。
+      expect(item.word.id).toBeLessThan(0);
+      expect(item.word.id).not.toBe(42);
+      expect(item.word.bookId).toBe(-1);
+      expect(item.word.pos).toBe('phr.');
     }
-    // With 30 picks from 240 pairs, at least one synthetic word must appear.
-    expect(items.some((it) => it.word.id < 0)).toBe(true);
+    expect(items.every((it) => it.word.id < 0)).toBe(true);
     // Deterministic given the same seed.
     expect(buildPhraseQuizItems(groups, 30, wordsByNorm, createSeededRandom(123))).toEqual(items);
   });
 
-  it('builds every (group, answer) pair; reuses matched positive IDs and assigns synthetic IDs', () => {
+  it('builds every (group, answer) pair; always assigns stable synthetic IDs (never reuses mother word)', () => {
     const groups = parsePhraseGroups(readData('phrase_groups.json'));
     const wordsByNorm = new Map<string, Word>([['turn', phraseWords]]);
     const items = buildPhraseQuizItems(groups, 240, wordsByNorm, createSeededRandom(9));
     expect(items).toHaveLength(240);
-    let matched = 0;
-    for (let idx = 0; idx < items.length; idx++) {
-      const item = items[idx]!;
+    const groupIndex = new Map(groups.map((g, i) => [g, i]));
+    for (const item of items) {
       const answer = item.phraseAnswer!;
       const group = item.phraseGroup!;
       expect(answer).toBeDefined();
@@ -148,33 +147,31 @@ describe('SpecialPracticeLoader · phrase_groups.json', () => {
       expect(item.answer).toBe(answer.en);
       expect(item.options[item.correctOption]).toBe(answer.en);
       expect(item.optionMeanings).toEqual(item.options.map((opt) => group.items.find((it) => it.en === opt)!.zh));
-      if (group.head === 'turn') {
-        matched += 1;
-        expect(item.word).toBe(phraseWords);
-        expect(item.word.id).toBe(42);
-      } else {
-        expect(item.word.id).toBe(-(idx + 1));
-        expect(item.word.bookId).toBe(-1);
-        expect(item.word.ord).toBe(idx + 1);
-        expect(item.word.word).toBe(answer.en);
-        expect(item.word.pos).toBe('phr.');
-        expect(item.word.meaning).toBe(answer.zh);
-        expect(item.word.starred).toBe(false);
-        expect(item.word.blocked).toBe(false);
-        expect(item.word.known).toBe(false);
-        expect(item.word.example).toBe(
-          `${answer.exEn.split(BLANK).join(answer.en)}${EXAMPLE_SEP}${answer.exZh}`,
-        );
-        expect(item.word.example).not.toContain(BLANK);
-      }
+      const gIdx = groupIndex.get(group)!;
+      const iIdx = group.items.findIndex((it) => it.en === answer.en);
+      expect(item.word.id).toBe(-(1000 + gIdx * 10 + iIdx));
+      expect(item.word.bookId).toBe(-1);
+      expect(item.word.ord).toBe(gIdx * 10 + iIdx + 1);
+      expect(item.word.word).toBe(answer.en);
+      expect(item.word.pos).toBe('phr.');
+      expect(item.word.meaning).toBe(answer.zh);
+      expect(item.word.starred).toBe(false);
+      expect(item.word.blocked).toBe(false);
+      expect(item.word.known).toBe(false);
+      expect(item.word.example).toBe(
+        `${answer.exEn.split(BLANK).join(answer.en)}${EXAMPLE_SEP}${answer.exZh}`,
+      );
+      expect(item.word.example).not.toContain(BLANK);
+      expect(item.word.id).toBeLessThanOrEqual(-1000);
     }
-    expect(matched).toBe(4);
-    // Plain-object wordsByNorm is accepted too.
+    // 同组内各短语 ID 互不相同，不会发生同轮去重冲突。
+    expect(new Set(items.map((it) => it.word.id)).size).toBe(items.length);
+    // Plain-object wordsByNorm is accepted too (ignored for IDs; signature compatibility).
     const itemsObj = buildPhraseQuizItems(groups, 240, { turn: phraseWords }, createSeededRandom(9));
     expect(itemsObj).toEqual(items);
   });
 
-  it('matches heads case-insensitively and via normalizeWordsMap keys', () => {
+  it('keeps phrase IDs independent from wordsByNorm / head matching', () => {
     const sample: Word = createWord({ id: 5, bookId: 1, ord: 1, word: 'Turn', pos: 'v.', meaning: '转动' });
     const map = normalizeWordsMap([sample]);
     expect(map.get('turn')).toBe(sample);
@@ -191,7 +188,10 @@ describe('SpecialPracticeLoader · phrase_groups.json', () => {
     ];
     const items = buildPhraseQuizItems(groups, 10, map, createSeededRandom(1));
     expect(items).toHaveLength(4);
-    for (const it of items) expect(it.word).toBe(sample);
+    for (const it of items) {
+      expect(it.word).not.toBe(sample);
+      expect(it.word.id).toBeLessThan(0);
+    }
   });
 
   it('parsePhraseGroups filters invalid groups/items and handles missing arrays', () => {
@@ -281,49 +281,36 @@ describe('SpecialPracticeLoader · rare_meanings.json', () => {
       expect(item.optionWords).toEqual([]);
       expect(item.options).not.toContain(entry.common);
       assertRareDistractorTokens(item.options, entry);
-      if (entry.word.toLowerCase() === 'address') {
-        expect(item.word.id).toBe(77);
-        expect(item.word).toBe(addressWord);
-        expect(item.word.starred).toBe(true);
-      } else {
-        expect(item.word.id).toBeLessThan(0);
-      }
+      expect(item.word.id).toBeLessThan(0);
+      expect(item.word.id).not.toBe(77);
     }
     // Deterministic given the same seed.
     expect(buildRareMeaningQuizItems(entries, 40, wordsByNorm, createSeededRandom(456))).toEqual(items);
   });
 
-  it('reuses positive IDs for matched words; synthetic IDs are -(10000 + idx)', () => {
+  it('always uses synthetic IDs -(10000 + entryIdx), never reuses matched words', () => {
     const entries = parseRareMeanings(readData('rare_meanings.json'));
     const wordsByNorm = new Map<string, Word>([['address', addressWord]]);
     const items = buildRareMeaningQuizItems(entries, 207, wordsByNorm, createSeededRandom(11));
     expect(items).toHaveLength(207);
     expect(new Set(items.map((it) => it.rareEntry)).size).toBe(207);
     expect(new Set(items.map((it) => it.rareEntry!.word.toLowerCase())).size).toBe(207);
-    let matched = 0;
-    for (let idx = 0; idx < items.length; idx++) {
-      const item = items[idx]!;
+    for (const item of items) {
       const entry = item.rareEntry!;
       assertRareDistractorTokens(item.options, entry);
-      if (entry.word.toLowerCase() === 'address') {
-        matched += 1;
-        expect(item.word).toBe(addressWord);
-        expect(item.word.id).toBe(77);
-      } else {
-        expect(item.word.id).toBe(-(10000 + idx));
-        expect(item.word.bookId).toBe(-1);
-        expect(item.word.ord).toBe(idx + 1);
-        expect(item.word.word).toBe(entry.word);
-        expect(item.word.pos).toBe(entry.rarePos);
-        expect(item.word.meaning).toBe(entry.rareZh);
-        expect(item.word.starred).toBe(false);
-        expect(item.word.example).toBe(`${entry.exEn}${EXAMPLE_SEP}${entry.exZh}`);
-      }
-      if (item.word.id < 0) {
-        expect(item.word.id).toBeLessThanOrEqual(-10000);
-      }
+      const eIdx = entries.findIndex((e) => e === entry);
+      expect(item.word.id).toBe(-(10000 + eIdx));
+      expect(item.word.id).not.toBe(77);
+      expect(item.word.bookId).toBe(-1);
+      expect(item.word.ord).toBe(eIdx + 1);
+      expect(item.word.word).toBe(entry.word);
+      expect(item.word.pos).toBe(entry.rarePos);
+      expect(item.word.meaning).toBe(entry.rareZh);
+      expect(item.word.starred).toBe(false);
+      expect(item.word.example).toBe(`${entry.exEn}${EXAMPLE_SEP}${entry.exZh}`);
+      expect(item.word.id).toBeLessThanOrEqual(-10000);
     }
-    expect(matched).toBe(1);
+    expect(new Set(items.map((it) => it.word.id)).size).toBe(items.length);
   });
 
   it('rare distractor filtering uses common tokens and answer tokens', () => {

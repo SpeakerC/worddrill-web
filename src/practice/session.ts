@@ -482,6 +482,8 @@ export class PracticeSession {
           launch.allowRepeat,
           filter,
           this.random,
+          launch.order ?? 'SHUFFLE',
+          launch.startLetter ?? null,
         );
         return { pool, allowRichModes };
       }
@@ -546,6 +548,12 @@ export class PracticeSession {
 
     const practicedIds = new Set(storeState.practiceLog.map((row) => row.wordId));
     const count = launch.type === 'standard' ? launch.count : pool.length;
+    const shouldShuffle =
+      launch.type === 'standard'
+        ? (launch.order ?? 'SHUFFLE') === 'SHUFFLE'
+        : launch.type === 'specificWords'
+          ? launch.preserveOrder !== true
+          : true;
     const selected = QuizEngine.selectWords(
       pool,
       count,
@@ -553,6 +561,7 @@ export class PracticeSession {
       this.random,
       allowRichModes,
       confusePool,
+      shouldShuffle,
     ).map((word) => ({ word, firstTime: !practicedIds.has(word.id) }));
 
     if (selected.length === 0) {
@@ -623,9 +632,10 @@ export class PracticeSession {
       undoCount: this.undoStack.length,
     });
 
-    // 自动朗读：开启 TTS 且非词组辨析（与 Android showItemAt 一致，失败静默）。
+    // 自动朗读：开启 TTS 且当前模式不会在答前泄漏英文答案（审计 F-01）。
+    // ZH_EN / CONFUSABLE / EX_SPELL 的题干不含目标英文，答前朗读/音标会直接透题；PHRASE_DISTINCTION 读正确短语同样透题。
     const settings = this.deps.getState().settings;
-    if (settings.ttsEnabled && item.mode !== 'PHRASE_DISTINCTION') {
+    if (settings.ttsEnabled && !revealsAnswerBeforeAnswer(item.mode)) {
       this.speakAuto(item.word.word);
     }
   }
@@ -823,7 +833,7 @@ export class PracticeSession {
       this.update({
         undoCount: this.undoStack.length,
         totalPlanned: this.queue.plannedTotal,
-        snackMessage: `「${item.word.word}」已标记为掌握，可点左上撤销`,
+          snackMessage: `「${item.word.word}」已标记为掌握，可点右上撤销`,
       });
       this.handleNext(this.queue.next(state.currentIndex - 1));
       return;
@@ -1041,11 +1051,22 @@ export function canMarkTooEasy(state: SessionState): boolean {
   return item.firstTime;
 }
 
-/** 当前题是否可显示「朗读发音」按钮（词组辨析仅在答后显示，与 Android 一致）。 */
+/**
+ * 该题型在作答前显示/朗读目标英文是否会透题（审计 F-01）：
+ * - `ZH_EN`（看中文选英文）、`CONFUSABLE`（看中文选形近词）、`EX_SPELL`（例句挖空填词）
+ *   的题干不含目标英文，答前音标/朗读会直接给出答案；
+ * - `PHRASE_DISTINCTION` 朗读的是正确短语，同样属于透题。
+ * `EN_ZH` / `FLASHCARD` / `LISTEN_ZH` / `LISTEN_SPELL` / `RARE_MEANING` / `FORM` 的题干本身已含英文或依赖发音，不属透题。
+ */
+export function revealsAnswerBeforeAnswer(mode: PracticeMode): boolean {
+  return mode === 'ZH_EN' || mode === 'CONFUSABLE' || mode === 'EX_SPELL' || mode === 'PHRASE_DISTINCTION';
+}
+
+/** 当前题是否可显示「朗读发音」按钮：透题模式仅在作答后显示。 */
 export function canShowSpeakButton(state: SessionState): boolean {
   const item = state.currentItem;
   if (!item) return false;
-  return item.mode !== 'PHRASE_DISTINCTION' || state.answered;
+  return !revealsAnswerBeforeAnswer(item.mode) || state.answered;
 }
 
 /** 顶栏进度文案：与 Android `${(currentIndex + 1).coerceAtMost(totalPlanned)} / ${totalPlanned}` 一致。 */

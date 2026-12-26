@@ -2,12 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   LIMIT_PRESETS,
+  PRACTICE_ORDERS,
   PRACTICE_MODES,
   PRACTICE_MODE_META,
+  PRACTICE_ORDER_META,
   QUIZ_SOURCE_SCOPES,
   QUIZ_SOURCE_SCOPE_META,
   modeNeedsTts,
   type PracticeMode,
+  type PracticeOrder,
   type QuizSourceScope,
 } from '../domain/models';
 import { useAppState } from '../data/store';
@@ -44,7 +47,7 @@ export default function CustomQuizSheet({ open, onClose }: { open: boolean; onCl
   const [source, setSource] = useState<QuizSourceScope>('UNLEARNED');
   const [posFilter, setPosFilter] = useState('');
   const [excludeKnown, setExcludeKnown] = useState(true);
-  const [shuffleOrder, setShuffleOrder] = useState(true);
+  const [order, setOrder] = useState<PracticeOrder>(settings.practiceOrder ?? 'SHUFFLE');
   const [limit, setLimit] = useState(20);
   const [mode, setMode] = useState<PracticeMode>(state.selectedMode);
 
@@ -54,13 +57,16 @@ export default function CustomQuizSheet({ open, onClose }: { open: boolean; onCl
     const usable = (m: PracticeMode) =>
       (!modeNeedsTts(m) || settings.ttsEnabled) && (isBuiltin || (m !== 'EX_SPELL' && m !== 'FORM'));
     setMode((prev) => (usable(prev) ? prev : usable(state.selectedMode) ? state.selectedMode : 'EN_ZH'));
+    setOrder(settings.practiceOrder ?? 'SHUFFLE');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, settings.ttsEnabled, isBuiltin, state.selectedMode]);
+  }, [open, settings.ttsEnabled, settings.practiceOrder, isBuiltin, state.selectedMode]);
 
   const availableModes = useMemo(
     () =>
       PRACTICE_MODES.filter(
         (m) =>
+          m !== 'PHRASE_DISTINCTION' &&
+          m !== 'RARE_MEANING' &&
           (!modeNeedsTts(m) || settings.ttsEnabled) &&
           (isBuiltin || (m !== 'EX_SPELL' && m !== 'FORM')),
       ),
@@ -74,17 +80,22 @@ export default function CustomQuizSheet({ open, onClose }: { open: boolean; onCl
       source,
       excludeKnown,
       posFilter,
-      shuffleOrder,
+      order,
       limit,
     });
-  }, [open, state, bookId, source, excludeKnown, posFilter, shuffleOrder, limit]);
+  }, [open, state, bookId, source, excludeKnown, posFilter, order, limit]);
 
   const targetIds = useMemo(() => matchedIds.slice(0, limit), [matchedIds, limit]);
 
   const start = () => {
     if (targetIds.length === 0) return;
     onClose();
-    launchPractice(navigate, { type: 'specificWords', wordIds: targetIds, mode });
+    launchPractice(navigate, {
+      type: 'specificWords',
+      wordIds: targetIds,
+      mode,
+      preserveOrder: order !== 'SHUFFLE',
+    });
   };
 
   return (
@@ -159,7 +170,7 @@ export default function CustomQuizSheet({ open, onClose }: { open: boolean; onCl
 
         <div className="quiz-sheet__group">
           <div className="sheet-section-label">抽取题量</div>
-          <div className="chip-row" role="group" aria-label="抽取题量">
+          <div className="chip-scroll" role="group" aria-label="抽取题量">
             {LIMIT_PRESETS.map((cnt) => (
               <PillChoiceChip
                 key={cnt}
@@ -184,12 +195,22 @@ export default function CustomQuizSheet({ open, onClose }: { open: boolean; onCl
               label="排除已掌握单词"
             />
           </div>
-          <div className="sheet-inline-field">
+          <div className="sheet-inline-field quiz-sheet__order">
             <div>
-              <div className="sheet-inline-field__title">随机乱序出题</div>
-              <div className="sheet-inline-field__sub">关闭则按词库自然顺序推送</div>
+              <div className="sheet-inline-field__title">出题顺序</div>
+              <div className="sheet-inline-field__sub">随机 / 词库序 / 字母 A→Z；非随机时保持给定顺序开练</div>
             </div>
-            <Switch checked={shuffleOrder} onChange={setShuffleOrder} label="随机乱序出题" />
+            <div className="chip-row" role="group" aria-label="出题顺序">
+              {PRACTICE_ORDERS.map((item) => (
+                <PillChoiceChip
+                  key={item}
+                  small
+                  selected={order === item}
+                  label={PRACTICE_ORDER_META[item].label}
+                  onClick={() => setOrder(item)}
+                />
+              ))}
+            </div>
           </div>
         </div>
 

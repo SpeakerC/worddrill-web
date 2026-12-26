@@ -181,7 +181,7 @@ function diagnose(input: string, answer: string): string | null {
   } else if (given.startsWith(target)) {
     hints.push(`多写了 ${given.length - target.length} 个字母`);
   } else if (target === `${given}e` || target === `${given}d`) {
-    hints.push('结尾少了一个字母');
+    hints.push('结尾少了 1 个字母');
   }
 
   const conf = confusionHint(target, given);
@@ -217,6 +217,7 @@ function selectWords(
   random: RandomFn = Math.random,
   allowRichModes = true,
   confusePool?: Pool,
+  shuffle = true,
 ): Word[] {
   if (pool.length === 0 || count <= 0) return [];
   const effectiveMode: PracticeMode =
@@ -240,7 +241,8 @@ function selectWords(
   }
   const seen = new Set<number>();
   const out: Word[] = [];
-  for (const word of shuffled(usable, random)) {
+  const ordered = shuffle ? shuffled(usable, random) : usable;
+  for (const word of ordered) {
     if (seen.has(word.id)) continue;
     seen.add(word.id);
     out.push(word);
@@ -440,6 +442,7 @@ function makeItem(
       return makeQuizItem(word, `「${word.word}」的${form.label}`, form.answer, {
         spell: true,
         mode,
+        accept: form.accept,
       });
     }
 

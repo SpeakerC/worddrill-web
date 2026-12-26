@@ -10,7 +10,10 @@
  * - 静态资源/数据：cache-first（限定当前 VERSION 缓存，避免命中旧版 web-3.0 的同名文件）。
  * - /legacy/ 完全放行，由旧版自己的 SW（scope=/legacy/）负责。
  */
-const VERSION = 'worddrill-web-v2.0.0-rc3-7';
+/* 构建时由 vite.config.ts 的 swAssetManifest 插件自动注入为
+ * `worddrill-web-<package.version>-<buildHash>`（见 docs/DEPLOY.md），
+ * 避免发版改词库/协议却漏改 VERSION 导致老用户长期命中旧缓存（审计 F-07）。 */
+const VERSION = 'worddrill-web-v2.0.0-rc5-1';
 const SCOPE = self.registration.scope;
 const scopeUrl = (path) => new URL(path, SCOPE).href;
 const INDEX_URL = scopeUrl('index.html');
@@ -116,7 +119,7 @@ self.addEventListener('install', (event) => {
       // 1) index.html 用 reload 保证拿到当前部署版本（很小），并缓存其引用资源（命中 HTTP 缓存）
       try {
         const indexRes = await fetch(INDEX_URL, { cache: 'reload' });
-        if (indexRes.ok) {
+        if (indexRes.ok && indexRes.type === 'basic') {
           const html = await indexRes.clone().text();
           await cache.put(INDEX_URL, indexRes);
           await cacheBuildFromHtml(html, cache);
@@ -221,7 +224,7 @@ async function handleNavigation(event, request) {
   const cached = await cache.match(INDEX_URL, { ignoreVary: true });
   const networkPromise = (async () => {
     const res = await fetch(request, { cache: 'no-cache' });
-    if (res && res.ok) {
+    if (res && res.ok && res.type === 'basic') {
       try {
         const html = await res.clone().text();
         const prev = cached ? await cached.clone().text() : '';
@@ -260,6 +263,35 @@ self.addEventListener('fetch', (event) => {
   // Navigation requests: stale-while-revalidate（缓存优先 + 后台更新）。
   if (request.mode === 'navigate') {
     event.respondWith(handleNavigation(event, request));
+    return;
+  }
+
+  // 内置数据/文档（words*.json、phrase/rare/renames、about/privacy/license）：
+  // stale-while-revalidate —— 先返回缓存（离线可用），同时后台拉新并写回；
+  // 配合构建时自动注入 VERSION，发版修正词库/协议后老用户也能自动拿到新内容（审计 F-07）。
+  if (/\/data\/[^/]+\.(?:json|md|txt)$/.test(url.pathname)) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(VERSION);
+        const cached = await cache.match(request, { ignoreVary: true });
+        const network = fetch(request, { cache: 'no-cache' }).then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            cache.put(request, copy).catch(() => {});
+          }
+          return response;
+        });
+        if (cached) {
+          event.waitUntil(network.catch(() => {}));
+          return cached;
+        }
+        try {
+          return await network;
+        } catch {
+          return Response.error();
+        }
+      })(),
+    );
     return;
   }
 

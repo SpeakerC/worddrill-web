@@ -8,7 +8,7 @@
  * 进入结算前控制器已等待全部写入并清空撤销栈，结算页不提供撤销。
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { QuizEngine, type AchievementDef, type AnswerRecord } from '../domain';
 import { Icon, type IconName } from '../components/icons';
 import { Button, GlassCard, HeroGradientCard, PillBadge, SectionHeader } from '../components/ui';
@@ -42,17 +42,51 @@ export function ResultView({ records, newlyUnlocked, modeLabel, onRetryWrong, on
     const correct = records.filter((r) => r.correct).length;
     const fast = records.filter((r) => QuizEngine.isFast(r.elapsedMs, r.correct)).length;
     const accuracy = total === 0 ? 0 : Math.floor((correct * 100) / total);
-    const seen = new Set<number>();
+    const seen = new Set<string>();
     const wrongRecords: AnswerRecord[] = [];
     for (const r of records) {
-      if (r.correct || seen.has(r.wordId)) continue;
-      seen.add(r.wordId);
+      const key = `${r.wordId}:${r.answer}`;
+      if (r.correct || seen.has(key)) continue;
+      seen.add(key);
       wrongRecords.push(r);
     }
-    return { total, correct, fast, accuracy, wrongRecords };
+    const retryableWrongIds = Array.from(
+      new Set(wrongRecords.map((r) => r.wordId).filter((id) => id > 0)),
+    );
+    return { total, correct, fast, accuracy, wrongRecords, retryableWrongIds };
   }, [records]);
 
-  const { total, correct, fast, accuracy, wrongRecords } = summary;
+  const { total, correct, fast, accuracy, wrongRecords, retryableWrongIds } = summary;
+  // 正确率数字滚动（rc4 动效；prefers-reduced-motion 下直接显示终值）。
+  const [shownAccuracy, setShownAccuracy] = useState(accuracy);
+  useEffect(() => {
+    let reduce = false;
+    try {
+      reduce =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      /* ignore */
+    }
+    if (reduce || accuracy === 0) {
+      setShownAccuracy(accuracy);
+      return undefined;
+    }
+    setShownAccuracy(0);
+    let raf = 0;
+    const start = performance.now();
+    const duration = 650;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setShownAccuracy(Math.round(accuracy * eased));
+      if (t < 1) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [accuracy]);
+  const celebrate = accuracy >= 90 || newlyUnlocked.length > 0;
   const ringRadius = 46;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset = ringCircumference * (1 - Math.max(0, Math.min(1, accuracy / 100)));
@@ -75,7 +109,7 @@ export function ResultView({ records, newlyUnlocked, modeLabel, onRetryWrong, on
             <div className="result-hero__left">
               <div className="result-hero__eyebrow">本轮正确率</div>
               <div className="result-hero__value" aria-label={`本轮正确率 ${accuracy}%`}>
-                {accuracy}
+                {shownAccuracy}
                 <span className="result-hero__unit">%</span>
               </div>
               <div className="result-hero__tags">
@@ -115,6 +149,7 @@ export function ResultView({ records, newlyUnlocked, modeLabel, onRetryWrong, on
               </div>
               <span className="result-hero__art-label">{artTone}</span>
             </div>
+            {celebrate ? <span className="result-hero__sparkles" aria-hidden /> : null}
           </div>
           <div className="result-hero__bar" aria-hidden>
             <span style={{ width: `${accuracy}%` }} />
@@ -177,7 +212,7 @@ export function ResultView({ records, newlyUnlocked, modeLabel, onRetryWrong, on
             <SectionHeader title="本轮错题" caption={`${wrongRecords.length} 词`} />
             <ul className="result-wrong-list">
               {wrongRecords.map((r) => (
-                <li key={r.wordId}>
+                <li key={`${r.wordId}_${r.answer}`}>
                   <GlassCard className="result-wrong-card">
                     <div className="result-wrong-card__word" lang="en">
                       {r.word}
@@ -200,13 +235,13 @@ export function ResultView({ records, newlyUnlocked, modeLabel, onRetryWrong, on
       </div>
 
       <footer className="result-actions">
-        {wrongRecords.length > 0 ? (
+        {retryableWrongIds.length > 0 ? (
           <Button
             variant="outline"
             icon="refresh"
-            onClick={() => onRetryWrong(wrongRecords.map((r) => r.wordId))}
+            onClick={() => onRetryWrong(retryableWrongIds)}
             className="result-actions__btn"
-            title="用当前选择题型重练本轮错题"
+            title="重练本轮错题（词组辨析/熟词僻义使用独立题库，暂不支持按错题重练）"
           >
             重练错题
           </Button>

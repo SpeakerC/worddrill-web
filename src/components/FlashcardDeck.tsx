@@ -66,6 +66,8 @@ interface FlashcardCardProps {
   onSpeak: (text: string) => void;
   onMarkKnown: () => void;
   onEditNote: () => void;
+  /** 从下一张撤销回到本张时，从左滑入（对齐 Android rc4 撤销回弹动效）。 */
+  undoReturn?: boolean;
 }
 
 function FlashcardCard({
@@ -77,6 +79,7 @@ function FlashcardCard({
   onSpeak,
   onMarkKnown,
   onEditNote,
+  undoReturn = false,
 }: FlashcardCardProps) {
   const [dragX, setDragX] = useState(0);
   const [phase, setPhase] = useState<DragPhase>('idle');
@@ -226,7 +229,7 @@ function FlashcardCard({
   return (
     <div className="flashcard-card">
       <div
-        className="flashcard-stage"
+        className={`flashcard-stage${undoReturn ? ' is-undo-return' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(e) => finishPointer(e, false)}
@@ -302,6 +305,7 @@ function FlashcardCard({
               aria-hidden={!flipped || undefined}
               inert={!flipped}
             >
+              <div className="flashcard-back__scroll">
               <div className="flashcard-back__head">
                 <div className="flashcard-back__title">
                   <div className="flashcard-back__word" lang="en">
@@ -382,6 +386,7 @@ function FlashcardCard({
               <div className="flashcard-back__hint">
                 轻点空白处返回正面 · 点读 / 笔记 / 对比按钮不会翻面
               </div>
+              </div>
             </section>
           </div>
 
@@ -403,7 +408,7 @@ function FlashcardCard({
               aria-hidden
             >
               <Icon name="close" size={15} aria-hidden />
-              忘了 · 稍后再刷
+              忘了 · 加入复习
             </span>
           ) : null}
         </div>
@@ -457,9 +462,14 @@ export interface FlashcardDeckProps {
 
 export function FlashcardDeck(props: FlashcardDeckProps) {
   const { item, currentIndex } = props;
+  const prevIndexRef = useRef(currentIndex);
+  const undoReturn = currentIndex < prevIndexRef.current;
+  useEffect(() => {
+    prevIndexRef.current = currentIndex;
+  }, [currentIndex]);
   return (
     <div className="flashcard-deck">
-      <FlashcardCard key={`${item.word.id}:${currentIndex}`} {...props} />
+      <FlashcardCard key={`${item.word.id}:${currentIndex}`} {...props} undoReturn={undoReturn} />
     </div>
   );
 }

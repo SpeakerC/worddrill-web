@@ -1,8 +1,8 @@
-# WordDrill Web · 单词练习 v2.0.0-rc3
+# WordDrill Web · 单词练习 v2.0.0-rc5
 
-> 从 Android `v2.0.0-rc3`（`versionCode = 207`，commit `df3332d`）完整重构的 Web 端：12 种练习模式、SM-2 变体间隔重复、闪卡快刷无限撤销、离线优先、数据完全本地掌控、PWA 可安装。
+> 从 Android `v2.0.0-rc5`（commit `7381fca`，含 rc3 `df3332d`、审计修复 `f365f63`、rc4 `d07d757`、rc5 `618814b`）完整重构并同步的 Web 端：12 种练习模式、SM-2 变体间隔重复、闪卡快刷无限撤销、词库勘误与迁移 v2、A–Z 字母序、精选自定义、离线优先、数据完全本地掌控、PWA 可安装。
 >
-> **溯源声明**：本仓库的一切实现均来自用户提供的两份交接压缩包（`WordDrill-v2.0.0-rc3-WebHandoff.zip` 与 `WordDrill-v2-DesignSystem.zip`），**未参考工作区本地已有的任何 WordDrill Web / 源码目录**。
+> **溯源声明**：Web 端初始实现来自用户提供的两份交接压缩包（`WordDrill-v2.0.0-rc3-WebHandoff.zip` 与 `WordDrill-v2-DesignSystem.zip`）；v2.0.0-rc5 起按 `worddrill_v2_ga_audit_report.md`、`worddrill_dictionary_anomalies.md` 与 Android 仓库 `mteacase/worddrill-v2` 的 rc4/rc5 提交同步（词库、WordForms、备份、新功能与文案）。**未参考工作区本地已有的任何 WordDrill Web / 源码目录**。
 > 唯一例外是 `public/legacy/` 下原样托管的旧版 web-3.0 静态文件（来自本仓库历史 `main`，见 `docs/DEPLOY.md`），用于让老用户继续访问旧数据；其 Service Worker 仅做了一处缓存清理范围的最小兼容修改。
 
 **在线使用**：<https://wordrill.zzlltt.xyz/>（GitHub Pages 自定义域名；<https://speakerc.github.io/worddrill-web/> 会 302 到该域名）
@@ -40,7 +40,7 @@ npm run bench            # 启动性能基准（gzip 静态服务 + 200ms RTT / 
 npm run bench:live       # 线上真实网络启动性能实测（冷/热/离线）
 ```
 
-> 首次打开先装载当前词库（高中 3500，3,846 词）即可开始使用，四级词库（4,543 词）随后在后台加载写入；启动页会显示进度。刷新/重启后二次启动秒开且不再读取词表 JSON。
+> 首次打开先装载当前词库（高中 3500，3,846 词）即可开始使用，四级词库（4,542 词）随后在后台加载写入；启动页会显示进度。刷新/重启后二次启动秒开且不再读取词表 JSON。已有 rc3 数据的浏览器会在启动后后台自动迁移词库（保留进度，失败下次重试）。
 > 备注：如 `4178` 或 `5178` 被占用，可改 `vite.config.ts` / `playwright.config.ts` 中端口。
 
 ### 部署到 GitHub Pages（已验证）
@@ -65,7 +65,7 @@ npm run build && npm run verify:gh-pages
 | 外部接口 | 智能词表解析 `/api/smart-parse`、AI 例句 `/api/example`（可多域名故障切换；失败时有明确提示，不阻断本地流程） |
 | 测试 | Vitest + fake-indexeddb；Playwright（Edge）桌面 1440×1000 / 移动 390×844 |
 
-## 3. 功能对照（Android v2.0.0-rc3 → Web）
+## 3. 功能对照（Android v2.0.0-rc5 → Web）
 
 ### 3.1 一级导航
 
@@ -104,15 +104,16 @@ npm run build && npm run verify:gh-pages
 
 ### 3.4 其他功能
 
-- **练习页**：每日学习包（环形进度、待复习/错题/新词标签、已掌握数、CTA）、考试倒计时与每日建议词量、题库切换、快速开练条、题量 10/20/30/50 + 自定义 1–200、序号范围（按可见序号，屏蔽词自动重排）、允许重复、模式分组、模式卡片禁用提示。
-- **复习页**：待复习数 + 立即复习、四段掌握度条与图例、错题本/已学过/星标/已屏蔽入口、学习报告/成就/词汇量自测、快速筛选组卷。
-- **词库页**：搜索（英文/释义）、词库切换、首字母/词性筛选、星标、详情底部卡片（双音标、例句/AI 例句、助记、形近词对比、屏蔽、练这个词）、词库管理（删除自建、重新部署内置并保留进度）、Markdown 导入 + AI 智能解析、增量加载。
-- **我的**：每日目标、配额、考试、KnownBehavior、自评、干扰项变化、选项释义、朗读/口音/语速/诊断、复习提醒（浏览器通知）、JSON 备份导入/导出、自动快照、清空练习记录、配色、深浅、PWA 安装、帮助、隐私政策、开源许可、关于。
-- **错题本**：最近错的/错得最多/最该复习/按字母；移出；清空；CSV 三种格式（带 BOM）；重练错题。
+- **练习页**：每日学习包（环形进度、待复习/错题/新词标签、已掌握数、CTA）、考试倒计时与每日建议词量、题库切换、快速开练条、题量 10/20/30/50 + 自定义 1–200、序号范围（按可见序号，屏蔽词自动重排）、**出题顺序（随机 / 词库序 / 字母 A→Z）与 A–Z 首字母筛选（显示各字母可用词数）**、允许重复、模式分组、**编辑精选（自定义首页展示模式与顺序，至少 1 个，可恢复默认）**、模式卡片禁用提示。
+- **复习页**：待复习数 + 立即复习、四段掌握度条与图例（图例「新词」合计等于总词数）、错题本/已学过/星标/已屏蔽入口、学习报告/成就/词汇量自测、快速筛选组卷（支持出题顺序，排除词组/僻义题型）。
+- **词库页**：搜索（英文/释义）、词库切换、首字母/词性筛选、星标、详情底部卡片（双音标、例句/AI 例句需二次确认、助记、形近词对比、屏蔽、练这个词）、词库管理（删除自建、重新部署内置并保留进度）、Markdown 导入（防抖 + 上限） + AI 智能解析（可取消、失败保留原文）、增量加载。
+- **我的**：每日目标、配额、考试、KnownBehavior、自评、干扰项变化、选项释义、朗读/口音/语速/诊断、复习提醒（浏览器通知）、JSON 备份导入/导出（v3）与覆盖恢复、自动快照、清空练习记录、配色、深浅、PWA 安装、帮助、隐私政策/开源许可（安全 Markdown 渲染）、关于。
+- **错题本**：最近错的/错得最多/最该复习/按字母；移出；清空；CSV 三种格式（带 BOM，公式注入防护）；重练错题。
 - **已学过**：全部/还没掌握/已掌握/易忘；恢复练习/屏蔽；统计摘要。
 - **学习报告**：连续打卡/今日进度/累计答题/平均反应；7 天练习量柱图；未来 7 天到期预测；180 天热力图；近 30 天题型正确率；高频错词；分享打卡图（Canvas 1080×1080 → 预览/下载/Web Share）。
 - **词汇量自测**：随机 30 词；认识/不认识；估算公式 `floor(totalPool × known / sampleSize)`；可重测。
-- **导入**：新建/追加；文件（.md/.markdown/.txt）/ 剪贴板 / 文本；实时解析预览；复制 AI 提示词；AI 智能解析（分片 300 字、递归二分、多域名故障切换、进度）；保存导入与富化（同名词继承音标/搭配/例句）。
+- **导入**：新建/追加；文件（.md/.markdown/.txt）/ 剪贴板 / 文本；180ms 防抖实时解析预览、200,000 字符上限；复制 AI 提示词；AI 智能解析（总上限 10,000 字、分片 300 字、递归二分、多域名故障切换、进度与取消、任一分片失败不覆盖原文）；保存导入与富化（同名词继承音标/搭配/例句）。
+- **审计修复**：见 [`docs/audit-fixes.md`](docs/audit-fixes.md)（F-01~F-24 状态与 Android rc4/rc5 同步清单）。
 
 ## 4. 数据模型与持久化
 
@@ -133,7 +134,8 @@ IndexedDB 数据库：`worddrill_web`（version 1）。对象表与 Android SQLi
 - 设置存于 localStorage `worddrill-web-settings-v2`（原始 settings JSON）；首屏内联脚本在绘制前恢复 `themeMode`/`colorPalette`，无闪白。
 - 内置书 ID 固定 `1`（高中 3500 词）/ `2`（大学英语四级）；内置词 ID：`1..N` 与 `10001..`；自建书从 `20001`、自建词从 `200001` 起（meta 持久化计数器）。
 - 被屏蔽词保留在 `words` 中；练习范围按「可见序号」计算（同一本书内按原始 `ord` 排序、排除 blocked 后从 1 重编号），与 Android `visibleIndex` 语义一致。
-- 备份格式 `worddrill-backup` v2 与 Android 完全一致（见交接文档 §4.3），Web 端导出/导入/恢复均支持；`word_renames.json` 用于导入时旧词 → 新词归一。
+- 备份格式 `worddrill-backup` v3 在 Android v2 字段基础上扩展 `practiceEvents`、`achievements` 与 `settings`，Web 端兼容读取 v1/v2 并导出 v3；`word_renames.json` 用于导入时旧词 → 新词归一。
+- 内置数据版本 `BUILTIN_DATA_VERSION = 2`：检测到旧内置数据时后台按词形映射重建（保留 ID 与进度、替换错误例句、清理已删除词），成功后记录版本；`acut→acute`、`cigaret` 删除均由迁移与 `word_renames.json` 处理。
 - 自动快照保存在 `meta.auto_backup`，默认每 6 小时最多一份、保留 3 份；启动时按设置自动补一份，可在「我的 → 自动备份与快照」手动存/恢复/清理。
 
 ### 4.1 备份字段（与 Android 互通）
@@ -141,15 +143,18 @@ IndexedDB 数据库：`worddrill_web`（version 1）。对象表与 Android SQLi
 ```json
 {
   "format": "worddrill-backup",
-  "version": 2,
+  "version": 3,
   "exportedAt": 1798000000000,
   "books": [{ "name": "我的词表", "words": [{ "w": "example", "pos": "n.", "m": "例子", "star": false, "block": false, "ex": "...||...", "us": "...", "uk": "...", "ph": "...", "known": false, "note": "..." }] }],
-  "mistakes": [{ "w": "abandon", "wrong": 2, "mode": "EN_ZH", "lastAt": 1798000000000 }],
+  "mistakes": [{ "w": "abandon", "wrong": 2, "mode": "EN_ZH", "lastAt": 1798000000000, "streak": 1 }],
   "starred": ["abandon"], "known": ["a"], "blocked": [],
   "daily": [{ "d": "2026-12-25", "a": 30, "c": 26 }],
-  "review": [{ "w": "abandon", "level": 2, "dueAt": 1798200000000, "lastAt": 1798000000000, "lapses": 0 }],
+  "review": [{ "w": "abandon", "level": 2, "dueAt": 1798200000000, "lastAt": 1798000000000, "lapses": 0, "ease": 2.5 }],
   "practice": [{ "w": "abandon", "times": 3, "lastAt": 1798000000000 }],
-  "notes": [{ "w": "abandon", "note": "a-不 + bandon-控制 → 放弃" }]
+  "notes": [{ "w": "abandon", "note": "a-不 + bandon-控制 → 放弃" }],
+  "practiceEvents": [{ "w": "abandon", "mode": "EN_ZH", "correct": true, "elapsedMs": 1200, "at": 1798000000000 }],
+  "achievements": [{ "key": "first_word", "unlockedAt": 1798000000000 }],
+  "settings": { "dailyGoal": 30, "practiceOrder": "SHUFFLE", "featuredModes": ["FLASHCARD", "CONFUSABLE", "PHRASE_DISTINCTION", "RARE_MEANING", "EN_ZH", "ZH_EN_SPELL"] }
 }
 ```
 
@@ -198,10 +203,12 @@ IndexedDB 数据库：`worddrill_web`（version 1）。对象表与 Android SQLi
 ## 8. PWA / 离线
 
 - `public/manifest.webmanifest`：`display: standalone`、相对 `start_url: ./` / `scope: ./`、主题色、图标（192/512/maskable）。
-- `public/sw.js`（v2.0.0-rc3-7）：
+- `public/sw.js`（构建时自动注入 `worddrill-web-2.0.0-rc5-<hash>`；无需手动升版）：
   - **安装**：只预缓存 App Shell（`index.html`、首屏 JS/CSS/字体、图标、manifest、约 40KB 的题库/文档小数据），不再重复下载 1.7MB 词表；懒加载 chunk 清单（构建产物 `sw-assets.json`）由页面就绪后发 `WD_PREFETCH_CHUNKS` 在后台补齐；
   - **导航**：stale-while-revalidate —— 已缓存 `index.html` 时立即返回（二次启动/弱网秒开），后台拉取新版本、先缓存新资源再替换 index；
-  - **静态资源/数据**：cache-first（限定 `cacheName: VERSION`，`ignoreVary: true`）；首次访问由页面拉取词表后通过 `WD_CACHE_URLS` 交给 SW 缓存（通常命中 HTTP 缓存，不产生双倍下载）；
+  - **静态资源**：cache-first（限定 `cacheName: VERSION`，`ignoreVary: true`）；首次访问由页面拉取词表后通过 `WD_CACHE_URLS` 交给 SW 缓存（通常命中 HTTP 缓存，不产生双倍下载）；
+  - **数据文件**（`/data/*.json|md|txt`）：stale-while-revalidate，缓存优先并后台 `no-cache` 刷新，词库/文档更新后下一次打开即生效；
+  - 导航回写与缓存仅在 `response.ok && response.type === 'basic'` 时发生，避免缓存错误页或 opaque 响应。
   - 版本变更时只清理 `worddrill-web-*` 旧缓存，保留旧版 `worddrill-3.0.0`。
 - 安装入口：「我的 → 安装到桌面（PWA）」；若浏览器未提供 `beforeinstallprompt`，会提示通过浏览器菜单「安装应用 / 添加到主屏幕」。
 - 离线使用：首次访问（等待 SW 激活且缓存完成，含首屏 + 懒加载 chunk + 两本词表）后可断网打开任意页面；内置词库、JS/CSS、题库/文档均在本地；AI 解析/例句需要网络。
@@ -276,7 +283,7 @@ worddrill-web-rebuild/
 
 ## 11. 交付与验证
 
-- 交付包含：源码、`dist/` 构建、`docs/` 报告与截图、离线 zip（`deliverables/WordDrill-Web-v2.0.0-rc3.zip`）；旧版 web-3.0 同时保留在 `public/legacy/` 与远端分支 `legacy/web-3.0`。
+- 交付包含：源码、`dist/` 构建、`docs/` 报告与截图（含 `docs/audit-fixes.md`）、离线 zip（`deliverables/WordDrill-Web-v2.0.0-rc5.zip`）；旧版 web-3.0 同时保留在 `public/legacy/` 与远端分支 `legacy/web-3.0`。
 - 验证命令：`npm run typecheck`、`npm test`、`npm run test:e2e`、`npm run build`、`npm run verify:gh-pages`、`npm run verify:migration`、`npm run bench`。
 - GitHub Pages 部署：见 `docs/DEPLOY.md`（Actions 自动发布 / `gh-pages` 手动发布 / 子路径校验）。
 - 详细对照见 `docs/acceptance.md`，自动化与人工结果见 `docs/qa-report.md`。

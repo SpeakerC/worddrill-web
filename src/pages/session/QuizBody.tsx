@@ -33,6 +33,7 @@ import { Button, GlassCard, PillBadge } from '../../components/ui';
 import {
   canMarkTooEasy,
   canShowSpeakButton,
+  revealsAnswerBeforeAnswer,
   type PracticeSession,
   type SessionState,
 } from '../../practice/session';
@@ -71,12 +72,15 @@ export function QuizBody({ session, state, item, onEditNote, feedbackRef }: Quiz
   const isPhrase = item.mode === 'PHRASE_DISTINCTION';
   const isRare = item.mode === 'RARE_MEANING';
   const needsTts = modeNeedsTts(item.mode);
-  const showIpa = !needsTts && ipa.length > 0 && (!item.spell || state.answered);
+  // 审计 F-01：透题模式（ZH_EN / CONFUSABLE / EX_SPELL 等）答前不显示音标与朗读按钮，答后再显示。
+  const showIpa =
+    !needsTts && ipa.length > 0 && (!revealsAnswerBeforeAnswer(item.mode) || state.answered);
   const isFast = QuizEngine.isFast(state.lastElapsedMs, state.lastCorrect);
   const lastRecord = state.records.length > 0 ? state.records[state.records.length - 1] : null;
   const secText = elapsedText(state.lastElapsedMs);
   const hintText = QuizEngine.hint(item.answer);
-  const canSpeak = canShowSpeakButton(state);
+  // 听音题的大框已提供「点这里再听一遍」，不再重复显示小号「朗读发音」按钮（审计 F-24）。
+  const canSpeak = canShowSpeakButton(state) && !needsTts;
   const canTooEasy = canMarkTooEasy(state);
   const feedbackTitle = state.lastCorrect
     ? isFast

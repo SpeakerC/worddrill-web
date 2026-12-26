@@ -13,6 +13,8 @@ import {
   COLOR_PRESETS,
   GOAL_RANGE,
   KNOWN_BEHAVIORS,
+  PRACTICE_MODES,
+  PRACTICE_ORDERS,
   QUOTA_RANGE,
   SETTINGS_DEFAULTS,
   SMART_PARSE_URL,
@@ -21,6 +23,8 @@ import {
   type Accent,
   type ColorSchemePreset,
   type KnownBehavior,
+  type PracticeMode,
+  type PracticeOrder,
   type SettingsSnapshot,
   type ThemeMode,
 } from '../domain';
@@ -83,6 +87,17 @@ export function sanitizeSettings(raw: unknown, base: SettingsSnapshot = SETTINGS
   const themeMode = pickEnum<ThemeMode>(src.themeMode, THEME_MODES, base.themeMode);
   const colorPalette = pickEnum<ColorSchemePreset>(src.colorPalette, COLOR_PRESETS, base.colorPalette);
   const knownBehavior = pickEnum<KnownBehavior>(src.knownBehavior, KNOWN_BEHAVIORS, base.knownBehavior);
+  const practiceOrder = pickEnum<PracticeOrder>(src.practiceOrder, PRACTICE_ORDERS, base.practiceOrder);
+  let featuredModes: PracticeMode[] = [...base.featuredModes];
+  if (Array.isArray(src.featuredModes)) {
+    const picked: PracticeMode[] = [];
+    for (const value of src.featuredModes) {
+      if (typeof value === 'string' && (PRACTICE_MODES as string[]).includes(value) && !picked.includes(value as PracticeMode)) {
+        picked.push(value as PracticeMode);
+      }
+    }
+    if (picked.length > 0) featuredModes = picked;
+  }
 
   const rawParseUrl = pickString(src.smartParseUrl, base.smartParseUrl).trim();
   const smartParseUrl = rawParseUrl.length > 0 ? rawParseUrl : SMART_PARSE_URL;
@@ -126,6 +141,8 @@ export function sanitizeSettings(raw: unknown, base: SettingsSnapshot = SETTINGS
       base.backupKeepCount,
     ),
     knownBehavior,
+    practiceOrder,
+    featuredModes,
   };
 }
 

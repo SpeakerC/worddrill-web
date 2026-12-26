@@ -63,25 +63,30 @@ describe('exportBackup', () => {
   it('exports only custom books plus cross-book progress keyed by word text', () => {
     const payload = exportBackupPayload(baseTables(), 1798000000000);
     expect(payload.format).toBe(BACKUP_FORMAT);
-    expect(payload.version).toBe(2);
+    expect(payload.version).toBe(3);
     expect(payload.exportedAt).toBe(1798000000000);
     expect(payload.books.map((b) => b.name)).toEqual(['我的词表']);
     expect(payload.books[0]!.words).toEqual([
       { w: 'colour', pos: 'n.', m: '颜色', star: true, block: true, ex: '', us: '', uk: '', ph: '', known: false, note: '英式拼写' },
     ]);
-    expect(payload.mistakes).toEqual([{ w: 'abandon', wrong: 2, mode: 'EN_ZH', lastAt: 1798000000000 }]);
+    expect(payload.mistakes).toEqual([{ w: 'abandon', wrong: 2, mode: 'EN_ZH', lastAt: 1798000000000, streak: 1 }]);
     expect(payload.starred).toEqual(['abandon', 'colour']);
     expect(payload.known).toEqual(['child']);
     expect(payload.blocked).toEqual(['colour']);
     expect(payload.daily).toEqual([
       { d: '2026-12-25', a: 30, c: 26 },
     ]);
-    expect(payload.review).toEqual([{ w: 'abandon', level: 2, dueAt: 1798200000000, lastAt: 1798000000000, lapses: 1 }]);
+    expect(payload.review).toEqual([
+      { w: 'abandon', level: 2, dueAt: 1798200000000, lastAt: 1798000000000, lapses: 1, ease: 2.5 },
+    ]);
     expect(payload.practice).toEqual([{ w: 'abandon', times: 3, lastAt: 1798000000000 }]);
     expect(payload.notes).toEqual([
       { w: 'abandon', note: 'a-不 + bandon-控制' },
       { w: 'colour', note: '英式拼写' },
     ]);
+    expect(payload.practiceEvents).toEqual([]);
+    expect(payload.achievements).toEqual([{ key: 'first_word', unlockedAt: 1798000000000 }]);
+    expect(payload.settings).toBeUndefined();
     const json = exportBackupJson(baseTables());
     expect(JSON.parse(json).format).toBe('worddrill-backup');
     expect(isValidBackupJson(json)).toBe(true);
@@ -207,7 +212,86 @@ describe('replaceFromBackup', () => {
     expect(next.review.find((r) => r.wordId === ab.id)!.level).toBe(3);
     expect(next.practiceLog.find((p) => p.wordId === ab.id)!.times).toBe(5);
     expect(next.daily.find((d) => d.date === '2026-12-25')).toMatchObject({ answered: 40, correct: 30 });
-    // 成就保留
+    // 对齐 Android rc5：replace 先清空成就表，再按备份导入；v2 备份不含成就 → 成就清空。
+    expect(next.achievements).toEqual([]);
+  });
+});
+
+describe('v3 backup（审计 F-06/F-17）', () => {
+  it('exports and restores ease / streak / practiceEvents / achievements / settings', () => {
+    const t = baseTables();
+    t.practiceEvents = [
+      { id: 1, wordId: 1, mode: 'EN_ZH', correct: true, elapsedMs: 1200, at: 1798000000000 },
+      { id: 2, wordId: 2, mode: 'ZH_EN', correct: false, elapsedMs: 4000, at: 1798000001000 },
+    ];
+    t.mistakes[0]!.streak = 1;
+    t.review[0]!.ease = 2.15;
+    const settings = { dailyGoal: 50, newQuota: 12, accent: 'UK' } as never;
+    const payload = exportBackupPayload(t, 1798000000000, settings);
+    expect(payload.version).toBe(3);
+    expect(payload.mistakes[0]!.streak).toBe(1);
+    expect(payload.review[0]!.ease).toBe(2.15);
+    expect(payload.practiceEvents).toHaveLength(2);
+    expect(payload.achievements).toEqual([{ key: 'first_word', unlockedAt: 1798000000000 }]);
+    expect(payload.settings).toMatchObject({ dailyGoal: 50, newQuota: 12, accent: 'UK' });
+
+    const target = baseTables();
+    target.mistakes = [];
+    target.review = [];
+    target.practiceLog = [];
+    target.daily = [];
+    target.practiceEvents = [];
+    target.achievements = [];
+    const res = importBackupJson(target, JSON.stringify(payload), {}, { nextEventId: 7 });
+    const next = res.tables;
+    const ab = next.words.find((w) => w.word === 'abandon')!;
+    expect(next.mistakes.find((m) => m.wordId === ab.id)!.streak).toBe(1);
+    expect(next.review.find((r) => r.wordId === ab.id)!.ease).toBe(2.15);
+    expect(next.practiceEvents).toHaveLength(2);
+    expect(next.practiceEvents.map((e) => e.id)).toEqual([7, 8]);
+    expect(res.nextEventId).toBe(9);
     expect(next.achievements).toEqual([{ key: 'first_word', unlockedAt: 1798000000000 }]);
+    expect(res.settings).toMatchObject({ dailyGoal: 50, newQuota: 12, accent: 'UK' });
+  });
+
+  it('imports v3 into existing tables with max semantics for streak/ease and dedupes events', () => {
+    const t = baseTables();
+    t.mistakes[0]!.streak = 1;
+    t.review[0]!.ease = 2.5;
+    t.practiceEvents = [{ id: 1, wordId: 1, mode: 'EN_ZH', correct: true, elapsedMs: 1200, at: 1798000000000 }];
+    const payload = exportBackupPayload(
+      (() => {
+        const src = baseTables();
+        src.mistakes[0]!.streak = 2;
+        src.review[0]!.ease = 1.9;
+        src.practiceEvents = [{ id: 1, wordId: 1, mode: 'EN_ZH', correct: true, elapsedMs: 1200, at: 1798000000000 }];
+        return src;
+      })(),
+      1798000000000,
+    );
+    const res = importBackupJson(t, JSON.stringify(payload), {}, {});
+    expect(res.tables.mistakes.find((m) => m.wordId === 1)!.streak).toBe(2);
+    // 已有 review 不覆盖（保持 ease 2.5）
+    expect(res.tables.review.find((r) => r.wordId === 1)!.ease).toBe(2.5);
+    // 同事件不重复追加
+    expect(res.tables.practiceEvents).toHaveLength(1);
+  });
+
+  it('validates backup version and trims book names for merge', () => {
+    expect(() => parseBackupPayload(JSON.stringify({ format: 'worddrill-backup', version: 0 }))).toThrow(
+      '备份文件版本不受支持',
+    );
+    expect(() => parseBackupPayload(JSON.stringify({ format: 'worddrill-backup', version: 99 }))).toThrow(
+      '备份文件版本不受支持',
+    );
+    expect(() => parseBackupPayload(JSON.stringify({ format: 'worddrill-backup' }))).toThrow(
+      '备份文件版本不受支持',
+    );
+    const t = baseTables();
+    const payload = JSON.parse(ANDROID_BACKUP);
+    payload.version = 3;
+    payload.books[0].name = '  安卓导出词表  ';
+    const res = importBackupJson(t, JSON.stringify(payload), {});
+    expect(res.tables.books.filter((b) => b.name === '安卓导出词表')).toHaveLength(1);
   });
 });

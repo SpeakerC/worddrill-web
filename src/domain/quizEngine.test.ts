@@ -731,6 +731,42 @@ describe('QuizEngine item shape defaults', () => {
   });
 });
 
+describe('rc5 / 审计 F-02 F-14：FORM 备选答案、顺序出题与 ZH_EN 同义排除', () => {
+  it('FORM passes accept alternatives (burnt/burned) and isAcceptable honors them', () => {
+    const burn = w(1, 'burn', 'v.', '燃烧');
+    const item = QuizEngine.makeItem(burn, [burn], 'FORM', createSeededRandom(1));
+    expect(item.answer).toBe('burnt');
+    expect(item.accept).toEqual(['burned']);
+    expect(QuizEngine.isAcceptable('burnt', item.answer, item.accept)).toBe(true);
+    expect(QuizEngine.isAcceptable('burned', item.answer, item.accept)).toBe(true);
+    expect(QuizEngine.isAcceptable('burn', item.answer, item.accept)).toBe(false);
+  });
+
+  it('selectWords(shuffle=false) keeps pool order for 词库序/字母序/A→Z 与组卷顺序', () => {
+    const pool = [w(1, 'alpha', 'n.', '甲'), w(2, 'beta', 'n.', '乙'), w(3, 'gamma', 'n.', '丙')];
+    expect(QuizEngine.selectWords(pool, 2, 'EN_ZH', createSeededRandom(1), true, undefined, false).map((x) => x.id)).toEqual([1, 2]);
+    expect(QuizEngine.selectWords(pool, 3, 'EN_ZH', createSeededRandom(1), true, undefined, false).map((x) => x.word)).toEqual(['alpha', 'beta', 'gamma']);
+  });
+
+  it('ZH_EN fallback distractors skip synonyms with overlapping gloss', () => {
+    const pool = [
+      w(1, 'big', 'adj.', '大的'),
+      w(2, 'large', 'adj.', '大的'),
+      w(3, 'small', 'adj.', '小的'),
+      w(4, 'tiny', 'adj.', '微小的'),
+      w(5, 'huge', 'adj.', '巨大的'),
+      w(6, 'vast', 'adj.', '广阔的'),
+    ];
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const item = QuizEngine.makeItem(pool[0]!, pool, 'ZH_EN', createSeededRandom(seed));
+      expect(item.options).toHaveLength(4);
+      expect(item.options[item.correctOption]).toBe('big');
+      // 「large」与 big 释义完全相同，不应作为干扰项（否则同义也判错）
+      expect(item.options).not.toContain('large');
+    }
+  });
+});
+
 /** Count how many of `items` appear in the original array by identity (not value). */
 function chosenCount(original: Word[], picked: Word[]): number {
   let count = 0;

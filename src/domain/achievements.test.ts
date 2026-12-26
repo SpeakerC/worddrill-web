@@ -40,7 +40,7 @@ describe('Achievements (ported AchievementsTest + full definitions)', () => {
     expect(ACHIEVEMENTS[0]).toEqual({
       key: 'first_word',
       title: '首个单词',
-      detail: '练会 1 个单词',
+      detail: '练过 1 个单词',
       metric: 'PRACTICED_WORDS',
       target: 1,
     });

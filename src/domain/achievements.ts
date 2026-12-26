@@ -29,7 +29,7 @@ export interface AchievementSnapshot {
 
 /** 8 个成就定义（顺序与 Android `Achievements.ALL` 一致）。 */
 export const ACHIEVEMENTS: readonly AchievementDef[] = Object.freeze([
-  Object.freeze({ key: 'first_word', title: '首个单词', detail: '练会 1 个单词', metric: 'PRACTICED_WORDS', target: 1 }),
+  Object.freeze({ key: 'first_word', title: '首个单词', detail: '练过 1 个单词', metric: 'PRACTICED_WORDS', target: 1 }),
   Object.freeze({ key: 'words_100', title: '100 词', detail: '练过 100 个单词', metric: 'PRACTICED_WORDS', target: 100 }),
   Object.freeze({ key: 'words_500', title: '500 词', detail: '练过 500 个单词', metric: 'PRACTICED_WORDS', target: 500 }),
   Object.freeze({ key: 'streak_3', title: '连续 3 天', detail: '连续打卡 3 天', metric: 'STREAK', target: 3 }),
