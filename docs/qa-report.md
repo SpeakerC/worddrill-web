@@ -129,8 +129,8 @@
 
 ### 4.2 性能优化部署与线上实测（2026-12-26 晚）
 
-- 提交 `9c0a308`（Actions run [`51948732180`](https://github.com/SpeakerC/worddrill-web/actions/runs/51948732180) success）上线：首屏静态启动页 + 非阻塞 CSS、预取高中 3500、四级词表后台加载、路由懒加载、SW 导航缓存优先 + 后台更新、SW 不再重复下载词表/首屏资源、二次启动跳过词表 JSON。随后补了单请求 40s 超时与后台四级词表重试（见 `docs/performance.md`）。
-- 线上实测（`scripts/bench-live.mjs`，当晚网络 TTFB 3.2–7.2s、有效吞吐约 10–20KB/s）：二次启动 **0.43s / 0.46s**（FCP 0.12–0.15s、传输 0KB，优化前 1.2–1.4s 且可能被网络拖死）；断网启动 **0.40s**；冷启动 36.1s / 34.5s（受链路吞吐限制；本地受控弱网基准 21.0s→11.0s、FCP 5.17s→0.56s、传输 981KB→502KB）。
+- 提交 `9c0a308`（Actions run [`51948732180`](https://github.com/SpeakerC/worddrill-web/actions/runs/51948732180) success）上线：首屏静态启动页 + 非阻塞 CSS、预取高中 3500、四级词表后台加载、路由懒加载、SW 导航缓存优先 + 后台更新、SW 不再重复下载词表/首屏资源、二次启动跳过词表 JSON。随后 `f503862`（run [`51950367443`](https://github.com/SpeakerC/worddrill-web/actions/runs/51950367443) success）补了单请求 40s 超时、后台四级词表重试与文档。
+- 线上实测（`scripts/bench-live.mjs`，当晚网络 TTFB 2.7–7.2s、有效吞吐约 10–20KB/s，第二轮冷启动出现 180s 网络层超时）：二次启动 **0.43–1.24s**（FCP 0.10–0.42s、传输 0KB、TTFB 6–7ms；优化前 1.2–1.4s 且可能被网络拖死）；断网启动 **0.40–1.01s**；冷启动 34.5–37.7s（受链路吞吐限制，传输 503–529KB；本地受控弱网基准 21.0s→11.0s、FCP 5.17s→0.56s、传输 981KB→502KB）；四级词库后台出现时间本地 11.2s、线上 11–47.7s。
 - 结论：二次/离线路径显著改善且稳定；冷启动绝对耗时仍受 GitHub Pages 国内链路限制，建议加 Cloudflare 代理或迁移 CDN（`docs/performance.md §5`）。
 
 ## 5. 构建产物
