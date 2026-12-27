@@ -76,3 +76,55 @@
 - E2E：**38 passed / 20 skipped / 0 failed**（58 条；桌面 29、移动 9；新增 10 条 F-01~F-24 / rc5 回归），详见 `docs/qa-report.md`。
 - 数据校验：`builtinData.test.ts`、`migration.test.ts`、`verify-gh-pages.mjs`、`verify-migration.mjs`。
 - 线上：Actions run `51975446435` success；线上真实 Edge 冒烟通过（词库 3846/4542、版本 `v2.0.0-rc5 · WEB`、SW `worddrill-web-2.0.0-rc5-0bfc579e`、0 error）。
+
+## 四、上线后跟进：发版后旧页面懒加载 chunk 404（F-07 延伸）
+
+### 现象
+
+rc5 首次上线后，浏览器控制台出现：
+
+```text
+GET https://wordrill.zzlltt.xyz/assets/ReviewPage-DQunNHWL.js net::ERR_ABORTED 404
+GET https://wordrill.zzlltt.xyz/assets/CustomQuizSheet-BM-cd5u_.js net::ERR_ABORTED 404
+GET https://wordrill.zzlltt.xyz/assets/BottomSheet-D7cWaepv.js net::ERR_ABORTED 404
+GET https://wordrill.zzlltt.xyz/assets/ReviewPage-ezC7PgoG.css net::ERR_ABORTED 404
+Uncaught Error: Unable to preload CSS for .../ReviewPage-ezC7PgoG.css
+```
+
+其中 `index-BdFI9u6U.js` 与上述 chunk 均为**上一版本**（rc3-7）的 hash 文件名，而 rc5 部署已不再包含它们；页面仍由旧 index 驱动，说明是「旧 index + 新 SW」场景。
+
+### 根因
+
+1. 旧页面（刷新/PWA 恢复/后台标签页）由旧 SW 的导航 stale-while-revalidate 返回旧 `index.html`；浏览器同时安装并激活 rc5 新 SW；
+2. rc5 新 SW 在 `activate` 中**立即删除所有旧 `worddrill-web-*` 缓存**，旧页面随后点击懒加载路由（复习/我的等）时，旧 hash chunk 既不在新 SW 缓存、也已被服务器移除 → 404；CSS 预加载失败进一步抛出未捕获错误；
+3. 旧页面本身不含恢复逻辑（代码早于本次修复），无法自动刷新。
+
+### 修复（三层）
+
+| 层 | 措施 | 落点 |
+| --- | --- | --- |
+| SW 缓存保留 | `install` 写入 `__wd_cache_meta__` 安装时间；`activate` 保留当前版本 + 最近 2 个旧 `worddrill-web-*` 缓存，仅清理更早的；旧版 `worddrill-3.0.0` 永不触碰 | `public/sw.js`（`readInstalledAt` / `pruneOldCaches`） |
+| SW 旧 chunk 回退 | `/assets/*`（带内容 hash）在当前缓存未命中时，回退查询保留的旧版本缓存；旧页面可继续加载旧 JS/CSS/字体 | `public/sw.js`（`matchHashedAsset`） |
+| 页面自动恢复 | 新页面监听 Vite `vite:preloadError` 与 chunk 类 `unhandledrejection`：在线时自动刷新一次（`sessionStorage` 15 秒节流，离线不刷新）；新 SW 接管后不打断 `#/session`，在离开会话后的下一次路由切换时刷新到新版本 | `src/pwa.ts`（`initChunkErrorRecovery` / `initSwUpdateOnNavigate`）、`src/main.tsx` |
+
+### 验证
+
+- **单测**：`tests/unit/pwa.test.ts` 覆盖 chunk 错误识别（Vite CSS 预加载、Chrome/Firefox/Safari 动态 import 文案、chunk 加载失败；忽略普通运行时错误）。
+- **E2E**（`serviceWorkers: 'block'`）：拦截 `ReviewPage-*.js` 首次返回 404，点击「复习」→ 页面自动刷新一次 → 第二次请求成功 → 复习页正常渲染、`共 3846 词`、无未捕获 pageerror。
+- **跨版本升级回归**（`scripts/verify-upgrade-chunks.mjs`，`npm run verify:upgrade`）：旧 dist（`worddrill-web-2.0.0-rc5-0bfc579e`）→ 新 dist（`...-ee54433a`）：
+  - 旧页面等待旧缓存 46 项就绪；切换新 dist 后 `reload`，通过 `WD_GET_VERSION` 确认新 SW 已接管（controller 回复新版本），旧缓存仍保留（63 项）、新缓存 22 项；
+  - 旧页面点击「复习」「我的」：旧 `ReviewPage-*.js`/CSS、`MinePage-*.js` 均 **200**（由新 SW 从旧缓存回退提供），无 pageerror；
+  - 再次刷新：加载新 `index-C8ISTz9P.js`，复习页正常，最终缓存为旧 63 + 新 45；PASS。
+- **专项回归**：`verify:gh-pages` PASS（新缓存 47 项、旧版 `/legacy/`、断网刷新）、`verify:migration` PASS（新 SW 版本 `worddrill-web-2.0.0-rc5-ee54433a`、新旧离线共存）；完整 E2E 见 `docs/qa-report.md §3`。
+
+### 给仍停留在旧页面的用户
+
+刷新一次页面（或重开 PWA）即可拿到新 `index` 与全部新 chunk；新版本 SW 已修复后续发版场景。若浏览器仍命中旧页面，可关闭该标签/PWA 后重新打开，或在「设置 → 网站数据」清除本站缓存后重开（本地学习数据在 IndexedDB，不会被清缓存动作清除；清站点数据才会丢失）。
+
+## 五、控制台提示说明：beforeinstallprompt
+
+```text
+Banner not shown: beforeinstallpromptevent.preventDefault() called. The page must call beforeinstallpromptevent.prompt() to show the banner.
+```
+
+这是 Chrome/Edge 的**提示信息**（非错误）：Web 端为了在「我的 → 安装到桌面（PWA）」中使用自定义安装入口，按标准 PWA 模式在 `beforeinstallprompt` 中调用 `preventDefault()` 暂存事件，用户点击安装按钮时再调用 `prompt()`。在用户点击前，浏览器会记录这条说明；不影响安装、离线或练习。若希望使用浏览器默认安装横幅，可改为不调用 `preventDefault()`（会失去自定义入口的按需触发能力）。

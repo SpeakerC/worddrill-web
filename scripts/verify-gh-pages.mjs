@@ -134,6 +134,18 @@ try {
   const legacyHref = await page.locator('.legacy-notice__link').evaluate((el) => el.href);
   console.log('legacy link:', legacyHref);
   if (legacyHref !== `${base}legacy/`) throw new Error(`legacy link wrong: ${legacyHref}`);
+  // 等路由页入场动画结束（page-in 从 opacity 0 开始），避免截到空白页面。
+  await page
+    .waitForFunction(
+      () => {
+        const el = document.querySelector('.page');
+        return Boolean(el) && Number(getComputedStyle(el).opacity) >= 1;
+      },
+      null,
+      { timeout: 5_000 },
+    )
+    .catch(() => {});
+  await page.waitForTimeout(150);
   await page.screenshot({ path: 'docs/screenshots/gh-pages-subpath.png' });
 
   // 等待新版 SW 预缓存完成

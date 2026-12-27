@@ -136,9 +136,10 @@
 ## I. 验收证据清单
 
 - [x] `npm run typecheck` 通过（2026-12-27，0 error）
-- [x] `npm test` 全部通过：**283 / 283**（21 文件）
+- [x] `npm test` 全部通过：**285 / 285**（22 文件；含 PWA chunk 错误识别 2 例）
 - [x] `npm run build` 通过（首屏 JS 398 KB / gzip 129 KB；首屏 CSS 64 KB / gzip 15 KB；懒加载 chunk 按需；`dist/` ~5.35 MB 含旧版）
-- [x] `npm run test:e2e` 通过：**38 passed / 20 skipped / 0 failed**（58 条；桌面 29 通过；移动 9 通过、20 个桌面专用用例 skip）；新增 10 条审计/rc5 回归（F-01/03/04/08/09+13/10/11/12/24 与 A–Z/精选/Esc）
+- [x] `npm run test:e2e` 通过：**39 passed / 21 skipped / 0 failed**（60 条；桌面 30 通过；移动 9 通过、21 个桌面专用用例 skip）；新增 11 条审计/rc5/发版恢复回归（F-01/03/04/08/09+13/10/11/12/24、A–Z/精选/Esc、chunk 404 自动刷新）
+- [x] **发版后旧 chunk 404 修复**：旧缓存保留 2 版 + 旧 chunk 回退 + `vite:preloadError` 自动刷新；`verify:upgrade` PASS（旧页面复习/我的 chunk 均 200、刷新后加载新 index）；`verify:gh-pages` / `verify:migration` PASS；见 `docs/audit-fixes.md §4`
 - [x] 截图：66 张，覆盖练习 / 复习 / 词库 + 详情 / 闪卡 / 选择题 + 反馈 / 结算 / 我的 / 报告 + 分享图 / 成就 / 导入 + 预览 / 错题本 / 已学 / 星标 / 屏蔽 / 移动端 / **旧版 web-3.0 + 我的旧版入口 + 升级迁移 + rc5 范围/精选/隐私/许可 + 线上 rc5 实测**；见 `docs/visual-review.md`
 - [x] 浅 / 深色与 5 套配色抽检（`desktop-20..26`、`palette-*`、`mobile-14/15`）
 - [x] PWA manifest / SW / 离线加载验证（E2E 断网 reload 后进入练习并出题；SW 预缓存 >12 项）

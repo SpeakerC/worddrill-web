@@ -209,7 +209,8 @@ IndexedDB 数据库：`worddrill_web`（version 1）。对象表与 Android SQLi
   - **静态资源**：cache-first（限定 `cacheName: VERSION`，`ignoreVary: true`）；首次访问由页面拉取词表后通过 `WD_CACHE_URLS` 交给 SW 缓存（通常命中 HTTP 缓存，不产生双倍下载）；
   - **数据文件**（`/data/*.json|md|txt`）：stale-while-revalidate，缓存优先并后台 `no-cache` 刷新，词库/文档更新后下一次打开即生效；
   - 导航回写与缓存仅在 `response.ok && response.type === 'basic'` 时发生，避免缓存错误页或 opaque 响应。
-  - 版本变更时只清理 `worddrill-web-*` 旧缓存，保留旧版 `worddrill-3.0.0`。
+  - 版本变更时保留当前版本 + 最近 2 个旧版本 `worddrill-web-*` 缓存（旧版 `worddrill-3.0.0` 永不清理）；`/assets/*` 旧 hash chunk 未命中当前缓存时回退旧缓存，避免发版后仍打开的旧页面懒加载 404；
+  - 新页面监听 Vite `vite:preloadError`/动态 import 失败，在线时自动刷新一次恢复（15 秒节流；离线不刷新）；新 SW 接管后在下一次离开练习会话的路由切换时自动更新；详见 `docs/DEPLOY.md §6` 与 `docs/audit-fixes.md §4`。
 - 安装入口：「我的 → 安装到桌面（PWA）」；若浏览器未提供 `beforeinstallprompt`，会提示通过浏览器菜单「安装应用 / 添加到主屏幕」。
 - 离线使用：首次访问（等待 SW 激活且缓存完成，含首屏 + 懒加载 chunk + 两本词表）后可断网打开任意页面；内置词库、JS/CSS、题库/文档均在本地；AI 解析/例句需要网络。
 - 新旧版共存：新版 SW（scope 根路径）完全放行 `/legacy/` 前缀，且所有缓存查找限定 `cacheName: VERSION`（避免命中旧缓存 `worddrill-3.0.0` 里同名的 `/index.html`、`/style.css` 等）；旧版 SW（scope `/legacy/`）使用独立缓存 `worddrill-3.0.0`；两侧激活时都只清理自己命名空间的缓存，互不删除，因此两版可同时离线使用。同一标签页内断网从旧版跳回新版需联网（浏览器 SW 作用域语义），新开标签/PWA 窗口可离线打开新版。

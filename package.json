@@ -19,6 +19,7 @@
     "render:icons": "node scripts/render-icons.mjs",
     "verify:gh-pages": "node scripts/verify-gh-pages.mjs",
     "verify:migration": "node scripts/verify-migration.mjs",
+    "verify:upgrade": "node scripts/verify-upgrade-chunks.mjs",
     "screenshots": "node scripts/capture-screenshots.mjs",
     "screenshots:rc5": "node scripts/capture-rc5-screenshots.mjs",
     "bench": "node scripts/bench-boot.mjs",

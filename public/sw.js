@@ -18,6 +18,12 @@ const SCOPE = self.registration.scope;
 const scopeUrl = (path) => new URL(path, SCOPE).href;
 const INDEX_URL = scopeUrl('index.html');
 const ROOT_URL = scopeUrl('./');
+/* 缓存元信息（记录安装时间，仅 SW 内部使用，不参与页面缓存）与旧缓存保留数量。
+ * 保留最近 2 个旧版本缓存：发版后仍打开着的旧页面可以继续从旧缓存取到旧的 hash chunk，
+ * 避免「旧 index + 新 SW 已清理旧缓存」导致懒加载 chunk 404（见 docs/DEPLOY.md §6）。 */
+const CACHE_META_URL = scopeUrl('__wd_cache_meta__');
+const NEW_CACHE_PREFIX = 'worddrill-web-';
+const MAX_PREVIOUS_CACHES = 2;
 /* 旧版 web-3.0 挂在 <scope>/legacy/，由它自己的 SW（scope=/legacy/）负责；
  * 新 SW 必须完全放行该前缀，尤其不能把 /legacy/ 的导航响应写进新站的 INDEX_URL 缓存。 */
 const LEGACY_PATH = new URL('legacy/', SCOPE).pathname;
@@ -41,6 +47,58 @@ const SHELL = [
 
 function isLegacy(pathname) {
   return pathname === LEGACY_ROOT || pathname.startsWith(LEGACY_PATH);
+}
+
+/** 读取缓存安装时间（旧缓存无元信息时为 0）。 */
+async function readInstalledAt(cacheKey) {
+  try {
+    const cache = await caches.open(cacheKey);
+    const res = await cache.match(CACHE_META_URL, { ignoreVary: true });
+    if (!res) return 0;
+    const data = await res.json();
+    return Number(data?.installedAt) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * 清理新版旧缓存：保留当前版本 + 最近 2 个旧版本（供仍打开的旧页面取旧 hash chunk），
+ * 其余删除；旧版 web-3.0 的 `worddrill-3.0.0` 永远不碰。
+ */
+async function pruneOldCaches() {
+  const keys = await caches.keys();
+  const mine = keys.filter((key) => key.startsWith(NEW_CACHE_PREFIX) && key !== VERSION);
+  if (mine.length === 0) return;
+  const scored = [];
+  for (let i = 0; i < mine.length; i += 1) {
+    scored.push({ key: mine[i], at: await readInstalledAt(mine[i]), idx: i });
+  }
+  // 有元信息的按安装时间倒序；无元信息（早期缓存）视为最旧，但仍可按创建顺序保留最近的。
+  scored.sort((a, b) => b.at - a.at || b.idx - a.idx);
+  const keep = new Set([VERSION, ...scored.slice(0, MAX_PREVIOUS_CACHES).map((x) => x.key)]);
+  await Promise.all(mine.filter((x) => !keep.has(x.key)).map((x) => caches.delete(x.key)));
+}
+
+/**
+ * 取 hash 静态资源：先查当前版本缓存；未命中时回退到保留的旧版本缓存。
+ * 仅用于 `/assets/*`（文件名含内容 hash，跨版本不会误用）；旧页面加载旧 chunk 时由此兜底。
+ */
+async function matchHashedAsset(request) {
+  const current = await caches.open(VERSION);
+  const hit = await current.match(request, { ignoreVary: true });
+  if (hit) return hit;
+  const keys = (await caches.keys()).filter((key) => key.startsWith(NEW_CACHE_PREFIX) && key !== VERSION);
+  for (const key of keys) {
+    try {
+      const cache = await caches.open(key);
+      const old = await cache.match(request, { ignoreVary: true });
+      if (old) return old;
+    } catch {
+      /* ignore */
+    }
+  }
+  return undefined;
 }
 
 /** 把 HTML 中引用的同源资源（JS/CSS/图标等）与 CSS 内字体写入缓存；已缓存的跳过。 */
@@ -116,6 +174,16 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(VERSION);
+      try {
+        await cache.put(
+          CACHE_META_URL,
+          new Response(JSON.stringify({ version: VERSION, installedAt: Date.now() }), {
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      } catch {
+        /* ignore */
+      }
       // 1) index.html 用 reload 保证拿到当前部署版本（很小），并缓存其引用资源（命中 HTTP 缓存）
       try {
         const indexRes = await fetch(INDEX_URL, { cache: 'reload' });
@@ -154,16 +222,8 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      // 只清理新版自己的缓存；旧版 web-3.0 的 `worddrill-3.0.0` 缓存必须保留（/legacy/ 离线用）
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key.startsWith('worddrill-web-') && key !== VERSION)
-            .map((key) => caches.delete(key)),
-        ),
-      )
+    pruneOldCaches()
+      // 只清理新版自己的旧缓存；旧版 web-3.0 的 `worddrill-3.0.0` 缓存必须保留（/legacy/ 离线用）
       .then(() => self.clients.claim()),
   );
 });
@@ -171,6 +231,17 @@ self.addEventListener('activate', (event) => {
 /** 页面首次加载数据后，把 URL 列表交给 SW 缓存（通常命中 HTTP 缓存，不额外下载）。 */
 self.addEventListener('message', (event) => {
   const data = event.data;
+  // 版本探测（发版升级校验 / 排查旧缓存）：仅当前激活的 SW 会回复自身 VERSION。
+  if (data && data.type === 'WD_GET_VERSION') {
+    try {
+      if (event.source && typeof event.source.postMessage === 'function') {
+        event.source.postMessage({ type: 'WD_VERSION', version: VERSION });
+      }
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
   if (data && data.type === 'WD_PREFETCH_CHUNKS') {
     event.waitUntil(
       (async () => {
@@ -259,6 +330,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (isLegacy(url.pathname)) return;
+  if (url.pathname.endsWith('/__wd_cache_meta__')) return;
 
   // Navigation requests: stale-while-revalidate（缓存优先 + 后台更新）。
   if (request.mode === 'navigate') {
@@ -296,22 +368,29 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Static assets & data: cache-first, fill cache in background.
-  // - cacheName：只在当前版本缓存里查，避免旧版 web-3.0 同源遗留的 `worddrill-3.0.0`
+  // - 当前版本缓存优先；`/assets/*`（带 hash）未命中时回退到保留的旧版本缓存，
+  //   避免发版后仍打开的旧页面因旧 chunk 被清理而 404；
+  // - cacheName 限定当前/新版缓存，避免旧版 web-3.0 同源遗留的 `worddrill-3.0.0`
   //   缓存命中旧 `/index.html`、`/style.css`、`/manifest.webmanifest` 等把新站"劫持"回旧版；
   // - ignoreVary：静态服务常带 `Vary: Accept-Encoding`，而 cache.put 的合成请求无该头，
   //   不忽略 Vary 会导致离线时 hash 资源全部 MISS。
+  const isHashedAsset = /\/assets\/[^/]+$/.test(url.pathname);
   event.respondWith(
-    caches.match(request, { cacheName: VERSION, ignoreVary: true }).then((cached) => {
+    (async () => {
+      const cached = isHashedAsset
+        ? await matchHashedAsset(request)
+        : await caches.match(request, { cacheName: VERSION, ignoreVary: true });
       if (cached) return cached;
-      return fetch(request)
-        .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => cached);
-    }),
+      try {
+        const response = await fetch(request);
+        if (response && response.ok && response.type === 'basic') {
+          const copy = response.clone();
+          caches.open(VERSION).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      } catch {
+        return Response.error();
+      }
+    })(),
   );
 });

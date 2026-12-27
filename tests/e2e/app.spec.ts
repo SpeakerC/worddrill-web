@@ -883,6 +883,39 @@ test.describe('GA 审计修复与 rc5 同步', () => {
   });
 });
 
+test.describe('发版后 chunk 恢复（旧页面懒加载 404）', () => {
+  // 禁用 SW，直接让懒加载 chunk 请求命中网络/路由拦截，验证 Vite preloadError 自动刷新恢复。
+  test.use({ serviceWorkers: 'block' });
+
+  test('懒加载 chunk 404 时自动刷新一次并进入目标页', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖 chunk 恢复');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    let reviewJsRequests = 0;
+    await page.route(/\/assets\/ReviewPage-[^/]+\.js$/, async (route) => {
+      reviewJsRequests += 1;
+      if (reviewJsRequests === 1) {
+        await route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not Found' });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await page.goto('/#/practice');
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await page.waitForTimeout(300);
+    // 首次进入复习：chunk 404 → 自动刷新；刷新后第二次请求成功 → 正常进入复习页
+    await page.locator('.side-rail__tabs').getByRole('button', { name: '复习' }).click();
+    await expect(page).toHaveURL(/#\/review/, { timeout: 30_000 });
+    await expect(page.locator('.review-page')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: '复习', exact: true })).toBeVisible();
+    expect(reviewJsRequests).toBeGreaterThanOrEqual(2);
+    // 刷新恢复后不应留下未捕获异常/白屏
+    expect(pageErrors).toEqual([]);
+    await expect(page.locator('.review-mastery__total')).toContainText('共 3846 词');
+  });
+});
+
 test.describe('PWA 与离线', () => {
   test('manifest / service worker 注册，首次访问后断网可重新打开并练习', async ({ page, context }) => {
     test.skip(test.info().project.name !== 'desktop-edge', '离线测试仅在桌面项目运行一次');

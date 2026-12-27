@@ -11,10 +11,11 @@
 | 项目 | 结果 |
 | --- | --- |
 | 类型检查 `npm run typecheck`（含测试） | ✅ 通过（0 error） |
-| 单元测试 `npm test` | ✅ **283 / 283 通过**（21 文件；较 rc3 +21 用例） |
+| 单元测试 `npm test` | ✅ **285 / 285 通过**（22 文件；较 rc3 +23 用例；含发版后 chunk 恢复识别 2 例） |
 | 生产构建 `npm run build` | ✅ 通过（首屏 JS 429.5 KB / gzip 140.5 KB；懒加载按需；SW 版本自动注入 `worddrill-web-2.0.0-rc5-0bfc579e`） |
-| E2E 全量（Playwright + 真实 Edge，桌面 + 移动） | ✅ **38 passed / 20 skipped / 0 failed**（共 58 条：桌面 29 通过；移动 9 通过、20 个桌面专用用例 skip） |
-| 新增审计/rc5 E2E 回归 | ✅ 10 条（F-01、F-03、F-04、F-08、F-09/F-13、F-10、F-11、F-12、F-24、rc5 A–Z/精选/Esc）；桌面全部通过，移动按设计 skip（F-08/F-09 桌面，F-24 仅移动通过） |
+| E2E 全量（Playwright + 真实 Edge，桌面 + 移动） | ✅ **39 passed / 21 skipped / 0 failed**（共 60 条：桌面 30 通过；移动 9 通过、21 个桌面专用用例 skip） |
+| 新增审计/rc5 E2E 回归 | ✅ 11 条（F-01、F-03、F-04、F-08、F-09/F-13、F-10、F-11、F-12、F-24、rc5 A–Z/精选/Esc、发版后 chunk 404 自动刷新恢复）；桌面全部通过，移动按设计 skip（F-08/F-09 桌面，F-24 仅移动通过） |
+| 发版后旧 chunk 404 修复（上线后跟进） | ✅ 三层修复（旧缓存保留 2 版 + 旧 chunk 回退 + preloadError 自动刷新）；`verify:upgrade` PASS、E2E chunk 恢复通过、`verify:gh-pages`/`verify:migration` PASS；详见 `docs/audit-fixes.md §4` |
 | GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、词库、Hash 路由、SW scope、旧版 `/legacy/`、断网刷新、新旧 SW 缓存隔离） |
 | 旧版升级迁移校验 `npm run verify:migration` | ✅ PASS（旧缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、新旧离线共存；新 SW 版本 `worddrill-web-2.0.0-rc5-0bfc579e`） |
 | 启动性能基准 `npm run bench`（200ms RTT / 50KB/s） | ✅ rc5 复测：冷启动 **11.37s**、FCP **0.40s**、传输 **510KB**；二次启动 **1.00s** / 传输 0KB；断网 **0.94s**（与 rc3 持平；见 `docs/performance.md §7`） |
@@ -63,18 +64,19 @@
 - **F-03**：词组/僻义始终负 ID（即使母词存在），错题/复习不落在母词，答错后仅事件/daily；`markKnownAndSkip` 对负 ID 仅移出队列。
 - 其他：F-12 所需的重练数据由结算单测/E2E 覆盖；快照、撤销、队列、并发、TTS 失败提示等保持通过。
 
-### 2.4 次级页面（`tests/unit/ui-secondary/`，2 文件 / 25 用例）
+### 2.4 次级页面与 PWA（`tests/unit/ui-secondary/` 2 文件 / 25 用例 + `tests/unit/pwa.test.ts` / 2 用例）
 
 - `texts.test.ts`（15）：AI 提示词、帮助/关于/隐私/许可解析；about.txt rc5 版本与架构行；Web 关于行。
 - `pages.smoke.test.ts`（10）：SSR 渲染 8 个次级页面 + 关键文案/无障碍标签（版本 rc5、ImportPage 按钮/上限提示等）。
+- `pwa.test.ts`（2）：发版后旧 chunk 404 的错误识别（`Unable to preload CSS`、Chrome/Firefox/Safari 动态 import 失败、chunk 加载失败）与普通运行时错误排除。
 
 ## 3. E2E（Playwright + 真实 Edge）
 
 命令：`npx playwright test`（复用 `vite preview` 4178；配置 `playwright.config.ts`：desktop-edge 1440×1000 / mobile-edge 390×844）。
-结果：**38 passed / 20 skipped / 0 failed**（3.5 分钟）；桌面 29 / 29；移动 9 通过 + 20 skip（均为桌面专用流程或仅移动的 F-24 反向 skip）。
+结果：**39 passed / 21 skipped / 0 failed**（约 4 分钟）；桌面 30 / 30；移动 9 通过 + 21 skip（均为桌面专用流程或仅移动的 F-24 反向 skip）。
 HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `docs/test-artifacts/`（本轮 0 失败）。
 
-### 3.1 新增审计 / rc5 用例（10）
+### 3.1 新增审计 / rc5 用例（11）
 
 | # | 用例 | 关键断言 |
 | ---: | --- | --- |
@@ -88,6 +90,7 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
 | 8 | rc5 精选 + A–Z + Esc | 编辑精选取 1 → 5 卡，恢复默认 → 6 卡；字母 A→Z + 首字母 A 出题首字母为 A；Esc 确认「继续练习」保留、退出回首页 |
 | 9 | F-12 特殊题型结算 | 词组辨析 10 题全错 → 结算页无「重练错题」，有「完成」 |
 | 10 | F-24 移动端快捷深浅 | 仅移动：`.dock-theme-btn` 可见，点击切换 `data-theme`，再点还原 |
+| 11 | 发版后 chunk 恢复 | 禁用 SW；拦截 `ReviewPage-*.js` 首次 404 → 点击「复习」触发自动刷新一次 → 第二次请求成功 → 复习页渲染、无 pageerror（仅桌面） |
 
 ### 3.2 既有用例更新与保持
 
@@ -166,6 +169,7 @@ npm run preview          # 终端 A：http://127.0.0.1:4178
 npx playwright test      # 终端 B：桌面 + 移动 E2E（58 条）
 npm run verify:gh-pages  # 子路径 + 旧版 /legacy/ + 新旧 SW 缓存隔离 + 离线
 npm run verify:migration # 模拟旧版用户升级（旧缓存不劫持新版 + 旧数据可读 + 双版本离线）
+WD_OLD_DIST=<上一版本 dist> npm run verify:upgrade  # 旧页面跨部署：旧 chunk 回退 200 + 刷新切新 index
 npm run bench            # 启动性能基准（200ms RTT / 50KB/s 弱网）
 npm run screenshots      # 需 preview 运行中；基础验收截图
 npm run screenshots:rc5  # rc5 专项截图
@@ -181,4 +185,5 @@ npm run screenshots:rc5  # rc5 专项截图
 - 视觉审查：`docs/visual-review.md`
 - 性能报告：`docs/performance.md`
 - 部署说明：`docs/DEPLOY.md`
+- 升级回归脚本：`scripts/verify-upgrade-chunks.mjs`（`npm run verify:upgrade`）
 - 交付包：`deliverables/WordDrill-Web-v2.0.0-rc5.zip`

@@ -112,7 +112,13 @@ npm run verify:gh-pages
 ## 6. 更新发布
 
 - 代码更新推送到 `main` 即自动发布；
-- **Service Worker 版本自动注入**：`vite.config.ts` 在构建结束时按 `package.json version` + 构建产物 hash 生成 `worddrill-web-<version>-<hash>` 写入 `dist/sw.js`（当前形如 `worddrill-web-2.0.0-rc5-xxxxxxxx`），无需手动改 `public/sw.js`；新版本激活后只清理 `worddrill-web-*` 旧缓存（保留旧版 `worddrill-3.0.0`）；构建同时生成 `dist/sw-assets.json`（懒加载 chunk 清单）；
+- **Service Worker 版本自动注入**：`vite.config.ts` 在构建结束时按 `package.json version` + 构建产物 hash 生成 `worddrill-web-<version>-<hash>` 写入 `dist/sw.js`（当前形如 `worddrill-web-2.0.0-rc5-xxxxxxxx`），无需手动改 `public/sw.js`；构建同时生成 `dist/sw-assets.json`（懒加载 chunk 清单）；
+- **发版升级与旧页面兼容（重要）**：懒加载 chunk 名带内容 hash，新部署后旧 hash 文件会被移除。为避免「旧页面 + 新 SW」时点击懒加载路由 404，采取三层保护：
+  1. 新 SW 激活时**保留最近 2 个旧版本缓存**（`worddrill-web-*`；旧版 `worddrill-3.0.0` 永不清理），仅删除更早缓存；
+  2. 新 SW 对 `/assets/*`（带 hash）未命中当前缓存时**回退查询保留的旧版本缓存**，旧页面可继续取到旧 JS/CSS/字体；
+  3. 新页面监听 Vite `vite:preloadError` 与动态 import 失败，在线时**自动刷新一次**（15 秒节流，离线不刷新），刷新后由新 SW 提供新 index；新 SW 接管后不打断练习会话，在下一次离开 `#/session` 的路由切换时自动刷新到新版本。
+  - 本地回归：`WD_OLD_DIST=<上一版本 dist> npm run verify:upgrade`（模拟旧页面跨部署点击复习/我的；要求旧 chunk 200、旧缓存保留、刷新后加载新 index）；E2E「发版后 chunk 恢复」覆盖 404 自动刷新；`verify:gh-pages` / `verify:migration` 覆盖离线与新旧共存。
+  - 排查线上旧版本：`GET /sw.js` 的 `const VERSION`；SW 支持 `{type:'WD_GET_VERSION'}` 消息回复 `{type:'WD_VERSION', version}`；`caches.keys()` 应包含当前版本与最多 2 个旧 `worddrill-web-*`。
 - 若更新内置词库 JSON：同步递增 `store.ts` 的 `BUILTIN_DATA_VERSION` 并在 `word_renames.json` 登记改名/删除；已安装用户下次启动后台自动迁移（保留 ID/进度，失败下次重试），也可在「我的 → 词库管理 → 重新部署内置词库」手动重建；新用户直接使用最新词库；
 - `package-lock.json` 的 `resolved` 统一指向 `https://registry.npmjs.org/`（不使用镜像源）；工作流 `npm ci` 可复现构建；
 
