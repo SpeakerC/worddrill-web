@@ -136,6 +136,12 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
   - `/` 引用 `assets/index-C8ISTz9P.js`（新构建，200）；旧 `assets/ReviewPage-DQunNHWL.js` 返回 404（已随旧部署移除，符合预期）；
   - `/data/privacy.md` 200；`verify:gh-pages` / `verify:migration` / `verify:upgrade` 与全量 E2E 均 PASS；
   - 说明：仍停留在旧页面（旧 `index-BdFI9u6U.js`）的标签/PWA 需刷新或重开一次；刷新后加载新 index 与新 SW，后续发版由「旧缓存保留 + 旧 chunk 回退 + preloadError 自动刷新」保护。修复细节与验证见 `docs/audit-fixes.md §4`。
+- **二次跟进（旧页面跨版本仍 404 / 自动更新）**：提交 `e62ec20`（`fix(pwa): auto-refresh stale pages on SW takeover/route change; add mobile-web-app-capable`）推送 `main`；Actions run [`52039522528`](https://github.com/SpeakerC/worddrill-web/actions/runs/52039522528)：`build` success、`deploy` success。部署后线上核对（2026-12-27）：
+  - `/sw.js` → `worddrill-web-2.0.0-rc5-e0a67e4f`；`/` 引用 `assets/index-Dxz9B9xz.js`（200）；`/assets/ReviewPage-DvWvg2WQ.js`（`ee54433a` 旧 chunk）返回 404（预期）；
+  - `index.html` 同时包含 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`；
+  - 新增：新 SW 接管后安全场景 0.7s 自动刷新、交互后/会话中在下一次路由切换（包装 `pushState`/`replaceState`，兼容 React Router）刷新；旧构建页面仍由旧缓存回退兜底；
+  - 验证：`verify:upgrade`（旧构建 `9a10ab85` → 最终 `e0a67e4f`）PASS；自动刷新（`auto`）与交互后路由切换（`route`）两条升级路径均 PASS（`docsDelta=1`、新旧缓存同时保留、`errors=[]`）；`verify:gh-pages` / `verify:migration` PASS；全量 E2E **39 passed / 21 skipped / 0 failed**；细节见 `docs/audit-fixes.md §4`；
+  - 说明：仍停留在 `0bfc579e` / `ee54433a` 旧页面的标签/PWA 刷新或重开一次即可；`e0a67e4f` 起后续发版会自动/随路由切换更新。
 
 ## 7. Impeccable 机械检测
 

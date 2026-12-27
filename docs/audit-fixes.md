@@ -116,7 +116,7 @@ Uncaught Error: Unable to preload CSS for .../ReviewPage-ezC7PgoG.css
   - 旧页面点击「复习」「我的」：旧 `ReviewPage-*.js`/CSS、`MinePage-*.js` 均 **200**（由新 SW 从旧缓存回退提供），无 pageerror；
   - 再次刷新：加载新 `index-C8ISTz9P.js`，复习页正常，最终缓存为旧 63 + 新 45；PASS。
 - **专项回归**：`verify:gh-pages` PASS（新缓存 47 项、旧版 `/legacy/`、断网刷新）、`verify:migration` PASS（新 SW 版本 `worddrill-web-2.0.0-rc5-ee54433a`、新旧离线共存）；完整 E2E 见 `docs/qa-report.md §3`。
-- **上线**：修复提交 `af623a4`；Actions run `52036249907` build + deploy success；线上 `/sw.js` 已为 `worddrill-web-2.0.0-rc5-ee54433a`，首页引用新 `assets/index-C8ISTz9P.js`（200），旧 `ReviewPage-DQunNHWL.js` 返回 404（预期，已随旧部署移除）。
+- **上线**：修复提交 `af623a4`；Actions run `52036249907` build + deploy success；随后二次修复 `e62ec20`（自动/路由切换更新 + `mobile-web-app-capable`）run `52039522528` success，最终线上 `/sw.js` = `worddrill-web-2.0.0-rc5-e0a67e4f`，首页引用 `assets/index-Dxz9B9xz.js`（200），旧 `ReviewPage-DvWvg2WQ.js` 返回 404（预期，已随旧部署移除）。
 
 ### 给仍停留在旧页面的用户
 

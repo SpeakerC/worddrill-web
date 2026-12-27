@@ -149,7 +149,7 @@
 - [x] **GitHub Pages 子路径部署**：`npm run verify:gh-pages` PASS（`/worddrill/` 加载 + 数据 + Hash 路由 + SW scope + 旧版 `/legacy/` + 新旧 SW 缓存隔离 + 断网刷新）；已推送 `SpeakerC/worddrill-web` 并由 Actions 部署
 - [x] **旧版 web-3.0 保留**：`public/legacy/`（同源 `/legacy/`）+ 远端分支 `legacy/web-3.0`；E2E「旧版入口」桌面/移动均通过；旧版数据仍在同源浏览器中，新版不覆盖
 - [x] **旧版用户升级迁移**：`npm run verify:migration` PASS（旧根缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、断网双版本均可打开）
-- [x] **线上部署（rc5）**：Actions run `51975446435`（`33e0659`，rc5 功能）与 `52036249907`（`af623a4`，旧 chunk 恢复）均 build + deploy success；`https://wordrill.zzlltt.xyz/` 与 `/legacy/` 均 200；最终 `/sw.js` 版本 `worddrill-web-2.0.0-rc5-ee54433a`；线上真实 Edge 冒烟：词库 3846/4542、版本 `v2.0.0-rc5 · WEB`、A–Z 可用 309/共 309、隐私 Markdown 无裸语法、0 console/page error
+- [x] **线上部署（rc5）**：Actions run `51975446435`（`33e0659`，rc5 功能）、`52036249907`（`af623a4`，旧 chunk 恢复）、`52039522528`（`e62ec20`，自动/路由切换更新 + meta）均 build + deploy success；`https://wordrill.zzlltt.xyz/` 与 `/legacy/` 均 200；最终 `/sw.js` 版本 `worddrill-web-2.0.0-rc5-e0a67e4f`、首页 `assets/index-Dxz9B9xz.js`；线上真实 Edge 冒烟：词库 3846/4542、版本 `v2.0.0-rc5 · WEB`、A–Z 可用 309/共 309、隐私 Markdown 无裸语法、0 console/page error
 - [x] **启动性能优化**：rc5 复测 `npm run bench` 冷启动 **11.37s**、FCP **0.40s**、首访传输 **510KB**；二次启动 **1.00s** / 传输 0KB；断网 **0.94s**；见 `docs/performance.md §7`
 - [x] **线上性能实测（晚间弱网）**：二次启动 **0.43–1.24s**（FCP 0.10–0.42s、传输 0KB，优化前 1.2–1.4s）、断网启动 **0.40–1.01s**；冷启动仍受 TTFB 2.7–7.2s / 10–20KB/s 链路限制（34.5–37.7s，第二轮出现网络层 180s 超时），已在 `docs/performance.md §5` 给出 CDN 建议
 - [x] **懒加载 + 离线完整性**：`verify:gh-pages` / `verify:migration` / E2E PWA 均轮询确认首屏 + 懒加载 chunk + 词表进入 SW 缓存后再断网验证；升级迁移（旧 SW 抢占）重试 + `controllerchange` 交接通过
