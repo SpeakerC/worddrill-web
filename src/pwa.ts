@@ -114,26 +114,76 @@ export function initChunkErrorRecovery(): void {
 }
 
 /**
- * 新 SW 接管后（发版更新）：不立即打断当前页面/练习会话，而是在下一次离开会话的
- * 路由切换（hashchange）时刷新一次，让用户自然过渡到新版本；若用户停留在当前页，
- * 旧页面仍可借 SW 保留的旧版本缓存继续使用，直到下次手动刷新。
+ * 新 SW 接管后（发版更新）的平滑升级：
+ * - 若页面刚加载、用户尚未操作、不在练习会话且没有打开弹层/输入框，约 0.7 秒后自动刷新一次
+ *   到新版本（避免旧页面继续点击懒加载路由时才发现 chunk 已更新）；
+ * - 若用户已开始操作、处于练习会话或弹层中，则不打断：等下一次离开 `#/session` 的路由切换
+ *   （hashchange）时刷新；停留在当前页时，旧页面仍可借 SW 保留的旧版本缓存继续使用。
  */
 export function initSwUpdateOnNavigate(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
   const hadController = Boolean(navigator.serviceWorker.controller);
   let updatePending = false;
   let refreshing = false;
+  let lastInteractionAt = 0;
+  const markInteraction = () => {
+    lastInteractionAt = Date.now();
+  };
+  window.addEventListener('pointerdown', markInteraction, { capture: true, passive: true });
+  window.addEventListener('keydown', markInteraction, { capture: true });
+
+  const isSafeToReloadNow = () => {
+    if (window.location.hash.startsWith('#/session')) return false;
+    if (document.querySelector('[role="dialog"]')) return false;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return false;
+    // 用户刚有交互（8 秒内）时，不打断当前操作；等下一次路由切换再刷新。
+    if (lastInteractionAt > 0 && Date.now() - lastInteractionAt < 8_000) return false;
+    return true;
+  };
+
+  const reloadToNewVersion = () => {
+    if (!updatePending || refreshing) return;
+    if (!isSafeToReloadNow()) return;
+    refreshing = true;
+    window.location.reload();
+  };
+
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || refreshing) return;
     updatePending = true;
+    // 给新页面一点渲染/首屏交互时间；若此时安全则自动刷新到新版本。
+    window.setTimeout(reloadToNewVersion, 700);
   });
-  window.addEventListener('hashchange', () => {
+
+  // 路由切换检测：React Router（HashRouter）的 <Link>/navigate 走 history.pushState，
+  // 不会触发 hashchange/popstate；因此包装 pushState/replaceState 派发自定义事件，
+  // 再结合 popstate/hashchange 覆盖浏览器前进后退与手动改 hash。
+  const onRouteChange = () => {
     if (!updatePending || refreshing) return;
     // 练习会话中不打断；等离开会话后的下一次路由切换再刷新
     if (window.location.hash.startsWith('#/session')) return;
     refreshing = true;
     window.location.reload();
-  });
+  };
+  try {
+    const patchHistory = (name: 'pushState' | 'replaceState') => {
+      const original = window.history[name];
+      if (typeof original !== 'function') return;
+      window.history[name] = function (this: History, ...args: Parameters<History['pushState']>) {
+        const result = original.apply(this, args);
+        window.dispatchEvent(new Event('wd:routechange'));
+        return result;
+      } as History['pushState'];
+    };
+    patchHistory('pushState');
+    patchHistory('replaceState');
+  } catch {
+    /* 极端环境禁止改写 history 时退回 hashchange/popstate */
+  }
+  window.addEventListener('wd:routechange', onRouteChange);
+  window.addEventListener('popstate', onRouteChange);
+  window.addEventListener('hashchange', onRouteChange);
 }
 
 /**

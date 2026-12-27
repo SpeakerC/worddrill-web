@@ -122,6 +122,32 @@ Uncaught Error: Unable to preload CSS for .../ReviewPage-ezC7PgoG.css
 
 刷新一次页面（或重开 PWA）即可拿到新 `index` 与全部新 chunk；新版本 SW 已修复后续发版场景。若浏览器仍命中旧页面，可关闭该标签/PWA 后重新打开，或在「设置 → 网站数据」清除本站缓存后重开（本地学习数据在 IndexedDB，不会被清缓存动作清除；清站点数据才会丢失）。
 
+### 二次跟进（`ee54433a` → `e0a67e4f`）：旧页面跨版本仍可能 404
+
+`ee54433a` 上线后，用户刷新进入 rc5 首次构建的页面（`index-7h9047tP.js`，SW `0bfc579e`），随后 `ee54433a` 部署，页面点击复习/开始练习仍出现旧 chunk 404：
+
+```text
+GET .../assets/ReviewPage-DvWvg2WQ.js 404
+GET .../assets/SessionPage-Bccni2fq.js 404
+Uncaught TypeError: Failed to fetch dynamically imported module
+```
+
+原因与修复：
+
+1. **旧页面（`0bfc579e`）本身不含任何恢复逻辑**：它既没有 `vite:preloadError` 自动刷新，也没有新 SW 接管后的更新逻辑；能否继续用旧 chunk 完全取决于旧缓存是否已预取完整。若用户刷新后很快点击、或预取被慢网/关闭页面打断，旧缓存缺 chunk，新 SW 的回退也无能为力。
+2. **`ee54433a` 的「路由切换刷新」只监听 `hashchange`，而 React Router 的 `navigate()`/`<Link>` 走 `history.pushState`，不会触发 `hashchange`**，因此该路径实际不会刷新。
+3. 最终修复（`e0a67e4f`）：
+   - 新 SW 接管后（`controllerchange` 且页面原本受旧 SW 控制），若用户尚未操作、不在 `#/session`、无弹层/输入框聚焦，约 **0.7 秒后自动刷新**到新版本；
+   - 若用户已操作（8 秒内有交互）或在会话中，则等待下一次路由切换：包装 `history.pushState`/`replaceState` 派发 `wd:routechange`，并监听 `popstate`/`hashchange`，离开会话即刷新；
+   - 继续保留旧缓存 2 版 + 旧 chunk 回退 + `vite:preloadError` 自动刷新，覆盖旧构建页面与极端情况；
+   - 同时补上 `<meta name="mobile-web-app-capable" content="yes">`，消除 Chrome 对 `apple-mobile-web-app-capable` 的弃用提示（保留 apple 标签兼容 iOS）。
+4. 验证：
+   - 旧构建（无更新逻辑，`9a10ab85`）→ 最终构建（`e0a67e4f`）：旧页面复习/我的 chunk 均 200、刷新后新 index `index-Dxz9B9xz.js`；`verify:upgrade` PASS；
+   - 新构建旧页面（`e0a67e4f` → 仅改 SW VERSION 的 `autotest`）：无交互时新 SW 接管后自动刷新（`docsDelta=1`、marker 清除）；有交互时抑制自动刷新，点击「复习」后路由切换触发刷新并进入复习页；`errors=[]`，新旧缓存同时保留；均 PASS；
+   - `verify:gh-pages` / `verify:migration` PASS；全量 E2E 见 `docs/qa-report.md`。
+
+> 说明：仍停留在 `0bfc579e` / `ee54433a` 旧页面的用户，刷新或重开一次即可；从 `e0a67e4f` 起，后续发版不再依赖旧缓存完整性——旧页面会在新 SW 接管后自动/随路由切换更新。
+
 ## 五、控制台提示说明：beforeinstallprompt
 
 ```text
@@ -129,3 +155,7 @@ Banner not shown: beforeinstallpromptevent.preventDefault() called. The page mus
 ```
 
 这是 Chrome/Edge 的**提示信息**（非错误）：Web 端为了在「我的 → 安装到桌面（PWA）」中使用自定义安装入口，按标准 PWA 模式在 `beforeinstallprompt` 中调用 `preventDefault()` 暂存事件，用户点击安装按钮时再调用 `prompt()`。在用户点击前，浏览器会记录这条说明；不影响安装、离线或练习。若希望使用浏览器默认安装横幅，可改为不调用 `preventDefault()`（会失去自定义入口的按需触发能力）。
+
+## 六、其他控制台提示
+
+- `apple-mobile-web-app-capable is deprecated. Please include mobile-web-app-capable`：已在 `index.html` 同时加入 `<meta name="mobile-web-app-capable" content="yes">`（保留 apple 标签兼容 iOS），新版本不再出现该提示。

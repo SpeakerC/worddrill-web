@@ -12,12 +12,12 @@
 | --- | --- |
 | 类型检查 `npm run typecheck`（含测试） | ✅ 通过（0 error） |
 | 单元测试 `npm test` | ✅ **285 / 285 通过**（22 文件；较 rc3 +23 用例；含发版后 chunk 恢复识别 2 例） |
-| 生产构建 `npm run build` | ✅ 通过（首屏 JS 430.7 KB / gzip 140.9 KB；懒加载按需；SW 版本自动注入 `worddrill-web-2.0.0-rc5-ee54433a`） |
+| 生产构建 `npm run build` | ✅ 通过（首屏 JS 421.3 KB / gzip 136.6 KB；首屏 CSS 69.8 KB / gzip 15.8 KB；懒加载按需；SW 版本自动注入 `worddrill-web-2.0.0-rc5-e0a67e4f`） |
 | E2E 全量（Playwright + 真实 Edge，桌面 + 移动） | ✅ **39 passed / 21 skipped / 0 failed**（共 60 条：桌面 30 通过；移动 9 通过、21 个桌面专用用例 skip） |
 | 新增审计/rc5 E2E 回归 | ✅ 11 条（F-01、F-03、F-04、F-08、F-09/F-13、F-10、F-11、F-12、F-24、rc5 A–Z/精选/Esc、发版后 chunk 404 自动刷新恢复）；桌面全部通过，移动按设计 skip（F-08/F-09 桌面，F-24 仅移动通过） |
 | 发版后旧 chunk 404 修复（上线后跟进） | ✅ 三层修复（旧缓存保留 2 版 + 旧 chunk 回退 + preloadError 自动刷新）；`verify:upgrade` PASS、E2E chunk 恢复通过、`verify:gh-pages`/`verify:migration` PASS；详见 `docs/audit-fixes.md §4` |
 | GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、词库、Hash 路由、SW scope、旧版 `/legacy/`、断网刷新、新旧 SW 缓存隔离） |
-| 旧版升级迁移校验 `npm run verify:migration` | ✅ PASS（旧缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、新旧离线共存；新 SW 版本 `worddrill-web-2.0.0-rc5-ee54433a`） |
+| 旧版升级迁移校验 `npm run verify:migration` | ✅ PASS（旧缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、新旧离线共存；新 SW 版本 `worddrill-web-2.0.0-rc5-e0a67e4f`） |
 | 启动性能基准 `npm run bench`（200ms RTT / 50KB/s） | ✅ rc5 复测：冷启动 **11.37s**、FCP **0.40s**、传输 **510KB**；二次启动 **1.00s** / 传输 0KB；断网 **0.94s**（与 rc3 持平；见 `docs/performance.md §7`） |
 | 数据校验 | ✅ 词库 3846 / 4542；P1 词条全部修正；空词性 20（cet4）；词组 60 组（as a result of）；僻义 207 条；`word_renames` 40 条；迁移 v2 单测覆盖 |
 | 备份 v3 | ✅ 往返保留 ease / streak / practiceEvents / achievements / settings；v1/v2 兼容；version 校验；replace 清空成就；书名 trim |
@@ -111,11 +111,11 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
 
 ## 5. 构建 / PWA / 离线
 
-- 构建：`tsc --noEmit -p tsconfig.app.json && vite build` 通过；生成 `dist/sw-assets.json`、非阻塞 CSS、`dist/sw.js` 注入 `worddrill-web-2.0.0-rc5-ee54433a`（含旧缓存保留/回退与版本探测消息）。
+- 构建：`tsc --noEmit -p tsconfig.app.json && vite build` 通过；生成 `dist/sw-assets.json`、非阻塞 CSS、`dist/sw.js` 注入 `worddrill-web-2.0.0-rc5-e0a67e4f`（含旧缓存保留/回退与版本探测消息）；`index.html` 同时包含 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`。
 - SW：安装缓存 App Shell + 小数据；导航 stale-while-revalidate（仅 `ok && basic` 回写）；数据 `/data/*` 走 SWR；懒加载 chunk 后台预取。
 - 离线：`verify:gh-pages` 与 E2E 均在 SW 缓存完整后断网刷新并进入练习；`verify:migration` 验证新旧版可同时离线。
 - `verify:gh-pages`：新缓存 46 项、旧版 SW scope `/worddrill/legacy/`、旧版/新版断网重载均 PASS。
-- `verify:migration`：旧根缓存 `worddrill-3.0.0` 不劫持新版；升级后新缓存 `worddrill-web-2.0.0-rc5-ee54433a`；旧标记 `keep-me` 仍在；双版本离线 PASS。
+- `verify:migration`：旧根缓存 `worddrill-3.0.0` 不劫持新版；升级后新缓存 `worddrill-web-2.0.0-rc5-e0a67e4f`；旧标记 `keep-me` 仍在；双版本离线 PASS。
 
 ## 6. 部署与线上验证
 
