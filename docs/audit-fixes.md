@@ -70,12 +70,12 @@
 
 ## 三、验证摘要
 
-- 单元测试：`npm test` → **283 / 283**（21 文件）。
+- 单元测试：`npm test` → **285 / 285**（22 文件；含 PWA chunk 错误识别 2 例）。
 - 类型检查：`npx tsc --noEmit` 通过。
 - 构建：`npm run build` 通过；SW 自动版本 `worddrill-web-2.0.0-rc5-<hash>`。
-- E2E：**38 passed / 20 skipped / 0 failed**（58 条；桌面 29、移动 9；新增 10 条 F-01~F-24 / rc5 回归），详见 `docs/qa-report.md`。
+- E2E：**39 passed / 21 skipped / 0 failed**（60 条；桌面 30、移动 9；新增 11 条 F-01~F-24 / rc5 / 发版恢复回归），详见 `docs/qa-report.md`。
 - 数据校验：`builtinData.test.ts`、`migration.test.ts`、`verify-gh-pages.mjs`、`verify-migration.mjs`。
-- 线上：Actions run `51975446435` success；线上真实 Edge 冒烟通过（词库 3846/4542、版本 `v2.0.0-rc5 · WEB`、SW `worddrill-web-2.0.0-rc5-0bfc579e`、0 error）。
+- 线上：Actions run `51975446435`（rc5 功能）与 `52036249907`（旧 chunk 恢复修复）均 success；线上真实 Edge 冒烟通过（词库 3846/4542、版本 `v2.0.0-rc5 · WEB`、0 error）；最终线上 SW 版本 `worddrill-web-2.0.0-rc5-ee54433a`。
 
 ## 四、上线后跟进：发版后旧页面懒加载 chunk 404（F-07 延伸）
 
@@ -116,6 +116,7 @@ Uncaught Error: Unable to preload CSS for .../ReviewPage-ezC7PgoG.css
   - 旧页面点击「复习」「我的」：旧 `ReviewPage-*.js`/CSS、`MinePage-*.js` 均 **200**（由新 SW 从旧缓存回退提供），无 pageerror；
   - 再次刷新：加载新 `index-C8ISTz9P.js`，复习页正常，最终缓存为旧 63 + 新 45；PASS。
 - **专项回归**：`verify:gh-pages` PASS（新缓存 47 项、旧版 `/legacy/`、断网刷新）、`verify:migration` PASS（新 SW 版本 `worddrill-web-2.0.0-rc5-ee54433a`、新旧离线共存）；完整 E2E 见 `docs/qa-report.md §3`。
+- **上线**：修复提交 `af623a4`；Actions run `52036249907` build + deploy success；线上 `/sw.js` 已为 `worddrill-web-2.0.0-rc5-ee54433a`，首页引用新 `assets/index-C8ISTz9P.js`（200），旧 `ReviewPage-DQunNHWL.js` 返回 404（预期，已随旧部署移除）。
 
 ### 给仍停留在旧页面的用户
 
