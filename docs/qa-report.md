@@ -22,7 +22,7 @@
 | 数据校验 | ✅ 词库 3846 / 4542；P1 词条全部修正；空词性 20（cet4）；词组 60 组（as a result of）；僻义 207 条；`word_renames` 40 条；迁移 v2 单测覆盖 |
 | 备份 v3 | ✅ 往返保留 ease / streak / practiceEvents / achievements / settings；v1/v2 兼容；version 校验；replace 清空成就；书名 trim |
 | 安全 Markdown / 合规 | ✅ 隐私政策、开源许可重写为 Web/PWA 版并安全渲染（无 raw HTML；仅 http/https/mailto 链接；无裸 `##`/`**`）；AI 例句需二次确认 |
-| 线上部署（GitHub Actions → Pages → 自定义域名） | ✅ Actions run [`51975446435`](https://github.com/SpeakerC/worddrill-web/actions/runs/51975446435)（`33e0659`）与 [`52036249907`](https://github.com/SpeakerC/worddrill-web/actions/runs/52036249907)（`af623a4`，旧 chunk 恢复）均 build + deploy success；线上真实 Edge 冒烟与最终核对通过，见 §6 |
+| 线上部署（GitHub Actions → Pages → 自定义域名） | ✅ Actions run [`51975446435`](https://github.com/SpeakerC/worddrill-web/actions/runs/51975446435)（`33e0659`，rc5）、[`52036249907`](https://github.com/SpeakerC/worddrill-web/actions/runs/52036249907)（`af623a4`，旧 chunk 恢复）、[`52039522528`](https://github.com/SpeakerC/worddrill-web/actions/runs/52039522528)（`e62ec20`，自动更新）、[`52316354635`](https://github.com/SpeakerC/worddrill-web/actions/runs/52316354635)（`cebf4c5`，错题永远存在错题本）均 build + deploy success；线上真实 Edge 冒烟与最终核对通过，见 §6 |
 | 截图验收 | ✅ 66 张（重新生成基础 58 张 + 新增 6 张 rc5 专项 + 2 张线上 rc5 实测） |
 | Impeccable 机械检测 | 文件扫描 6 条 advisory（全部 `bounce-easing`，设计系统有意保留）；URL 扫描（桌面 + 移动）**0 warning**，各 2 条 bounce-easing advisory；见 §7 |
 | 阻断级缺陷 | 0 |
@@ -152,6 +152,10 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
   - 新增：新 SW 接管后安全场景 0.7s 自动刷新、交互后/会话中在下一次路由切换（包装 `pushState`/`replaceState`，兼容 React Router）刷新；旧构建页面仍由旧缓存回退兜底；
   - 验证：`verify:upgrade`（旧构建 `9a10ab85` → 最终 `e0a67e4f`）PASS；自动刷新（`auto`）与交互后路由切换（`route`）两条升级路径均 PASS（`docsDelta=1`、新旧缓存同时保留、`errors=[]`）；`verify:gh-pages` / `verify:migration` PASS；全量 E2E **39 passed / 21 skipped / 0 failed**；细节见 `docs/audit-fixes.md §4`；
   - 说明：仍停留在 `0bfc579e` / `ee54433a` 旧页面的标签/PWA 刷新或重开一次即可；`e0a67e4f` 起后续发版会自动/随路由切换更新。
+- **新功能上线（错题永远存在错题本）**：提交 `cebf4c5`（`feat(settings): add 错题永远存在错题本 option with permanent mistake retention`）推送 `main`；Actions run [`52316354635`](https://github.com/SpeakerC/worddrill-web/actions/runs/52316354635)：`build` success、`deploy` success。部署后线上核对（2026-12-28）：
+  - `/sw.js` → `const VERSION = 'worddrill-web-2.0.0-rc5-8a02aa95'`；`/` 引用 `assets/index-DJ47_Pss.js`（HTTP 200，`Content-Length: 432504`，`Last-Modified: Mon, 28 Dec 2026 14:34:36 GMT`，与本地构建一致）；分段下载的 bundle 内容已包含 `keepMistakesForever` 新设置字段；
+  - 本地完整验证：`npm test` **290/290**、E2E **40 passed / 22 skipped / 0 failed**（62 条）、`verify:gh-pages` / `verify:migration` PASS；新增 E2E 第 12 条覆盖设置开关、刷新持久化、连对 2 次保留、已练会状态与关闭清理；
+  - 网络说明：本次直连 GitHub Pages 下载 432KB 主包仍极不稳定（150s 仅下 195KB，Range 分段请求部分成功/超时），属链路问题；部署状态、SW 版本、首页引用与资源头均已核对，与本地构建一致。
 
 ## 7. Impeccable 机械检测
 
