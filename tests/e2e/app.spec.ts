@@ -883,6 +883,94 @@ test.describe('GA 审计修复与 rc5 同步', () => {
   });
 });
 
+test.describe('错题本 · 错题永远存在错题本设置', () => {
+  test('错题永远存在错题本：开启后连对 2 次仍保留，关闭时按默认规则移出', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖错题保留设置');
+    await boot(page, '/#/import');
+    const textarea = page.locator('.page textarea').first();
+    await textarea.fill(
+      '| 英文 | 词性 | 汉语 |\n| --- | --- | --- |\n| keepme | n. | 保留测试 |\n',
+    );
+    await expect(page.getByRole('button', { name: /保存导入 \(1\)/ })).toBeVisible({ timeout: 10_000 });
+    await page.getByPlaceholder('自建词库').fill('E2E 保留错题');
+    await page.getByRole('button', { name: /保存导入 \(1\)/ }).click();
+    await expect(page).toHaveURL(/#\/library/, { timeout: 15_000 });
+    await expect(page.locator('.library-books')).toContainText('E2E 保留错题');
+
+    // 用 1 个词的自建词库：第一题答错，重练时唯一选项即正确答案 → 错题 streak=1
+    await page.goto('/#/practice');
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await page.locator('.practice-book-chip', { hasText: 'E2E 保留错题' }).click();
+    await page.locator('button[aria-label^="开始练习："]').click();
+    await expect(page).toHaveURL(/#\/session/);
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    await page.locator('.session-btn-dontknow').click();
+    await expect(page.locator('.session-feedback')).toBeVisible();
+    await page.locator('.session-btn-next').click();
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 10_000 });
+    // 第二次（重练）选包含「保留测试」的选项（正确释义；其余为内置词干扰项）
+    await page.locator('.quiz-option', { hasText: '保留测试' }).click();
+    await expect(page.locator('.session-feedback')).toBeVisible();
+    await page.locator('.session-btn-next').click();
+    await expect(page.locator('.result-view')).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: '完成' }).click();
+    await expect(page).toHaveURL(/#\/practice/);
+
+    // 错题本默认：显示已连对 1/2 次与自动移出提示
+    await page.goto('/#/mistakes');
+    await expect(page.getByRole('heading', { name: '错题本 (1)' })).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.sec-toolbar__meta')).toContainText('已连对 2 次自动移出');
+    const row = page.locator('.sec-word-card').first();
+    await expect(row).toContainText('keepme');
+    await expect(row).toContainText('已连对 1/2 次');
+
+    // 我的 → 学习设置：开启「错题永远存在错题本」，刷新后保持
+    await page.goto('/#/mine');
+    await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
+    const keepSwitch = page.getByRole('switch', { name: '错题永远存在错题本' });
+    await expect(keepSwitch).toHaveAttribute('aria-checked', 'false');
+    await expect(page.locator('.mine-page')).toContainText('开启后，除人为删除外，错题不会离开错题本');
+    await keepSwitch.click();
+    await expect(page.locator('.toast')).toContainText('已开启：错题将永远存在错题本中', { timeout: 10_000 });
+    await expect(keepSwitch).toHaveAttribute('aria-checked', 'true');
+    await page.reload();
+    await expect(page.locator('.boot-splash')).toBeHidden({ timeout: BOOT_TIMEOUT });
+    await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('switch', { name: '错题永远存在错题本' })).toHaveAttribute('aria-checked', 'true');
+
+    // 错题本：提示改为永久保留；练习错题 → 唯一选项答对 → streak 2，仍保留且显示已练会
+    await page.goto('/#/mistakes');
+    await expect(page.locator('.sec-toolbar__meta')).toContainText('错题永久保留中', { timeout: 10_000 });
+    await page.getByRole('button', { name: /练习错题 \(1\)/ }).click();
+    await expect(page).toHaveURL(/#\/session/);
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    await page.locator('.quiz-option', { hasText: '保留测试' }).click();
+    await expect(page.locator('.session-feedback')).toBeVisible();
+    await page.locator('.session-btn-next').click();
+    await expect(page.locator('.result-view')).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: '完成' }).click();
+    // 从错题本发起的练习，完成后返回错题本
+    await expect(page).toHaveURL(/#\/mistakes/);
+
+    await page.goto('/#/mistakes');
+    await expect(page.getByRole('heading', { name: '错题本 (1)' })).toBeVisible({ timeout: 10_000 });
+    const keptRow = page.locator('.sec-word-card').first();
+    await expect(keptRow).toContainText('keepme');
+    await expect(keptRow).toContainText('已练会（连对 2 次）');
+    await expect(keptRow).not.toContainText('已连对 2/2 次');
+
+    // 关闭选项：按默认规则清理已练会错题（1 条），错题本恢复空态与自动移出说明
+    await page.goto('/#/mine');
+    await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('switch', { name: '错题永远存在错题本' }).click();
+    await expect(page.locator('.toast')).toContainText('已关闭：1 条错题已按默认规则移出', { timeout: 10_000 });
+    await expect(page.getByRole('switch', { name: '错题永远存在错题本' })).toHaveAttribute('aria-checked', 'false');
+    await page.goto('/#/mistakes');
+    await expect(page.locator('.empty-state')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.empty-state')).toContainText('连续答对 2 次');
+  });
+});
+
 test.describe('发版后 chunk 恢复（旧页面懒加载 404）', () => {
   // 禁用 SW，直接让懒加载 chunk 请求命中网络/路由拦截，验证 Vite preloadError 自动刷新恢复。
   test.use({ serviceWorkers: 'block' });

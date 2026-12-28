@@ -22,6 +22,7 @@ import {
 import {
   getAppState,
   importBackup,
+  setKeepMistakesForever,
   replaceFromBackup,
   refreshSnapshotMeta,
   setAccent,
@@ -191,6 +192,22 @@ export default function MinePage() {
     }
   }, []);
 
+  /* ------------------------------ 错题永远存在错题本 ------------------------------ */
+  const handleKeepMistakesForever = useCallback(async (enabled: boolean) => {
+    try {
+      const removed = await setKeepMistakesForever(enabled);
+      if (enabled) {
+        setNotice('已开启：错题将永远存在错题本中');
+      } else if (removed > 0) {
+        setNotice(`已关闭：${removed} 条错题已按默认规则移出`);
+      } else {
+        setNotice('已关闭：错题将在练会后自动移出');
+      }
+    } catch (err) {
+      setNotice(`设置失败：${err instanceof Error ? err.message : '未知错误'}`);
+    }
+  }, []);
+
   const examConfigured = settings.examDate > 0;
   const examDays = examConfigured ? daysUntilExam(settings.examDate) : 0;
   const examName = settings.examName.trim() || '考试';
@@ -308,6 +325,20 @@ export default function MinePage() {
                 trailingText={KNOWN_BEHAVIOR_META[settings.knownBehavior].short}
                 showChevron
                 onClick={() => setSheet('knownBehavior')}
+              />
+              <SettingDivider />
+              <SettingRow
+                icon="history"
+                tone="warm"
+                title="错题永远存在错题本"
+                subtitle="开启后，除人为删除外，错题不会离开错题本"
+                trailing={
+                  <Switch
+                    checked={settings.keepMistakesForever}
+                    onChange={(v) => void handleKeepMistakesForever(v)}
+                    label="错题永远存在错题本"
+                  />
+                }
               />
               <SettingDivider />
               <SettingRow

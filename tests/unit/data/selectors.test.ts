@@ -9,6 +9,7 @@ import {
   learnedStats,
   learnedWords,
   masteryStats,
+  mistakeCount,
   mistakes,
   modeStats,
   pickWords,
@@ -255,6 +256,17 @@ describe('stats & reports', () => {
 });
 
 describe('mistakes & CSV', () => {
+  it('已掌握词的错题可留在错题本（新设置），但不进入每日学习包错题配额', () => {
+    const t = tables();
+    t.mistakes = [{ wordId: 5, mode: 'EN_ZH', wrong: 2, lastAt: NOW, streak: 0 }]; // child: known=true
+    const list = mistakes(t, 1, 'RECENT');
+    expect(list.map((x) => x.word.word)).toEqual(['child']);
+    expect(list[0]!.word.known).toBe(true);
+    expect(mistakeCount(t, 1)).toBe(1);
+    const pack = dailyPack(t, 1, 20, 30, 10, NOW);
+    expect(pack.mistakes).not.toContain(5);
+  });
+
   it('sorts mistakes by RECENT / WRONG / DUE / ALPHABET and builds CSV with BOM', () => {
     const t = tables();
     t.mistakes = [

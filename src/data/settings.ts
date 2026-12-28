@@ -141,6 +141,7 @@ export function sanitizeSettings(raw: unknown, base: SettingsSnapshot = SETTINGS
       base.backupKeepCount,
     ),
     knownBehavior,
+    keepMistakesForever: pickBool(src.keepMistakesForever, base.keepMistakesForever),
     practiceOrder,
     featuredModes,
   };

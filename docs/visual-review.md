@@ -20,7 +20,7 @@
 | `desktop-06-session-feedback.png` | 作答反馈（正确/错误、正确答案、易混词、笔记） |
 | `desktop-07-result.png` | 结算页（正确率 Hero、解锁成就、错题回顾、重练/完成） |
 | `desktop-08-flashcard-front.png` / `desktop-09-flashcard-back.png` | 闪卡正面 / 翻面 |
-| `desktop-10-mine.png` | 我的（Hero 进度、设置分组、外观、备份、帮助） |
+| `desktop-10-mine.png` | 我的（Hero 进度、学习设置含「错题永远存在错题本」开关、语音与提醒、数据与备份、更多） |
 | `desktop-11-report.png` | 学习报告（Hero、7 天柱状、预测、180 天热力图、题型、错题） |
 | `desktop-12-achievements.png` | 成就墙（0/8 与 8 枚徽章） |
 | `desktop-13-vocab-test.png` | 词汇量自测（首屏） |
@@ -53,7 +53,7 @@
 | `mobile-01-practice.png` | 练习首页（Dock、卡片堆叠、模式网格） |
 | `mobile-02-review.png` | 复习 |
 | `mobile-03-library.png` | 词库（图标化操作区、搜索、词卡） |
-| `mobile-04-mine.png` | 我的 |
+| `mobile-04-mine.png` | 我的（含「错题永远存在错题本」设置） |
 | `mobile-05-report.png` | 报告 |
 | `mobile-06-achievements.png` | 成就 |
 | `mobile-07-import.png` | 导入 |

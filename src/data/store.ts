@@ -522,6 +522,28 @@ export function setKnownBehavior(b: KnownBehavior): void {
   updateSettings({ knownBehavior: b });
 }
 
+/**
+ * 切换「错题永远存在错题本」。
+ * - 开启：仅更新设置；此后除手动移出 / 清空外，错题不会自动离开错题本
+ *   （连对 2 次、自评「认识」、直接掌握、标记已掌握均保留错题）；
+ * - 关闭：恢复默认规则，并立即清理当前已练会（streak >= 2）或已掌握（known）的错题，返回清理条数。
+ */
+export async function setKeepMistakesForever(v: boolean): Promise<number> {
+  if (v === true) {
+    updateSettings({ keepMistakesForever: true });
+    return 0;
+  }
+  const wordMap = new Map(state.words.map((w) => [w.id, w] as const));
+  const masteredIds = state.mistakes
+    .filter((m) => m.streak >= MISTAKE_STREAK_TO_CLEAR || wordMap.get(m.wordId)?.known === true)
+    .map((m) => m.wordId);
+  if (masteredIds.length > 0) {
+    await commit({ mistakes: { deletes: masteredIds } });
+  }
+  updateSettings({ keepMistakesForever: false });
+  return masteredIds.length;
+}
+
 export function setQuotas(newQuota: number, reviewQuota: number, mistakeQuota: number): void {
   updateSettings({ newQuota, reviewQuota, mistakeQuota });
 }
@@ -601,12 +623,13 @@ export async function setKnown(wordId: number, known: boolean): Promise<void> {
   if (!word) return;
   const flag = known === true;
   if (flag) {
-    // Android：known=1 时同时删除 review 与 mistakes（即使原本不存在也无害）
-    await commit({
+    // Android：known=1 时同时删除 review 与 mistakes；开启「错题永远存在错题本」时保留错题。
+    const ops: TableOps = {
       words: { puts: [{ ...word, known: true }] },
       review: { deletes: [wordId] },
-      mistakes: { deletes: [wordId] },
-    });
+    };
+    if (!state.settings.keepMistakesForever) ops.mistakes = { deletes: [wordId] };
+    await commit(ops);
     return;
   }
   if (!word.known) return;
@@ -1022,8 +1045,9 @@ function captureSnapshotRows(wordId: number, day: string): {
  * 记录一次作答（1:1 对齐 `ReviewRepository.recordAnswer`，v2.0.0-rc3）。
  *
  * - 负 ID（特殊题型未匹配词库的合成 ID）只累加今日 daily 并返回 null；
- * - `markDirectMastered && correct`：直接 known=1，删除 review/mistakes，不更新复习排期；
- * - 未掌握词答对：错题 streak+1，达到 2 次清除错题；答错：错题 wrong+1、streak=0、mode=当前模式；
+ * - `markDirectMastered && correct`：直接 known=1，删除 review；默认同时删除错题，开启「错题永远存在错题本」时保留错题；
+ * - 未掌握词答对：错题 streak+1，达到 2 次清除错题（开启「错题永远存在错题本」时保留并继续累计）；
+ *   答错：错题 wrong+1、streak=0、mode=当前模式；
  * - 已掌握词（答题前 known=1）只记 practice_log / daily / event，不碰错题与复习；
  * - 未掌握且非 direct master：按 KNOW/FORGOT 计算 review（dueAt 用当前 ease，ease 用更新后值）；
  * - 始终写 practice_log / daily（+1/-1 与 correct 累加）/ practice_event，并清理 90 天前事件。
@@ -1082,12 +1106,12 @@ export async function answerWord(
   if (directMaster) {
     newWord = { ...word, known: true };
     reviewDelete = true;
-    mistakeDelete = true;
+    mistakeDelete = !state.settings.keepMistakesForever;
   } else if (!snapshot.wasKnown) {
     if (safeCorrect) {
       if (mistakeRow) {
         const nextStreak = mistakeRow.streak + 1;
-        if (nextStreak >= MISTAKE_STREAK_TO_CLEAR) mistakeDelete = true;
+        if (nextStreak >= MISTAKE_STREAK_TO_CLEAR && !state.settings.keepMistakesForever) mistakeDelete = true;
         else mistakePut = { ...mistakeRow, streak: nextStreak };
       }
     } else {
@@ -1159,7 +1183,8 @@ export async function answerWord(
 
 /**
  * 标记已掌握并保存操作前快照（供闪卡撤销；对齐 `ReviewRepository.setKnownWithSnapshot`）。
- * 不写 practice_log / daily / practice_event；`known=true` 时删除 review 与 mistakes。
+ * 不写 practice_log / daily / practice_event；`known=true` 时删除 review，默认同时删除 mistakes
+ * （开启「错题永远存在错题本」时保留错题）。
  */
 export async function setKnownWithSnapshot(
   wordId: number,
@@ -1184,7 +1209,7 @@ export async function setKnownWithSnapshot(
   const ops: TableOps = { words: { puts: [{ ...word, known: known === true }] } };
   if (known === true) {
     ops.review = { deletes: [wordId] };
-    ops.mistakes = { deletes: [wordId] };
+    if (!state.settings.keepMistakesForever) ops.mistakes = { deletes: [wordId] };
   }
   await commit(ops);
   return snapshot;
@@ -1230,7 +1255,7 @@ export async function restoreSnapshot(snapshot: WordProgressSnapshot): Promise<v
 /**
  * 三档自评（对齐 `ReviewRepository.rateWord`）：不增加 daily/practice_log/event；
  * 已掌握词直接忽略；FORGOT 记错题（mode=SELF_RATING, wrong+1, streak=0）；
- * KNOW 增加错题 streak 并在达到 2 时清除；FUZZY 不动错题。
+ * KNOW 增加错题 streak 并在达到 2 时清除（开启「错题永远存在错题本」时保留）；FUZZY 不动错题。
  */
 export async function rateWord(wordId: number, rating: ReviewRating): Promise<void> {
   if (wordId <= 0) return;
@@ -1269,8 +1294,9 @@ export async function rateWord(wordId: number, rating: ReviewRating): Promise<vo
     };
   } else if (rating === 'KNOW' && mistakeRow) {
     const nextStreak = mistakeRow.streak + 1;
-    if (nextStreak >= MISTAKE_STREAK_TO_CLEAR) ops.mistakes = { deletes: [wordId] };
-    else ops.mistakes = { puts: [{ ...mistakeRow, streak: nextStreak }] };
+    if (nextStreak >= MISTAKE_STREAK_TO_CLEAR && !state.settings.keepMistakesForever) {
+      ops.mistakes = { deletes: [wordId] };
+    } else ops.mistakes = { puts: [{ ...mistakeRow, streak: nextStreak }] };
   }
   await commit(ops);
 }

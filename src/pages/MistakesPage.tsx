@@ -42,6 +42,7 @@ export default function MistakesPage() {
     return selected ?? state.books[0] ?? null;
   }, [state.books, state.settings.selectedBookId]);
   const bookId = book?.id ?? 0;
+  const keepForever = state.settings.keepMistakesForever;
 
   const items = useMemo(() => mistakes(state, bookId, sort), [state, bookId, sort]);
 
@@ -136,7 +137,15 @@ export default function MistakesPage() {
           </div>
           {items.length > 0 ? (
             <span className="sec-toolbar__meta">
-              已连对 2 次自动移出 · <span className="tabular">{items.length}</span> 条
+              {keepForever ? (
+                <>
+                  错题永久保留中 · <span className="tabular">{items.length}</span> 条
+                </>
+              ) : (
+                <>
+                  已连对 2 次自动移出 · <span className="tabular">{items.length}</span> 条
+                </>
+              )}
             </span>
           ) : null}
         </div>
@@ -146,7 +155,11 @@ export default function MistakesPage() {
             <EmptyState
               icon="checkCircle"
               title="暂无错题"
-              description="做错的单词会自动收进错题本；连续答对 2 次，或点「移出」后就会从这里消失。"
+              description={
+                keepForever
+                  ? '做错的单词会自动收进错题本；已开启「错题永远存在错题本」，除手动移出 / 清空外不会离开。'
+                  : '做错的单词会自动收进错题本；连续答对 2 次，或点「移出」后就会从这里消失。'
+              }
               action={
                 <Button variant="outline" icon="navPractice" onClick={() => navigate('/practice')}>
                   去练习
@@ -163,9 +176,17 @@ export default function MistakesPage() {
                     word={item.word}
                     meta={
                       <>
-                        错 <span className="tabular">{item.wrongCount}</span> 次 · 已连对{' '}
-                        <span className="tabular">{item.streak}</span>/2 次 · Lv.
-                        <span className="tabular">{item.level}</span>
+                        错 <span className="tabular">{item.wrongCount}</span> 次 ·{' '}
+                        {item.word.known
+                          ? item.streak > 0
+                            ? `已掌握（连对 ${item.streak} 次）`
+                            : '已掌握'
+                          : item.streak >= 2
+                            ? `已练会（连对 ${item.streak} 次）`
+                            : keepForever
+                              ? `已连对 ${item.streak} 次`
+                              : `已连对 ${item.streak}/2 次`}{' '}
+                        · Lv.<span className="tabular">{item.level}</span>
                       </>
                     }
                     action={

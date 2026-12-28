@@ -598,6 +598,8 @@ export interface SettingsSnapshot {
   backupIntervalHours: number;
   backupKeepCount: number;
   knownBehavior: KnownBehavior;
+  /** 错题永远存在错题本：开启后除人为删除（移出 / 清空）外，错题不会离开错题本（默认 false：按规则自动移出）。 */
+  keepMistakesForever: boolean;
   /** 首页/练习页出题顺序（rc5）。 */
   practiceOrder: PracticeOrder;
   /** 首页「精选」模式自定义列表（rc5）。 */
@@ -630,6 +632,7 @@ export const SETTINGS_DEFAULTS: SettingsSnapshot = {
   backupIntervalHours: 6,
   backupKeepCount: 3,
   knownBehavior: 'ENTER_REVIEW',
+  keepMistakesForever: false,
   practiceOrder: 'SHUFFLE',
   featuredModes: [...FEATURED_MODES],
 };

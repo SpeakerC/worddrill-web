@@ -226,14 +226,19 @@ describe('v3 backup（审计 F-06/F-17）', () => {
     ];
     t.mistakes[0]!.streak = 1;
     t.review[0]!.ease = 2.15;
-    const settings = { dailyGoal: 50, newQuota: 12, accent: 'UK' } as never;
+    const settings = { dailyGoal: 50, newQuota: 12, accent: 'UK', keepMistakesForever: true } as never;
     const payload = exportBackupPayload(t, 1798000000000, settings);
     expect(payload.version).toBe(3);
     expect(payload.mistakes[0]!.streak).toBe(1);
     expect(payload.review[0]!.ease).toBe(2.15);
     expect(payload.practiceEvents).toHaveLength(2);
     expect(payload.achievements).toEqual([{ key: 'first_word', unlockedAt: 1798000000000 }]);
-    expect(payload.settings).toMatchObject({ dailyGoal: 50, newQuota: 12, accent: 'UK' });
+    expect(payload.settings).toMatchObject({
+      dailyGoal: 50,
+      newQuota: 12,
+      accent: 'UK',
+      keepMistakesForever: true,
+    });
 
     const target = baseTables();
     target.mistakes = [];
@@ -251,7 +256,12 @@ describe('v3 backup（审计 F-06/F-17）', () => {
     expect(next.practiceEvents.map((e) => e.id)).toEqual([7, 8]);
     expect(res.nextEventId).toBe(9);
     expect(next.achievements).toEqual([{ key: 'first_word', unlockedAt: 1798000000000 }]);
-    expect(res.settings).toMatchObject({ dailyGoal: 50, newQuota: 12, accent: 'UK' });
+    expect(res.settings).toMatchObject({
+      dailyGoal: 50,
+      newQuota: 12,
+      accent: 'UK',
+      keepMistakesForever: true,
+    });
   });
 
   it('imports v3 into existing tables with max semantics for streak/ease and dedupes events', () => {

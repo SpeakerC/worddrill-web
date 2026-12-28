@@ -11,10 +11,10 @@
 | 项目 | 结果 |
 | --- | --- |
 | 类型检查 `npm run typecheck`（含测试） | ✅ 通过（0 error） |
-| 单元测试 `npm test` | ✅ **285 / 285 通过**（22 文件；较 rc3 +23 用例；含发版后 chunk 恢复识别 2 例） |
-| 生产构建 `npm run build` | ✅ 通过（首屏 JS 421.3 KB / gzip 136.6 KB；首屏 CSS 69.8 KB / gzip 15.8 KB；懒加载按需；SW 版本自动注入 `worddrill-web-2.0.0-rc5-e0a67e4f`） |
-| E2E 全量（Playwright + 真实 Edge，桌面 + 移动） | ✅ **39 passed / 21 skipped / 0 failed**（共 60 条：桌面 30 通过；移动 9 通过、21 个桌面专用用例 skip） |
-| 新增审计/rc5 E2E 回归 | ✅ 11 条（F-01、F-03、F-04、F-08、F-09/F-13、F-10、F-11、F-12、F-24、rc5 A–Z/精选/Esc、发版后 chunk 404 自动刷新恢复）；桌面全部通过，移动按设计 skip（F-08/F-09 桌面，F-24 仅移动通过） |
+| 单元测试 `npm test` | ✅ **290 / 290 通过**（23 文件；较 rc3 +28 用例；含发版后 chunk 恢复识别 2 例、错题永远存在错题本 5 例） |
+| 生产构建 `npm run build` | ✅ 通过（首屏 JS 432.5 KB / gzip 141.5 KB；首屏 CSS 69.8 KB / gzip 15.8 KB；懒加载按需；SW 版本自动注入 `worddrill-web-2.0.0-rc5-8a02aa95`） |
+| E2E 全量（Playwright + 真实 Edge，桌面 + 移动） | ✅ **40 passed / 22 skipped / 0 failed**（共 62 条：桌面 31 通过；移动 9 通过、22 个桌面专用用例 skip） |
+| 新增审计/rc5/功能 E2E 回归 | ✅ 12 条（F-01、F-03、F-04、F-08、F-09/F-13、F-10、F-11、F-12、F-24、rc5 A–Z/精选/Esc、发版后 chunk 404 自动刷新恢复、错题永远存在错题本）；桌面全部通过，移动按设计 skip（F-08/F-09 桌面，F-24 仅移动通过） |
 | 发版后旧 chunk 404 修复（上线后跟进） | ✅ 三层修复（旧缓存保留 2 版 + 旧 chunk 回退 + preloadError 自动刷新）；`verify:upgrade` PASS、E2E chunk 恢复通过、`verify:gh-pages`/`verify:migration` PASS；详见 `docs/audit-fixes.md §4` |
 | GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、词库、Hash 路由、SW scope、旧版 `/legacy/`、断网刷新、新旧 SW 缓存隔离） |
 | 旧版升级迁移校验 `npm run verify:migration` | ✅ PASS（旧缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、新旧离线共存；新 SW 版本 `worddrill-web-2.0.0-rc5-e0a67e4f`） |
@@ -47,15 +47,16 @@
 | `safeMarkdown.test.ts` | 4 | 标题/段落/列表/表格/代码/粗体/行内代码/链接/裸 URL；raw HTML 仅文本；`javascript:`/`data:` 退化；真实隐私/许可文档无裸语法 |
 | `performance.test.ts` | 6 | 8.4k 词库索引/出题性能 |
 
-### 2.2 数据层（`tests/unit/data/*.test.ts`，5 文件 / 48 用例）
+### 2.2 数据层（`tests/unit/data/*.test.ts`，6 文件 / 53 用例）
 
 | 文件 | 用例数 | 覆盖 |
 | --- | ---: | --- |
-| `store.test.ts` | 21 | 首次 seed、幂等、answerWord 五表、错题连对 2 次移出、直接掌握、负 ID、快照回滚、导入富化、删库、成就、备份合并/覆盖（v3 导出含 events/settings，恢复后事件 2 条、成就 1 条，replace 文案「恢复完成」）、快照保留、内置重部署 |
-| `selectors.test.ts` | 11 | 可见序号、范围抽词、每日包、掌握度、已学、组卷 7 范围（新 `order`）、学习摘要/预测/题型、成就快照（已掌握含 known）、错题 4 排序、CSV 三格式 + **公式注入中和** |
+| `store.test.ts` | 23 | 首次 seed、幂等、answerWord 五表、错题连对 2 次移出、直接掌握、负 ID、快照回滚、导入富化、删库、成就、备份合并/覆盖（v3 导出含 events/settings，恢复后事件 2 条、成就 1 条，replace 文案「恢复完成」）、快照保留、内置重部署；**错题永远存在错题本**：开启后连对/自评/直接掌握/标记掌握/太简单均保留，仅移出/清空/关闭清理删除，关闭时保留未练会错题 |
+| `selectors.test.ts` | 12 | 可见序号、范围抽词、每日包、掌握度、已学、组卷 7 范围（新 `order`）、学习摘要/预测/题型、成就快照（已掌握含 known）、错题 4 排序、CSV 三格式 + **公式注入中和**；已掌握词错题可留在错题本但不进每日学习包错题配额 |
 | `backup.test.ts` | 9 | v3 导出（ease/streak/events/achievements/settings）、Android 样例合并、改名、roundtrip、replace 清空成就、v3 往返与去重、version 1–3 校验、书名 trim、`restore` 文案 |
 | `builtinData.test.ts` | 6 | 3846 / 4542、cigaret 清理、P1 词条、例句修正、`word_renames` 40、P2 数据基线（空词性 20、重复分号/音标/括号）、词组 60（as a result of）/ 僻义 207（game/ring/sharp） |
 | `migration.test.ts` | 1 | 内置迁移 v2：acut→acute 保留 ID/星标/错题/复习/练习记录；cigaret 删除并清进度；gesture 例句与释义修正；cigarette 进度保留；幂等 |
+| `settings.test.ts` | 2 | `keepMistakesForever` 默认 false、仅接受布尔值；旧设置/备份缺字段回退 base（迁移安全） |
 
 ### 2.3 练习会话（`tests/unit/session/practiceSession.test.ts`，56 用例）
 
@@ -73,10 +74,10 @@
 ## 3. E2E（Playwright + 真实 Edge）
 
 命令：`npx playwright test`（复用 `vite preview` 4178；配置 `playwright.config.ts`：desktop-edge 1440×1000 / mobile-edge 390×844）。
-结果：**39 passed / 21 skipped / 0 failed**（约 4 分钟）；桌面 30 / 30；移动 9 通过 + 21 skip（均为桌面专用流程或仅移动的 F-24 反向 skip）。
+结果：**40 passed / 22 skipped / 0 failed**（约 4 分钟）；桌面 31 / 31；移动 9 通过 + 22 skip（均为桌面专用流程或仅移动的 F-24 反向 skip）。
 HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `docs/test-artifacts/`（本轮 0 失败）。
 
-### 3.1 新增审计 / rc5 用例（11）
+### 3.1 新增审计 / rc5 / 功能用例（12）
 
 | # | 用例 | 关键断言 |
 | ---: | --- | --- |
@@ -91,6 +92,7 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
 | 9 | F-12 特殊题型结算 | 词组辨析 10 题全错 → 结算页无「重练错题」，有「完成」 |
 | 10 | F-24 移动端快捷深浅 | 仅移动：`.dock-theme-btn` 可见，点击切换 `data-theme`，再点还原 |
 | 11 | 发版后 chunk 恢复 | 禁用 SW；拦截 `ReviewPage-*.js` 首次 404 → 点击「复习」触发自动刷新一次 → 第二次请求成功 → 复习页渲染、无 pageerror（仅桌面） |
+| 12 | 错题永远存在错题本 | 自建 1 词词库：答错→重练答对（streak 1）→ 我的开启开关并刷新保持 → 错题本显示「错题永久保留中」→ 练习错题答对（streak 2）→ 行仍保留并显示「已练会（连对 2 次）」→ 关闭开关 → toast「1 条错题已按默认规则移出」→ 错题本空态与自动移出说明 |
 
 ### 3.2 既有用例更新与保持
 
@@ -109,13 +111,21 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
 | 备份 | v3 字段往返、v1/v2 兼容、version 拒绝、replace 清空成就、书名 trim、失败回滚（事务前保存计数器/设置） |
 | 迁移 | 旧 rc3 数据后台重建：复用 ID/进度、改正例句、删词清进度；测试资产注入时不自动触发；失败下次重试 |
 
+### 4.1 新功能：错题永远存在错题本
+
+- **设置项**：我的 → 学习设置 →「错题永远存在错题本」，描述「开启后，除人为删除外，错题不会离开错题本」；`SettingsSnapshot.keepMistakesForever` 默认 `false`；随设置写入 localStorage、v3 备份导出/导入（`sanitizeSettings` 兼容旧设置与旧备份缺字段）。
+- **开启语义**：除「移出单条 / 清空错题本」外，错题不会被自动移除——连对 2 次、自评「认识」累计、直接掌握（KnownBehavior）、标记已掌握、闪卡「太简单」均保留错题；已掌握词的错题仍显示在错题本（标记「已掌握」），但每日学习包错题配额仍排除 `known` 词避免重复抽到已掌握词。
+- **关闭语义**：恢复默认规则，并立即清理当前已练会（`streak >= 2`）或已掌握（`known`）的错题；未练会且未掌握的错题保留；toast 报告移出条数。
+- **错题本 UI**：开启时工具栏显示「错题永久保留中 · N 条」，空态说明改为「除手动移出 / 清空外不会离开」；行内状态：`known` → 已掌握（连对 N 次）；`streak >= 2` → 已练会（连对 N 次）；开启但未到 2 次 → 已连对 N 次；默认 → 已连对 N/2 次。
+- **验证**：`settings.test.ts`（2）、`store.test.ts`（2 个场景覆盖保留/清理/直接掌握/标记掌握/太简单/移出/清空）、`selectors.test.ts`（已掌握词错题保留但不进每日包）、E2E 第 12 条（完整用户路径 + 刷新持久化）；帮助文档与 README/PRODUCT 已同步。
+
 ## 5. 构建 / PWA / 离线
 
-- 构建：`tsc --noEmit -p tsconfig.app.json && vite build` 通过；生成 `dist/sw-assets.json`、非阻塞 CSS、`dist/sw.js` 注入 `worddrill-web-2.0.0-rc5-e0a67e4f`（含旧缓存保留/回退与版本探测消息）；`index.html` 同时包含 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`。
+- 构建：`tsc --noEmit -p tsconfig.app.json && vite build` 通过；生成 `dist/sw-assets.json`、非阻塞 CSS、`dist/sw.js` 注入 `worddrill-web-2.0.0-rc5-8a02aa95`（含旧缓存保留/回退与版本探测消息）；`index.html` 同时包含 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`。
 - SW：安装缓存 App Shell + 小数据；导航 stale-while-revalidate（仅 `ok && basic` 回写）；数据 `/data/*` 走 SWR；懒加载 chunk 后台预取。
 - 离线：`verify:gh-pages` 与 E2E 均在 SW 缓存完整后断网刷新并进入练习；`verify:migration` 验证新旧版可同时离线。
-- `verify:gh-pages`：新缓存 46 项、旧版 SW scope `/worddrill/legacy/`、旧版/新版断网重载均 PASS。
-- `verify:migration`：旧根缓存 `worddrill-3.0.0` 不劫持新版；升级后新缓存 `worddrill-web-2.0.0-rc5-e0a67e4f`；旧标记 `keep-me` 仍在；双版本离线 PASS。
+- `verify:gh-pages`：新缓存 47 项、旧版 SW scope `/worddrill/legacy/`、旧版/新版断网重载均 PASS。
+- `verify:migration`：旧根缓存 `worddrill-3.0.0` 不劫持新版；升级后新缓存 `worddrill-web-2.0.0-rc5-8a02aa95`；旧标记 `keep-me` 仍在；双版本离线 PASS。
 
 ## 6. 部署与线上验证
 
