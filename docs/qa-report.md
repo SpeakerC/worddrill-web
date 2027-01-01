@@ -174,6 +174,11 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
   - `/sw.js` → `const VERSION = 'worddrill-web-2.0.0-rc5-8a02aa95'`；`/` 引用 `assets/index-DJ47_Pss.js`（HTTP 200，`Content-Length: 432504`，`Last-Modified: Mon, 28 Dec 2026 14:34:36 GMT`，与本地构建一致）；分段下载的 bundle 内容已包含 `keepMistakesPermanently` 新设置字段；
   - 本地完整验证：`npm test` **290/290**、E2E **40 passed / 22 skipped / 0 failed**（62 条）、`verify:gh-pages` / `verify:migration` PASS；新增 E2E 第 12 条覆盖设置开关、刷新持久化、连对 2 次保留、已练会状态与关闭清理；
   - 网络说明：本次直连 GitHub Pages 下载 432KB 主包仍极不稳定（150s 仅下 195KB，Range 分段请求部分成功/超时），属链路问题；部署状态、SW 版本、首页引用与资源头均已核对，与本地构建一致。
+- **云同步与 Android 对齐上线**：提交 `8e0e14a`（`feat(sync): add cloud sync per wdsync v1 and align permanent mistakes with Android`）推送 `main`；Actions run [`53158549452`](https://github.com/SpeakerC/worddrill-web/actions/runs/53158549452)：`build` success、`deploy` success。部署后线上核对（2027-01-01）：
+  - `/sw.js` → `const VERSION = 'worddrill-web-2.0.0-rc5-e2606138'`；`/` 引用 `assets/index-D_fDMDQ3.js`（与本地构建一致）；
+  - `/data/privacy.md` 200（17774 bytes，`Last-Modified: Fri, 01 Jan 2027 15:26:33 GMT`），下载核对含 `3.7 **云同步` 与 `3.7（5）`；`/assets/MinePage-DXUAp1lF.js` 200，含「云同步」「创建新同步空间」文案；
+  - 本地完整验证：`npm test` **319 / 319**（26 文件）、E2E **41 passed / 23 skipped / 0 failed**（64 条）、`verify:gh-pages` / `verify:migration` PASS（缓存 47 项、SW `e2606138`）、`npm run build` JS 456.8 KB / gzip 148.9 KB、66 张截图重生成；
+  - 真实云同步服务（`https://wdsync.mteacase.dpdns.org`）联调结果见 §4.2；线上页面如需体验：我的 → 数据与备份 → 云同步（Android 端用同一同步码）；旧页面会在新 SW 接管/路由切换后自动更新，或刷新一次。
 
 ## 7. Impeccable 机械检测
 
