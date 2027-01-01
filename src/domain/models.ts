@@ -599,11 +599,13 @@ export interface SettingsSnapshot {
   backupKeepCount: number;
   knownBehavior: KnownBehavior;
   /** 错题永远存在错题本：开启后除人为删除（移出 / 清空）外，错题不会离开错题本（默认 false：按规则自动移出）。 */
-  keepMistakesForever: boolean;
+  keepMistakesPermanently: boolean;
   /** 首页/练习页出题顺序（rc5）。 */
   practiceOrder: PracticeOrder;
   /** 首页「精选」模式自定义列表（rc5）。 */
   featuredModes: PracticeMode[];
+  /** 跨端可同步偏好的最近修改时间（毫秒；LWW 合并用；0 表示旧数据/未记录）。 */
+  settingsUpdatedAt: number;
 }
 
 export const SMART_PARSE_URL =
@@ -632,10 +634,36 @@ export const SETTINGS_DEFAULTS: SettingsSnapshot = {
   backupIntervalHours: 6,
   backupKeepCount: 3,
   knownBehavior: 'ENTER_REVIEW',
-  keepMistakesForever: false,
+  keepMistakesPermanently: false,
   practiceOrder: 'SHUFFLE',
   featuredModes: [...FEATURED_MODES],
+  settingsUpdatedAt: 0,
 };
+
+/**
+ * 参与云同步的设置字段（对齐 Android `SettingsStore.exportSyncableJson`）。
+ * 不含设备本地项：ttsEnabled / speechRate / smartParseUrl / reminder* / selectedBookId / autoBackup*。
+ */
+export const SYNCABLE_SETTING_KEYS = [
+  'dailyGoal',
+  'newQuota',
+  'reviewQuota',
+  'mistakeQuota',
+  'examName',
+  'examDate',
+  'accent',
+  'selfRatingEnabled',
+  'varyDistractors',
+  'revealOptionMeanings',
+  'themeMode',
+  'colorPalette',
+  'knownBehavior',
+  'practiceOrder',
+  'featuredModes',
+  'keepMistakesPermanently',
+] as const satisfies readonly (keyof SettingsSnapshot)[];
+
+export type SyncableSettingKey = (typeof SYNCABLE_SETTING_KEYS)[number];
 
 export const SPEECH_RATES = [0.75, 1.0, 1.25] as const;
 export const QUOTA_RANGE = { min: 0, max: 100 } as const;

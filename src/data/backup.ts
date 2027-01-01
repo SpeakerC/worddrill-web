@@ -120,6 +120,8 @@ export interface BackupPayload {
   notes: BackupNote[];
   practiceEvents?: BackupPracticeEvent[];
   achievements?: BackupAchievement[];
+  /** 跨端可同步偏好最近修改时间（毫秒；v3 可选，Android v2.0.0+ 备份携带）。 */
+  settingsUpdatedAt?: number;
   settings?: Partial<SettingsSnapshot>;
 }
 
@@ -296,7 +298,10 @@ export function exportBackupPayload(
     practiceEvents,
     achievements,
   };
-  if (settings) payload.settings = { ...settings };
+  if (settings) {
+    payload.settings = { ...settings };
+    payload.settingsUpdatedAt = settings.settingsUpdatedAt || 0;
+  }
   return payload;
 }
 
@@ -367,6 +372,8 @@ export interface BackupApplyOptions {
   nextEventId?: number;
   /** 覆盖恢复模式：仅影响总结文案（恢复完成 / 已恢复），对齐 Android rc5。 */
   replace?: boolean;
+  /** 云同步整包替换时保留本机练习事件（practiceEvents 仅 Web 本地使用，不随云同步传输）。 */
+  preservePracticeEvents?: boolean;
 }
 
 export interface BackupApplyResult {
@@ -740,7 +747,10 @@ function importInto(
   /* ---- settings（v3）---- */
   let settings: SettingsSnapshot | null = null;
   if (isRecord(payload.settings)) {
-    settings = sanitizeSettings(payload.settings);
+    settings = sanitizeSettings({
+      ...(payload.settings as Record<string, unknown>),
+      settingsUpdatedAt: payload.settingsUpdatedAt ?? (payload.settings as Record<string, unknown>).settingsUpdatedAt,
+    });
   }
 
   tables.mistakes = Array.from(mistakes.values());
@@ -789,7 +799,7 @@ export function importBackupPayload(
 }
 
 /** 构造覆盖恢复前的清空表（保留内置词库/词并重置 flags/note；清空进度/事件/成就；自建词库删除）。 */
-function wipedTablesForReplace(tables: DataTables): DataTables {
+function wipedTablesForReplace(tables: DataTables, preservePracticeEvents = false): DataTables {
   const builtinBookIds = new Set<number>();
   for (const b of tables.books) if (b.builtin) builtinBookIds.add(b.id);
   return {
@@ -801,7 +811,7 @@ function wipedTablesForReplace(tables: DataTables): DataTables {
     practiceLog: [],
     daily: [],
     review: [],
-    practiceEvents: [],
+    practiceEvents: preservePracticeEvents ? tables.practiceEvents.map((e) => ({ ...e })) : [],
     achievements: [],
   };
 }
@@ -817,7 +827,7 @@ export function replaceFromBackupJson(
   opts: BackupApplyOptions = {},
 ): BackupApplyResult {
   const payload = parseBackupPayload(text);
-  const wiped = wipedTablesForReplace(tables);
+  const wiped = wipedTablesForReplace(tables, opts.preservePracticeEvents === true);
   return importInto(wiped, payload, renames, { ...opts, replace: true });
 }
 
@@ -831,7 +841,7 @@ export function replaceFromBackupPayload(
   if (!isRecord(payload) || payload.format !== BACKUP_FORMAT) {
     throw new Error('不是 WordDrill 的备份文件');
   }
-  const wiped = wipedTablesForReplace(tables);
+  const wiped = wipedTablesForReplace(tables, opts.preservePracticeEvents === true);
   return importInto(wiped, payload, renames, opts);
 }
 

@@ -11,23 +11,24 @@
 | 项目 | 结果 |
 | --- | --- |
 | 类型检查 `npm run typecheck`（含测试） | ✅ 通过（0 error） |
-| 单元测试 `npm test` | ✅ **290 / 290 通过**（23 文件；较 rc3 +28 用例；含发版后 chunk 恢复识别 2 例、错题永远存在错题本 5 例） |
-| 生产构建 `npm run build` | ✅ 通过（首屏 JS 432.5 KB / gzip 141.5 KB；首屏 CSS 69.8 KB / gzip 15.8 KB；懒加载按需；SW 版本自动注入 `worddrill-web-2.0.0-rc5-8a02aa95`） |
-| E2E 全量（Playwright + 真实 Edge，桌面 + 移动） | ✅ **40 passed / 22 skipped / 0 failed**（共 62 条：桌面 31 通过；移动 9 通过、22 个桌面专用用例 skip） |
-| 新增审计/rc5/功能 E2E 回归 | ✅ 12 条（F-01、F-03、F-04、F-08、F-09/F-13、F-10、F-11、F-12、F-24、rc5 A–Z/精选/Esc、发版后 chunk 404 自动刷新恢复、错题永远存在错题本）；桌面全部通过，移动按设计 skip（F-08/F-09 桌面，F-24 仅移动通过） |
+| 单元测试 `npm test` | ✅ **319 / 319 通过**（26 文件；较 rc3 +57 用例；新增云同步 26 例、错题永久保留/设置 5 例、发版后 chunk 恢复 2 例） |
+| 生产构建 `npm run build` | ✅ 通过（首屏 JS 456.8 KB / gzip 148.9 KB；首屏 CSS 69.8 KB / gzip 15.8 KB；懒加载按需；SW 版本自动注入 `worddrill-web-2.0.0-rc5-e2606138`；新增 mineSheets 云同步弹层随 Mine 懒加载 chunk） |
+| E2E 全量（Playwright + 真实 Edge，桌面 + 移动） | ✅ **41 passed / 23 skipped / 0 failed**（共 64 条：桌面 32 通过；移动 9 通过、23 个桌面专用用例 skip） |
+| 新增审计/rc5/功能 E2E 回归 | ✅ 13 条（F-01、F-03、F-04、F-08、F-09/F-13、F-10、F-11、F-12、F-24、rc5 A–Z/精选/Esc、发版后 chunk 404 自动刷新恢复、错题永远存在错题本、云同步完整流程）；桌面全部通过，移动按设计 skip（F-08/F-09 桌面，F-24 仅移动通过） |
 | 发版后旧 chunk 404 修复（上线后跟进） | ✅ 三层修复（旧缓存保留 2 版 + 旧 chunk 回退 + preloadError 自动刷新）；`verify:upgrade` PASS、E2E chunk 恢复通过、`verify:gh-pages`/`verify:migration` PASS；详见 `docs/audit-fixes.md §4` |
 | GitHub Pages 子路径校验 `npm run verify:gh-pages` | ✅ PASS（`/worddrill/` 加载、词库、Hash 路由、SW scope、旧版 `/legacy/`、断网刷新、新旧 SW 缓存隔离） |
 | 旧版升级迁移校验 `npm run verify:migration` | ✅ PASS（旧缓存不劫持新版、旧 `localStorage` 在 `/legacy/` 仍可读、新旧离线共存；新 SW 版本 `worddrill-web-2.0.0-rc5-e0a67e4f`） |
 | 启动性能基准 `npm run bench`（200ms RTT / 50KB/s） | ✅ rc5 复测：冷启动 **11.37s**、FCP **0.40s**、传输 **510KB**；二次启动 **1.00s** / 传输 0KB；断网 **0.94s**（与 rc3 持平；见 `docs/performance.md §7`） |
 | 数据校验 | ✅ 词库 3846 / 4542；P1 词条全部修正；空词性 20（cet4）；词组 60 组（as a result of）；僻义 207 条；`word_renames` 40 条；迁移 v2 单测覆盖 |
 | 备份 v3 | ✅ 往返保留 ease / streak / practiceEvents / achievements / settings；v1/v2 兼容；version 校验；replace 清空成就；书名 trim |
-| 安全 Markdown / 合规 | ✅ 隐私政策、开源许可重写为 Web/PWA 版并安全渲染（无 raw HTML；仅 http/https/mailto 链接；无裸 `##`/`**`）；AI 例句需二次确认 |
+| 安全 Markdown / 合规 | ✅ 隐私政策、开源许可重写为 Web/PWA 版并安全渲染（无 raw HTML；仅 http/https/mailto 链接；无裸 `##`/`**`）；AI 例句需二次确认；隐私政策新增 3.7 云同步披露（同步码、传输内容、EdgeOne 存储、自动同步、删除/撤回） |
+| 云同步（新增，可选默认关闭） | ✅ 对齐 Android v2.0.0 / `wdsync` v1 协议：同步码、HTTP 客户端、快照构造/合并、409 重试、自动同步、回滚、UI 完整可用；单元 26 例 + E2E 完整流程 + **真实线上服务联调**（PUT/GET/409/rollback/CORS/401，见 §4.2） |
 | 线上部署（GitHub Actions → Pages → 自定义域名） | ✅ Actions run [`51975446435`](https://github.com/SpeakerC/worddrill-web/actions/runs/51975446435)（`33e0659`，rc5）、[`52036249907`](https://github.com/SpeakerC/worddrill-web/actions/runs/52036249907)（`af623a4`，旧 chunk 恢复）、[`52039522528`](https://github.com/SpeakerC/worddrill-web/actions/runs/52039522528)（`e62ec20`，自动更新）、[`52316354635`](https://github.com/SpeakerC/worddrill-web/actions/runs/52316354635)（`cebf4c5`，错题永远存在错题本）均 build + deploy success；线上真实 Edge 冒烟与最终核对通过，见 §6 |
 | 截图验收 | ✅ 66 张（重新生成基础 58 张 + 新增 6 张 rc5 专项 + 2 张线上 rc5 实测） |
 | Impeccable 机械检测 | 文件扫描 6 条 advisory（全部 `bounce-easing`，设计系统有意保留）；URL 扫描（桌面 + 移动）**0 warning**，各 2 条 bounce-easing advisory；见 §7 |
 | 阻断级缺陷 | 0 |
 
-## 2. 单元 / 集成测试（283）
+## 2. 单元 / 集成测试（319）
 
 ### 2.1 领域算法（`src/domain/*.test.ts`，13 文件 / 154 用例）
 
@@ -47,16 +48,19 @@
 | `safeMarkdown.test.ts` | 4 | 标题/段落/列表/表格/代码/粗体/行内代码/链接/裸 URL；raw HTML 仅文本；`javascript:`/`data:` 退化；真实隐私/许可文档无裸语法 |
 | `performance.test.ts` | 6 | 8.4k 词库索引/出题性能 |
 
-### 2.2 数据层（`tests/unit/data/*.test.ts`，6 文件 / 53 用例）
+### 2.2 数据层（`tests/unit/data/*.test.ts`，9 文件 / 82 用例）
 
 | 文件 | 用例数 | 覆盖 |
 | --- | ---: | --- |
-| `store.test.ts` | 23 | 首次 seed、幂等、answerWord 五表、错题连对 2 次移出、直接掌握、负 ID、快照回滚、导入富化、删库、成就、备份合并/覆盖（v3 导出含 events/settings，恢复后事件 2 条、成就 1 条，replace 文案「恢复完成」）、快照保留、内置重部署；**错题永远存在错题本**：开启后连对/自评/直接掌握/标记掌握/太简单均保留，仅移出/清空/关闭清理删除，关闭时保留未练会错题 |
-| `selectors.test.ts` | 12 | 可见序号、范围抽词、每日包、掌握度、已学、组卷 7 范围（新 `order`）、学习摘要/预测/题型、成就快照（已掌握含 known）、错题 4 排序、CSV 三格式 + **公式注入中和**；已掌握词错题可留在错题本但不进每日学习包错题配额 |
+| `store.test.ts` | 25 | 首次 seed、幂等、answerWord 五表、错题连对 2 次移出、直接掌握、负 ID、快照回滚、导入富化、删库、成就、备份合并/覆盖（v3 导出含 events/settings/settingsUpdatedAt，恢复后事件 2 条、成就 1 条，replace 文案「恢复完成」）、快照保留、内置重部署；**错题永久保留**：开启后连对/直接掌握保留，标记已掌握/太简单仍移出，关闭不立即清理、下一次答对自动移出；**云同步**：settingsUpdatedAt 仅可同步项推进、applySyncedSettings 保留本地设置、applyCloudSnapshot 整包替换并保留 practiceEvents |
+| `selectors.test.ts` | 13 | 可见序号、范围抽词、每日包、掌握度、已学、组卷 7 范围（新 `order`）、学习摘要/预测/题型、成就快照（已掌握含 known）、错题 4 排序、CSV 三格式 + **公式注入中和**；已掌握词错题可留在错题本但不进每日包；开启永久保留时每日包只抽 `streak < 2` |
 | `backup.test.ts` | 9 | v3 导出（ease/streak/events/achievements/settings）、Android 样例合并、改名、roundtrip、replace 清空成就、v3 往返与去重、version 1–3 校验、书名 trim、`restore` 文案 |
 | `builtinData.test.ts` | 6 | 3846 / 4542、cigaret 清理、P1 词条、例句修正、`word_renames` 40、P2 数据基线（空词性 20、重复分号/音标/括号）、词组 60（as a result of）/ 僻义 207（game/ring/sharp） |
 | `migration.test.ts` | 1 | 内置迁移 v2：acut→acute 保留 ID/星标/错题/复习/练习记录；cigaret 删除并清进度；gesture 例句与释义修正；cigarette 进度保留；幂等 |
-| `settings.test.ts` | 2 | `keepMistakesForever` 默认 false、仅接受布尔值；旧设置/备份缺字段回退 base（迁移安全） |
+| `settings.test.ts` | 2 | `keepMistakesPermanently` 默认 false、仅接受布尔值；旧设置/备份缺字段回退 base（迁移安全） |
+| `syncCode.test.ts` | 5 | 同步码规范化（空白/连字符/大小写）、非法字符/长度/熵不足拒绝、6 字符边界、生成 100-bit 熵与格式、脱敏首尾两组 |
+| `cloudSnapshot.test.ts` | 7 | 快照仅含跨端设置 + settingsUpdatedAt、排除本地设置/practiceEvents；phraseProgress/nextData/未知设置透传；合并 books/starred/blocked/known/notes/achievements、known 清理 review/mistakes、review lastAt 新者胜、mistakes 取大与 streak/mode 取新、daily/practice 取大、phraseProgress 合并、settings LWW 与未知字段保留、extras 提取不修改入参 |
+| `cloudSyncManager.test.ts` | 14 | 创建空间/上传/持久化重载；probe 四象限；绑定覆盖/智能合并；无脏拉取整包替换；脏合并推送；409 合并重试成功与重试耗尽；force 覆盖云端/云端覆盖本地；回滚；解绑；4s 防抖自动推送与关闭自动同步；前台 2 分钟节流、online 补传、重载后节流保持 |
 
 ### 2.3 练习会话（`tests/unit/session/practiceSession.test.ts`，56 用例）
 
@@ -74,10 +78,10 @@
 ## 3. E2E（Playwright + 真实 Edge）
 
 命令：`npx playwright test`（复用 `vite preview` 4178；配置 `playwright.config.ts`：desktop-edge 1440×1000 / mobile-edge 390×844）。
-结果：**40 passed / 22 skipped / 0 failed**（约 4 分钟）；桌面 31 / 31；移动 9 通过 + 22 skip（均为桌面专用流程或仅移动的 F-24 反向 skip）。
+结果：**41 passed / 23 skipped / 0 failed**（约 4 分钟）；桌面 32 / 32；移动 9 通过 + 23 skip（均为桌面专用流程或仅移动的 F-24 反向 skip）。
 HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `docs/test-artifacts/`（本轮 0 失败）。
 
-### 3.1 新增审计 / rc5 / 功能用例（12）
+### 3.1 新增审计 / rc5 / 功能用例（13）
 
 | # | 用例 | 关键断言 |
 | ---: | --- | --- |
@@ -92,7 +96,8 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
 | 9 | F-12 特殊题型结算 | 词组辨析 10 题全错 → 结算页无「重练错题」，有「完成」 |
 | 10 | F-24 移动端快捷深浅 | 仅移动：`.dock-theme-btn` 可见，点击切换 `data-theme`，再点还原 |
 | 11 | 发版后 chunk 恢复 | 禁用 SW；拦截 `ReviewPage-*.js` 首次 404 → 点击「复习」触发自动刷新一次 → 第二次请求成功 → 复习页渲染、无 pageerror（仅桌面） |
-| 12 | 错题永远存在错题本 | 自建 1 词词库：答错→重练答对（streak 1）→ 我的开启开关并刷新保持 → 错题本显示「错题永久保留中」→ 练习错题答对（streak 2）→ 行仍保留并显示「已练会（连对 2 次）」→ 关闭开关 → toast「1 条错题已按默认规则移出」→ 错题本空态与自动移出说明 |
+| 12 | 错题永远存在错题本 | 自建 1 词词库：答错→重练答对（streak 1）→ 我的开启开关并刷新保持 → 错题本显示「错题永久保留中」→ 练习错题答对（streak 2）→ 行仍保留并显示「已练会（连对 2 次）」→ 关闭开关（不立即清理）→ 错题本恢复「已连对 2 次自动移出」→ 再答对一次（streak 3）→ 自动移出、空态恢复默认说明 |
+| 13 | 云同步完整流程（mock EdgeOne） | 创建新同步空间 → 生成同步码/脱敏切换/上传首包 → 修改可同步设置与星标 → 4s 防抖自动推送（revision 2/3）→ 打开弹层确认已同步 → 高级操作解除绑定 → 输入同步码重新绑定（本机与云端均有数据）→ 智能合并并推送（revision 4）→ 设置与数据保留、无 pageerror |
 
 ### 3.2 既有用例更新与保持
 
@@ -113,19 +118,32 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
 
 ### 4.1 新功能：错题永远存在错题本
 
-- **设置项**：我的 → 学习设置 →「错题永远存在错题本」，描述「开启后，除人为删除外，错题不会离开错题本」；`SettingsSnapshot.keepMistakesForever` 默认 `false`；随设置写入 localStorage、v3 备份导出/导入（`sanitizeSettings` 兼容旧设置与旧备份缺字段）。
-- **开启语义**：除「移出单条 / 清空错题本」外，错题不会被自动移除——连对 2 次、自评「认识」累计、直接掌握（KnownBehavior）、标记已掌握、闪卡「太简单」均保留错题；已掌握词的错题仍显示在错题本（标记「已掌握」），但每日学习包错题配额仍排除 `known` 词避免重复抽到已掌握词。
-- **关闭语义**：恢复默认规则，并立即清理当前已练会（`streak >= 2`）或已掌握（`known`）的错题；未练会且未掌握的错题保留；toast 报告移出条数。
+- **设置项**：我的 → 学习设置 →「错题永远存在错题本」，描述「开启后，除人为删除外，错题不会离开错题本」；`SettingsSnapshot.keepMistakesPermanently` 默认 `false`；随设置写入 localStorage、v3 备份导出/导入（`sanitizeSettings` 兼容旧设置与旧备份缺字段）。
+- **开启语义（对齐 Android rc6+ / v2.0.0）**：连对 2 次、自评「认识」累计、直接掌握（KnownBehavior）保留错题；「标记已掌握 / 闪卡太简单」属于明确操作仍删除错题（`setKnown` / `setKnownWithSnapshot`）；仅「移出 / 清空」可删除。每日学习包只抽待巩固错题（`streak < 2`，对齐 Android `activeMistakesOnly`），错题本仍显示全部；已掌握词的错题显示「已掌握」但每日包错题配额排除 `known` 词。
+- **关闭语义**：恢复默认自动移出规则；与 Android 一致，不立即清理已有错题，已有 `streak >= 2` 错题在下一次答对时自动移出；toast 提示「已关闭：错题将在练会后自动移出」。
 - **错题本 UI**：开启时工具栏显示「错题永久保留中 · N 条」，空态说明改为「除手动移出 / 清空外不会离开」；行内状态：`known` → 已掌握（连对 N 次）；`streak >= 2` → 已练会（连对 N 次）；开启但未到 2 次 → 已连对 N 次；默认 → 已连对 N/2 次。
-- **验证**：`settings.test.ts`（2）、`store.test.ts`（2 个场景覆盖保留/清理/直接掌握/标记掌握/太简单/移出/清空）、`selectors.test.ts`（已掌握词错题保留但不进每日包）、E2E 第 12 条（完整用户路径 + 刷新持久化）；帮助文档与 README/PRODUCT 已同步。
+- **验证**：`settings.test.ts`（2）、`store.test.ts`（2 个场景覆盖保留/关闭不清理/直接掌握/标记掌握/太简单/移出/清空）、`selectors.test.ts`（已掌握词错题保留但不进每日包；永久保留时每日包只抽 `streak < 2`）、E2E 第 12 条（完整用户路径 + 刷新持久化）；帮助文档与 README/PRODUCT 已同步。
+
+### 4.2 新功能：云同步（对齐 Android v2.0.0 / `wdsync` v1）
+
+- **协议实现**：`src/data/sync/` — `syncCode.ts`（同步码规范化/生成/脱敏，字符表剔除 0/O/1/I，100-bit 熵，去重 ≥6）；`cloudSyncClient.ts`（`GET /health`、`GET/PUT /sync/snapshot`、`GET /sync/meta`、`POST /sync/rollback`；Bearer 同步码；`X-WordDrill-Client: web`；5 MiB 限制；20s 超时；409 内联快照）；`cloudSnapshot.ts`（快照 v3 构造与合并）；`cloudSync.ts`（绑定/同步/冲突重试/自动触发状态机）。
+- **快照与透传**：仅上传跨端可同步设置（16 项）与 `settingsUpdatedAt`；设备本地设置（朗读/语速/提醒/选中词库/自动备份/AI 地址）与 `practiceEvents` 不进入云快照，整包替换本地时保留本机 `practiceEvents`。Android 扩展字段（`phraseProgress`、`nextData`、`appMode`/`nextSelectedBook`/`nextFlashMastery`/`nextSkipMastered` 等）通过 extras 原样透传；合并时 `phraseProgress` 按协议合并，`nextData` 以云端最新为准。
+- **合并规则**：与 `WEB_INTEGRATION.md` §6 一致——books 按库名/词（忽略大小写）合并并 OR 标记；review `lastAt` 较新胜；mistakes `wrong/lastAt` 取大、`streak/mode` 取 `lastAt` 较新；phraseProgress 计数取大、streak 取新、starred OR；daily/practice 取大；starred/blocked/known/achievements 并集；known 清理 review/mistakes；notes 本地非空优先；settings 按 `settingsUpdatedAt` 新者覆盖且保留未提供字段（含 Android Next 未知设置）。
+- **同步状态机**：创建新空间（`baseRevision: 0`，force false）→ 4s 防抖自动推送；前台可见每 2 分钟节流检查 `meta`；`online` 补传；`pagehide`/隐藏尽力补传；拉取时 `lastRevision > 0 && !dirty` 整包替换（单端删除生效），否则合并后推送；409 用内联快照合并重试最多 2 次；支持立即同步、以云端覆盖本地、以本地覆盖云端（force）、回滚上一版、解除绑定；`settingsUpdatedAt` 单调推进且拉取后标记 remote 时间防回推。
+- **UI**：我的 → 数据与备份 →「云同步」入口（未开启/已绑定/同步中/待上传/已同步/同步异常）；弹层含创建空间、绑定已有码（粘贴/校验）、首次双端均有数据时「智能合并 / 以云端覆盖本地」二选一、我的同步码脱敏/显示/复制、状态与上次同步时间、立即同步、自动云同步开关、高级操作（覆盖本地/覆盖云端/回滚/解绑）及二次确认；移动端同弹层适配。
+- **验证**：
+  - 单元 26 例：`syncCode.test.ts`（5）、`cloudSnapshot.test.ts`（7）、`cloudSyncManager.test.ts`（14，含真实定时器防抖/节流/409 重试/回滚/解绑/持久化）、`store.test.ts` 云同步 2 例；
+  - E2E 第 13 条：mock EdgeOne 完整流程（创建 → 自动推送设置与星标 → 解绑 → 重绑 → 智能合并 → revision 4）；
+  - **真实服务联调**（2027-01-01，随机同步码）：`GET /health` 200；空库 `meta` 404 `VAULT_NOT_FOUND`；CORS `OPTIONS` 204（`Access-Control-Allow-Origin: *`，允许 `Authorization / Content-Type / X-WordDrill-Client / X-WordDrill-Device`）；`PUT` rev1→rev2 返回 `hasPrev=true`；`GET snapshot` 保留 `phraseProgress/nextData/settings.appMode`；以过期 `baseRevision:1` 推送返回 409 并内联最新 `meta(rev2)` 与快照；以 rev2 重试 → rev3；`rollback` rev4 恢复上一版（mistake wrong 2）、再次 rollback rev5（反悔回到 wrong 3）；非法同步码 401 `INVALID_SYNC_CODE`；
+  - 隐私政策 3.7 同步披露云同步（传输内容、同步码、EdgeOne 服务、自动同步、解除/删除）；帮助/README/PRODUCT 已更新。
 
 ## 5. 构建 / PWA / 离线
 
-- 构建：`tsc --noEmit -p tsconfig.app.json && vite build` 通过；生成 `dist/sw-assets.json`、非阻塞 CSS、`dist/sw.js` 注入 `worddrill-web-2.0.0-rc5-8a02aa95`（含旧缓存保留/回退与版本探测消息）；`index.html` 同时包含 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`。
+- 构建：`tsc --noEmit -p tsconfig.app.json && vite build` 通过；生成 `dist/sw-assets.json`、非阻塞 CSS、`dist/sw.js` 注入 `worddrill-web-2.0.0-rc5-e2606138`（含旧缓存保留/回退与版本探测消息）；`index.html` 同时包含 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`；首屏 `index-D_fDMDQ3.js` 456.8 KB / gzip 148.9 KB。
 - SW：安装缓存 App Shell + 小数据；导航 stale-while-revalidate（仅 `ok && basic` 回写）；数据 `/data/*` 走 SWR；懒加载 chunk 后台预取。
 - 离线：`verify:gh-pages` 与 E2E 均在 SW 缓存完整后断网刷新并进入练习；`verify:migration` 验证新旧版可同时离线。
 - `verify:gh-pages`：新缓存 47 项、旧版 SW scope `/worddrill/legacy/`、旧版/新版断网重载均 PASS。
-- `verify:migration`：旧根缓存 `worddrill-3.0.0` 不劫持新版；升级后新缓存 `worddrill-web-2.0.0-rc5-8a02aa95`；旧标记 `keep-me` 仍在；双版本离线 PASS。
+- `verify:migration`：旧根缓存 `worddrill-3.0.0` 不劫持新版；升级后新缓存 `worddrill-web-2.0.0-rc5-e2606138`；旧标记 `keep-me` 仍在；双版本离线 PASS。
 
 ## 6. 部署与线上验证
 
@@ -153,7 +171,7 @@ HTML 报告：`docs/playwright-report/index.html`；失败截图/轨迹目录 `d
   - 验证：`verify:upgrade`（旧构建 `9a10ab85` → 最终 `e0a67e4f`）PASS；自动刷新（`auto`）与交互后路由切换（`route`）两条升级路径均 PASS（`docsDelta=1`、新旧缓存同时保留、`errors=[]`）；`verify:gh-pages` / `verify:migration` PASS；全量 E2E **39 passed / 21 skipped / 0 failed**；细节见 `docs/audit-fixes.md §4`；
   - 说明：仍停留在 `0bfc579e` / `ee54433a` 旧页面的标签/PWA 刷新或重开一次即可；`e0a67e4f` 起后续发版会自动/随路由切换更新。
 - **新功能上线（错题永远存在错题本）**：提交 `cebf4c5`（`feat(settings): add 错题永远存在错题本 option with permanent mistake retention`）推送 `main`；Actions run [`52316354635`](https://github.com/SpeakerC/worddrill-web/actions/runs/52316354635)：`build` success、`deploy` success。部署后线上核对（2026-12-28）：
-  - `/sw.js` → `const VERSION = 'worddrill-web-2.0.0-rc5-8a02aa95'`；`/` 引用 `assets/index-DJ47_Pss.js`（HTTP 200，`Content-Length: 432504`，`Last-Modified: Mon, 28 Dec 2026 14:34:36 GMT`，与本地构建一致）；分段下载的 bundle 内容已包含 `keepMistakesForever` 新设置字段；
+  - `/sw.js` → `const VERSION = 'worddrill-web-2.0.0-rc5-8a02aa95'`；`/` 引用 `assets/index-DJ47_Pss.js`（HTTP 200，`Content-Length: 432504`，`Last-Modified: Mon, 28 Dec 2026 14:34:36 GMT`，与本地构建一致）；分段下载的 bundle 内容已包含 `keepMistakesPermanently` 新设置字段；
   - 本地完整验证：`npm test` **290/290**、E2E **40 passed / 22 skipped / 0 failed**（62 条）、`verify:gh-pages` / `verify:migration` PASS；新增 E2E 第 12 条覆盖设置开关、刷新持久化、连对 2 次保留、已练会状态与关闭清理；
   - 网络说明：本次直连 GitHub Pages 下载 432KB 主包仍极不稳定（150s 仅下 195KB，Range 分段请求部分成功/超时），属链路问题；部署状态、SW 版本、首页引用与资源头均已核对，与本地构建一致。
 
@@ -179,6 +197,8 @@ impeccable detect http://127.0.0.1:4178 --viewport 390x844 --json
 4. **网络**：GitHub Pages 链路 TTFB 4–8s、10–20KB/s 级；本地弱网基准冷启动 11.37s、FCP 0.40s；二次/离线 ~1s；建议 CDN（见 `performance.md §5`）。
 5. **Android 专属**：APK 更新、离线语音包、桌面小组件、旧版 SQLite 迁移未搬；备份 v3 与 Android v2 互相兼容读取。
 6. **旧版 web-3.0**：数据不自动迁移，旧版入口与旧键保留；同一标签页断网从旧版跳回新版受浏览器 SW 作用域限制。
+7. **Android v2.1.x 新题型尚未搬到 Web**：本轮同步了云同步（v2.0.0）、错题永久保留（rc6）与设置/备份兼容；Android v2.1.x 的 Next 模式（双英英词典 / 0–7 熟练度）、搭配练习、短语闪卡、词组进度 UI、错题本筛选/撤销详情、模式切换器等尚未在 Web 实现。云同步会以 extras **原样透传并合并** `phraseProgress`、`nextData` 与 Next 偏好，不会因 Web 推送而清空 Android 端这些数据；Web 端暂时只展示标准题型与标准错题本。
+8. **云同步限制**：需联网并依赖 `wdsync.mteacase.dpdns.org`（EdgeOne Makers）可用性；无独立「删除云端快照」接口（见隐私政策 3.7：重绑/覆盖/联系处理）；同一账号/同步码多标签页并发未做跨标签锁（同设备多标签可能各自调度推送，由服务端乐观锁与 409 合并兜底）；Web 端未实现 Android 的「仅 Wi-Fi 同步」；`nextData` 合并以云端最新为准（Web 不修改它）。同步码由浏览器生成，请妥善备份，丢失后无法找回云端数据。
 7. **P2 数据基线**：cet4 仍有 20 条空词性、少量音标异读以 `, ` 分隔；不影响判分，已记录于 `builtinData.test.ts`，后续词库批次可继续收敛。
 8. **P2 其余**：F-20 中部分易混词副文案已更新；F-22 备份 10MB 上限为前端保护，非服务端限制（本应用无服务端）。
 

@@ -140,9 +140,24 @@ export default function PracticePage() {
   const pack = useMemo(
     () =>
       bookId > 0
-        ? dailyPack(state, bookId, settings.newQuota, settings.reviewQuota, settings.mistakeQuota)
+        ? dailyPack(
+            state,
+            bookId,
+            settings.newQuota,
+            settings.reviewQuota,
+            settings.mistakeQuota,
+            Date.now(),
+            settings.keepMistakesPermanently,
+          )
         : emptyDailyPack(),
-    [state, bookId, settings.newQuota, settings.reviewQuota, settings.mistakeQuota],
+    [
+      state,
+      bookId,
+      settings.newQuota,
+      settings.reviewQuota,
+      settings.mistakeQuota,
+      settings.keepMistakesPermanently,
+    ],
   );
   const packTotal = dailyPackTotal(pack);
 

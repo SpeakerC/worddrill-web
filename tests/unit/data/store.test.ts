@@ -5,6 +5,8 @@ import {
   __resetStoreForTests,
   __setStoreForTests,
   answerWord,
+  applyCloudSnapshot,
+  applySyncedSettings,
   checkAchievements,
   clearMistakes,
   clearPracticeLog,
@@ -23,11 +25,14 @@ import {
   restoreLatestSnapshot,
   restoreSnapshot,
   setBlocked,
+  setAccent,
+  setDailyGoal,
   setExample,
-  setKeepMistakesForever,
+  setKeepMistakesPermanently,
   setKnown,
   setKnownWithSnapshot,
   setNote,
+  setSpeechRate,
   setStar,
   takeSnapshotNow,
   toggleStar,
@@ -217,15 +222,15 @@ describe('setKnownWithSnapshot / rateWord / setKnown', () => {
   });
 });
 
-describe('keepMistakesForever（错题永远存在错题本）', () => {
-  it('开启后连对 2 次 / 自评认识 / 直接掌握 / 标记掌握均保留错题；关闭时按默认规则清理', async () => {
+describe('keepMistakesPermanently（错题永远存在错题本）', () => {
+  it('开启后连对 2 次 / 直接掌握保留错题；关闭不清理已有错题，之后答对按默认规则移出', async () => {
     const { w1, w2 } = ids();
     await answerWord(w1.id, 'EN_ZH', false, 1000, false);
     await answerWord(w2.id, 'EN_ZH', false, 1000, false);
     await answerWord(w1.id, 'EN_ZH', true, 1000, false); // streak 1
     await answerWord(w2.id, 'EN_ZH', true, 1000, false); // streak 1
-    expect(await setKeepMistakesForever(true)).toBe(0);
-    expect(getAppState().settings.keepMistakesForever).toBe(true);
+    setKeepMistakesPermanently(true);
+    expect(getAppState().settings.keepMistakesPermanently).toBe(true);
 
     await answerWord(w1.id, 'EN_ZH', true, 1000, false); // streak 2：保留
     let s = getAppState();
@@ -239,30 +244,27 @@ describe('keepMistakesForever（错题永远存在错题本）', () => {
     await answerWord(w1.id, 'EN_ZH', false, 1000, false);
     expect(getAppState().mistakes.find((m) => m.wordId === w1.id)).toMatchObject({ streak: 0, wrong: 2 });
 
-    // 重新练会 w1（streak 2）；w2 已掌握但仍保留错题
+    // 重新练会 w1（streak 2）；w2 直接掌握但仍保留错题
     await answerWord(w1.id, 'EN_ZH', true, 1000, false);
     await answerWord(w1.id, 'EN_ZH', true, 1000, false);
     await answerWord(w2.id, 'EN_ZH', true, 1000, true); // direct master：连错题一起保留
     expect(getAppState().mistakes.some((m) => m.wordId === w2.id)).toBe(true);
 
-    // 关闭选项：按默认规则清理已练会（w1 streak 2）与已掌握（w2 known）的错题
-    expect(await setKeepMistakesForever(false)).toBe(2);
+    // 关闭选项：与 Android 一致，不立即清理已有错题
+    setKeepMistakesPermanently(false);
     s = getAppState();
-    expect(s.settings.keepMistakesForever).toBe(false);
-    expect(s.mistakes.some((m) => m.wordId === w1.id)).toBe(false);
-    expect(s.mistakes.some((m) => m.wordId === w2.id)).toBe(false);
+    expect(s.settings.keepMistakesPermanently).toBe(false);
+    expect(s.mistakes.some((m) => m.wordId === w1.id)).toBe(true);
+    expect(s.mistakes.some((m) => m.wordId === w2.id)).toBe(true);
 
-    // 关闭后恢复默认：连对 2 次自动移出
-    const { w3 } = ids();
-    await answerWord(w3.id, 'EN_ZH', false, 1000, false);
-    await answerWord(w3.id, 'EN_ZH', true, 1000, false);
-    await answerWord(w3.id, 'EN_ZH', true, 1000, false);
-    expect(getAppState().mistakes.some((m) => m.wordId === w3.id)).toBe(false);
+    // 关闭后恢复默认：已练会（streak>=2）的错题在下一次答对时自动移出
+    await answerWord(w1.id, 'EN_ZH', true, 1000, false); // streak 3 → 自动移出
+    expect(getAppState().mistakes.some((m) => m.wordId === w1.id)).toBe(false);
   });
 
-  it('开启时：自评/太简单/标记掌握保留；仅移出 / 清空 / 关闭清理会删除；关闭时保留未练会错题', async () => {
+  it('开启时：自评认识 / 直接掌握保留；标记已掌握 / 太简单仍移出；仅移出 / 清空可删除', async () => {
     const { w1, w2, w3, w4, w5 } = ids();
-    await setKeepMistakesForever(true);
+    setKeepMistakesPermanently(true);
 
     // 自评：FORGOT 记错题，KNOW 累计到 2/3 仍保留，FUZZY 不影响
     await rateWord(w1.id, 'FORGOT');
@@ -283,36 +285,161 @@ describe('keepMistakesForever（错题永远存在错题本）', () => {
     expect(getAppState().words.find((w) => w.id === w2.id)!.known).toBe(true);
     expect(getAppState().mistakes.some((m) => m.wordId === w2.id)).toBe(true);
 
-    // 标记已掌握：保留错题
+    // 标记已掌握（Learned 页恢复/闪卡太简单）：属于明确操作，仍删除错题
     await rateWord(w3.id, 'FORGOT');
     await setKnown(w3.id, true);
-    expect(getAppState().mistakes.some((m) => m.wordId === w3.id)).toBe(true);
+    expect(getAppState().mistakes.some((m) => m.wordId === w3.id)).toBe(false);
 
-    // 闪卡「太简单」（setKnownWithSnapshot）：保留错题
+    // 闪卡「太简单」（setKnownWithSnapshot）：仍删除错题
     await rateWord(w4.id, 'FORGOT');
     await setKnownWithSnapshot(w4.id, true);
-    expect(getAppState().mistakes.some((m) => m.wordId === w4.id)).toBe(true);
+    expect(getAppState().mistakes.some((m) => m.wordId === w4.id)).toBe(false);
 
-    // 未练会、未掌握的一条（streak 0）用于验证关闭时保留
+    // 未练会、未掌握的一条（streak 0）
     await rateWord(w5.id, 'FORGOT');
 
     // 人为删除：移出单条仍有效
-    await removeMistake(w3.id);
-    expect(getAppState().mistakes.some((m) => m.wordId === w3.id)).toBe(false);
+    await removeMistake(w1.id);
+    expect(getAppState().mistakes.some((m) => m.wordId === w1.id)).toBe(false);
 
-    // 关闭：清理已练会（w1 streak 3）与已掌握（w2、w4 known）；w5（streak 0 未掌握）保留
-    expect(await setKeepMistakesForever(false)).toBe(3);
-    let s = getAppState();
-    expect(s.settings.keepMistakesForever).toBe(false);
-    expect(s.mistakes.map((m) => m.wordId)).toEqual([w5.id]);
-
-    // 重新开启；清空仍可人为删除全部错题
-    await setKeepMistakesForever(true);
-    await answerWord(w1.id, 'EN_ZH', false, 1000, false); // w1 加回错题
+    // 清空仍可人为删除全部错题
     expect(getAppState().mistakes.length).toBeGreaterThanOrEqual(2);
     await clearMistakes(null);
     expect(getAppState().mistakes).toHaveLength(0);
-    expect(getAppState().settings.keepMistakesForever).toBe(true);
+    expect(getAppState().settings.keepMistakesPermanently).toBe(true);
+  });
+});
+
+describe('云同步：settingsUpdatedAt / applySyncedSettings / applyCloudSnapshot', () => {
+  it('settingsUpdatedAt 仅在可同步设置变化时推进；applySyncedSettings 仅应用可同步项并保留设备本地设置', () => {
+    expect(getAppState().settings.settingsUpdatedAt).toBe(0);
+    setDailyGoal(45);
+    const t1 = getAppState().settings.settingsUpdatedAt;
+    expect(t1).toBeGreaterThan(0);
+    setSpeechRate(1.25);
+    expect(getAppState().settings.speechRate).toBe(1.25);
+    expect(getAppState().settings.settingsUpdatedAt).toBe(t1);
+    setKeepMistakesPermanently(true);
+    const t2 = getAppState().settings.settingsUpdatedAt;
+    expect(t2).toBeGreaterThan(t1);
+    setAccent('UK');
+    expect(getAppState().settings.settingsUpdatedAt).toBeGreaterThan(t2);
+
+    applySyncedSettings(
+      {
+        dailyGoal: 60,
+        keepMistakesPermanently: false,
+        settingsUpdatedAt: 1,
+        // 以下为设备本地项/未知字段：不得被云端设置覆盖
+        speechRate: 0.75,
+        ttsEnabled: false,
+        selectedBookId: 999,
+        appMode: 'NEXT',
+      },
+      1234567890,
+    );
+    const s = getAppState().settings;
+    expect(s.dailyGoal).toBe(60);
+    expect(s.keepMistakesPermanently).toBe(false);
+    expect(s.accent).toBe('UK');
+    expect(s.speechRate).toBe(1.25);
+    expect(s.ttsEnabled).toBe(true);
+    expect(s.selectedBookId).not.toBe(999);
+    expect(s.settingsUpdatedAt).toBe(1234567890);
+    // 再应用同值设置不会推进时间戳
+    applySyncedSettings({ dailyGoal: 60 }, 1234567890);
+    expect(getAppState().settings.settingsUpdatedAt).toBe(1234567890);
+  });
+
+  it('applyCloudSnapshot：整包替换数据、应用可同步设置、保留本机 practiceEvents 与设备本地设置', async () => {
+    const { w1, w2 } = ids();
+    setSpeechRate(1.25);
+    setStar(w1.id, true);
+    await answerWord(w1.id, 'EN_ZH', false, 1000, false);
+    const eventBefore = getAppState().practiceEvents[0]!;
+    expect(eventBefore).toBeTruthy();
+
+    const snapshot = {
+      format: 'worddrill-backup',
+      version: 3,
+      exportedAt: 123,
+      settingsUpdatedAt: 777,
+      settings: {
+        dailyGoal: 70,
+        newQuota: 12,
+        reviewQuota: 22,
+        mistakeQuota: 8,
+        examName: '高考',
+        examDate: 0,
+        accent: 'UK',
+        selfRatingEnabled: true,
+        varyDistractors: false,
+        revealOptionMeanings: true,
+        themeMode: 'DARK',
+        colorPalette: 'VIOLET_AURORA',
+        knownBehavior: 'ALL_DIRECT_MASTER',
+        practiceOrder: 'ALPHABET',
+        keepMistakesPermanently: true,
+        appMode: 'NEXT',
+      },
+      books: [
+        {
+          name: '云端词库',
+          words: [
+            {
+              w: 'cloudword',
+              pos: 'n.',
+              m: '云端词',
+              star: false,
+              block: false,
+              ex: '',
+              us: '',
+              uk: '',
+              ph: '',
+              known: false,
+            },
+          ],
+        },
+      ],
+      mistakes: [{ w: 'ability', wrong: 3, mode: 'EN_ZH', lastAt: 500, streak: 1 }],
+      starred: ['ability'],
+      known: [],
+      blocked: ['abandon'],
+      daily: [{ d: '2027-01-01', a: 5, c: 3 }],
+      review: [{ w: 'ability', level: 2, dueAt: 900, lastAt: 500, lapses: 0, ease: 2.6 }],
+      practice: [{ w: 'ability', times: 2, lastAt: 500 }],
+      notes: [{ w: 'ability', note: '云端笔记' }],
+      achievements: [{ key: 'FIRST_WORD', unlockedAt: 100 }],
+      nextData: { progress: { cloudword: 1 } },
+    };
+
+    await applyCloudSnapshot(JSON.stringify(snapshot), snapshot.settings, 777);
+    const s = getAppState();
+    // 设置：云端可同步项生效，设备本地项保留
+    expect(s.settings).toMatchObject({
+      dailyGoal: 70,
+      newQuota: 12,
+      accent: 'UK',
+      themeMode: 'DARK',
+      colorPalette: 'VIOLET_AURORA',
+      keepMistakesPermanently: true,
+      settingsUpdatedAt: 777,
+    });
+    expect(s.settings.speechRate).toBe(1.25);
+    // 数据：整包替换（旧星标/错题清除，云端词库与进度导入）
+    expect(s.books.some((b) => b.name === '云端词库')).toBe(true);
+    expect(s.words.find((w) => w.word === 'cloudword')?.bookId).toBeGreaterThanOrEqual(20001);
+    expect(s.words.find((w) => w.id === w1.id)!.starred).toBe(false);
+    expect(s.words.find((w) => w.id === w1.id)!.blocked).toBe(true);
+    expect(s.words.find((w) => w.id === w2.id)!.starred).toBe(true);
+    expect(s.words.find((w) => w.id === w2.id)!.note).toBe('云端笔记');
+    expect(s.mistakes).toHaveLength(1);
+    expect(s.mistakes[0]).toMatchObject({ wordId: w2.id, wrong: 3, streak: 1 });
+    expect(s.review[0]).toMatchObject({ wordId: w2.id, level: 2, ease: 2.6 });
+    expect(s.daily).toEqual([{ date: '2027-01-01', answered: 5, correct: 3 }]);
+    expect(s.achievements).toEqual([{ key: 'FIRST_WORD', unlockedAt: 100 }]);
+    // practiceEvents 为 Web 本地数据：整包替换时保留
+    expect(s.practiceEvents.some((e) => e.id === eventBefore.id && e.wordId === w1.id)).toBe(true);
   });
 });
 
@@ -397,7 +524,7 @@ describe('backup / snapshots', () => {
     await answerWord(w1.id, 'EN_ZH', false, 1000, false);
     await answerWord(w1.id, 'EN_ZH', true, 1000, false);
     await checkAchievements();
-    await setKeepMistakesForever(true);
+    await setKeepMistakesPermanently(true);
     const imported = await importEntries(null, '导出词表', [{ word: 'exported', pos: 'n.', meaning: '导出的' }]);
     const json = await exportBackup();
     const payload = JSON.parse(json);
@@ -410,7 +537,7 @@ describe('backup / snapshots', () => {
     expect(payload.notes).toEqual(expect.arrayContaining([expect.objectContaining({ w: 'abandon', note: '助记一' })]));
     expect(payload.review).toEqual(expect.arrayContaining([expect.objectContaining({ w: 'abandon', level: 1 })]));
     expect(payload.practiceEvents).toEqual(expect.arrayContaining([expect.objectContaining({ w: 'abandon' })]));
-    expect(payload.settings).toMatchObject({ dailyGoal: 30, keepMistakesForever: true });
+    expect(payload.settings).toMatchObject({ dailyGoal: 30, keepMistakesPermanently: true });
 
     // 新库导入
     __setAssetsForTests(makeAssets());
@@ -429,7 +556,7 @@ describe('backup / snapshots', () => {
     expect(s.daily).toHaveLength(1);
     expect(s.practiceEvents).toHaveLength(2);
     expect(s.achievements).toHaveLength(1);
-    expect(s.settings.keepMistakesForever).toBe(true);
+    expect(s.settings.keepMistakesPermanently).toBe(true);
     expect(imported.bookId).toBeGreaterThanOrEqual(20001);
 
     // 再次合并导入：不新增词库/单词，已存在进度
@@ -446,7 +573,7 @@ describe('backup / snapshots', () => {
     expect(s.words.find((w) => w.word === 'abandon')!.starred).toBe(true);
     expect(s.practiceLog.some((p) => p.wordId === 1)).toBe(true);
     expect(s.mistakes).toHaveLength(1);
-    expect(s.settings.keepMistakesForever).toBe(true);
+    expect(s.settings.keepMistakesPermanently).toBe(true);
   });
 
   it('rejects invalid backup JSON', async () => {

@@ -883,6 +883,187 @@ test.describe('GA 审计修复与 rc5 同步', () => {
   });
 });
 
+test.describe('云同步（mock EdgeOne 服务）', () => {
+  test('创建同步空间 → 自动同步本地改动 → 解绑 → 绑定已有同步码并智能合并', async ({ page, isMobile }) => {
+    test.skip(isMobile, '桌面端覆盖云同步完整流程');
+
+    // 内存版 v1 同步服务：乐观锁、409 内联快照、meta/snapshot。
+    const server: {
+      revision: number;
+      updatedAt: number;
+      snapshot: Record<string, unknown> | null;
+      prevUpdatedAt: number | null;
+    } = { revision: 0, updatedAt: 0, snapshot: null, prevUpdatedAt: null };
+    let putCount = 0;
+    const meta = () => ({
+      revision: server.revision,
+      updatedAt: server.updatedAt,
+      schemaVersion: 3,
+      payloadBytes: 100,
+      sha256: 'mock-sha',
+      deviceName: 'Mock Edge',
+      clientPlatform: 'android',
+      hasPrev: server.prevUpdatedAt !== null,
+      prevRevision: server.prevUpdatedAt !== null ? Math.max(1, server.revision - 1) : null,
+      prevUpdatedAt: server.prevUpdatedAt,
+    });
+    const cors = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-WordDrill-Client, X-WordDrill-Device',
+      'Cache-Control': 'no-store',
+    };
+    await page.route('**/api/v1/sync/**', async (route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      if (req.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: cors, body: '' });
+        return;
+      }
+      if (path.endsWith('/meta')) {
+        if (!server.snapshot) {
+          await route.fulfill({
+            status: 404,
+            headers: { ...cors, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ error: 'VAULT_NOT_FOUND', message: '云端暂无数据' }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+          body: JSON.stringify(meta()),
+        });
+        return;
+      }
+      if (path.endsWith('/snapshot') && req.method() === 'GET') {
+        if (!server.snapshot) {
+          await route.fulfill({
+            status: 404,
+            headers: { ...cors, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ error: 'VAULT_NOT_FOUND', message: '云端暂无数据' }),
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ meta: meta(), snapshot: server.snapshot }),
+        });
+        return;
+      }
+      if (path.endsWith('/snapshot') && req.method() === 'PUT') {
+        putCount += 1;
+        const body = req.postDataJSON() as {
+          baseRevision: number;
+          force: boolean;
+          snapshot: Record<string, unknown>;
+        };
+        if (!body.force && body.baseRevision !== server.revision) {
+          await route.fulfill({
+            status: 409,
+            headers: { ...cors, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              error: 'REVISION_CONFLICT',
+              message: '云端已有更新版本',
+              meta: server.snapshot ? meta() : null,
+              snapshot: server.snapshot,
+            }),
+          });
+          return;
+        }
+        const hadSnapshot = server.snapshot !== null;
+        server.prevUpdatedAt = hadSnapshot ? server.updatedAt : null;
+        server.revision += 1;
+        server.updatedAt = Date.now();
+        server.snapshot = body.snapshot;
+        await route.fulfill({
+          status: 200,
+          headers: { ...cors, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ok: true, meta: meta() }),
+        });
+        return;
+      }
+      await route.fulfill({ status: 404, headers: cors, body: '{}' });
+    });
+
+    const errors = await boot(page, '/#/mine');
+    await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('button', { name: /云同步/ }).click();
+    const sheet = page.getByRole('dialog', { name: '云同步' });
+    await expect(sheet).toBeVisible({ timeout: 10_000 });
+    await expect(sheet).toContainText('无账号同步码 · 跨设备同步');
+
+    // 创建新同步空间：生成同步码、上传首包、显示我的同步码
+    await sheet.getByRole('button', { name: '创建新同步空间' }).click();
+    await expect(sheet.getByTestId('cloud-sync-code')).toBeVisible({ timeout: 15_000 });
+    await expect(sheet).toContainText('我的同步码');
+    const codeEl = sheet.getByTestId('cloud-sync-code');
+    // 新建后完整展示同步码，方便用户立即保存；可切换隐藏为脱敏格式
+    const code = (await codeEl.textContent())?.trim() ?? '';
+    expect(code).toMatch(/^WD(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){5}$/);
+    await sheet.getByRole('button', { name: '隐藏' }).click();
+    await expect(codeEl).toContainText('••••');
+    await sheet.getByRole('button', { name: '显示' }).click();
+    await expect(codeEl).toContainText(code);
+    await expect(page.locator('.toast')).toContainText('已开启云同步并上传当前数据', { timeout: 10_000 });
+    expect(putCount).toBe(1);
+    expect(server.revision).toBe(1);
+    expect((server.snapshot?.settings as Record<string, unknown>).dailyGoal).toBe(30);
+    await sheet.getByRole('button', { name: '完成' }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('button', { name: /云同步/ })).toContainText('已同步');
+
+    // 修改可同步设置 → 本地脏标记 → 4s 防抖自动推送
+    await page.getByRole('switch', { name: '答完题后自评' }).click();
+    await expect(page.locator('.toast')).toContainText('已开启答完题后自评');
+    await expect.poll(() => server.revision, { timeout: 12_000 }).toBe(2);
+    expect(putCount).toBe(2);
+    expect((server.snapshot?.settings as Record<string, unknown>).selfRatingEnabled).toBe(true);
+
+    // 星标一个词 → 本地数据变更 → 自动推送（revision 3）
+    await page.goto('/#/library');
+    const search = page.getByRole('searchbox', { name: '搜索单词或释义' });
+    await search.fill('abandon');
+    await expect(page.locator('.lib-word')).toHaveCount(1, { timeout: 10_000 });
+    await page.locator('.lib-word__star').click();
+    await expect(page.locator('.lib-word__star.is-active')).toBeVisible();
+    await expect.poll(() => server.revision, { timeout: 12_000 }).toBe(3);
+    expect(putCount).toBe(3);
+    expect(server.snapshot?.starred).toContain('abandon');
+
+    await page.goto('/#/mine');
+    await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
+    // 打开云同步：状态已同步；解除绑定
+    await page.getByRole('button', { name: /云同步/ }).click();
+    const boundSheet = page.getByRole('dialog', { name: '云同步' });
+    await expect(boundSheet).toBeVisible({ timeout: 10_000 });
+    await expect(boundSheet).toContainText('已同步');
+    await boundSheet.getByRole('button', { name: /高级恢复与容灾操作/ }).click();
+    await boundSheet.getByRole('button', { name: /解除同步码绑定/ }).click();
+    await boundSheet.getByRole('button', { name: '确认解绑' }).click();
+    await expect(page.locator('.toast')).toContainText('已解除云同步绑定', { timeout: 10_000 });
+    await expect(boundSheet.getByRole('button', { name: '创建新同步空间' })).toBeVisible({ timeout: 10_000 });
+
+    // 重新绑定已有同步码：本机与云端均有数据 → 选择智能合并 → 推送合并结果
+    await boundSheet.getByRole('textbox', { name: '同步码' }).fill(code);
+    await boundSheet.getByRole('button', { name: '绑定已有同步码' }).click();
+    await expect(boundSheet.getByText('检测到本机与云端均有学习记录')).toBeVisible({ timeout: 15_000 });
+    await boundSheet.getByRole('button', { name: /智能合并两边数据（推荐）/ }).click();
+    await expect(page.locator('.toast')).toContainText('已智能合并并同步完成', { timeout: 15_000 });
+    await expect(boundSheet.getByTestId('cloud-sync-code')).toBeVisible({ timeout: 10_000 });
+    expect(server.revision).toBe(4);
+    expect(putCount).toBe(4);
+    const mergedSettings = server.snapshot?.settings as Record<string, unknown>;
+    expect(mergedSettings.selfRatingEnabled).toBe(true);
+    expect(mergedSettings.dailyGoal).toBe(30);
+    // 本机设置与云端设置均保留；星标/错题等核心数组仍是合法结构
+    expect(Array.isArray(server.snapshot?.starred)).toBe(true);
+    expect(Array.isArray(server.snapshot?.mistakes)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('错题本 · 错题永远存在错题本设置', () => {
   test('错题永远存在错题本：开启后连对 2 次仍保留，关闭时按默认规则移出', async ({ page, isMobile }) => {
     test.skip(isMobile, '桌面端覆盖错题保留设置');
@@ -959,13 +1140,24 @@ test.describe('错题本 · 错题永远存在错题本设置', () => {
     await expect(keptRow).toContainText('已练会（连对 2 次）');
     await expect(keptRow).not.toContainText('已连对 2/2 次');
 
-    // 关闭选项：按默认规则清理已练会错题（1 条），错题本恢复空态与自动移出说明
+    // 关闭选项：不立即清理已有错题；恢复自动移出后，再答对一次即移出
     await page.goto('/#/mine');
     await expect(page.locator('.mine-page')).toBeVisible({ timeout: 10_000 });
     await page.getByRole('switch', { name: '错题永远存在错题本' }).click();
-    await expect(page.locator('.toast')).toContainText('已关闭：1 条错题已按默认规则移出', { timeout: 10_000 });
+    await expect(page.locator('.toast')).toContainText('已关闭：错题将在练会后自动移出', { timeout: 10_000 });
     await expect(page.getByRole('switch', { name: '错题永远存在错题本' })).toHaveAttribute('aria-checked', 'false');
     await page.goto('/#/mistakes');
+    await expect(page.getByRole('heading', { name: '错题本 (1)' })).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.sec-toolbar__meta')).toContainText('已连对 2 次自动移出');
+    await page.getByRole('button', { name: /练习错题 \(1\)/ }).click();
+    await expect(page).toHaveURL(/#\/session/);
+    await expect(page.locator('.quiz-option').first()).toBeVisible({ timeout: 15_000 });
+    await page.locator('.quiz-option', { hasText: '保留测试' }).click();
+    await expect(page.locator('.session-feedback')).toBeVisible();
+    await page.locator('.session-btn-next').click();
+    await expect(page.locator('.result-view')).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: '完成' }).click();
+    await expect(page).toHaveURL(/#\/mistakes/);
     await expect(page.locator('.empty-state')).toBeVisible({ timeout: 10_000 });
     await expect(page.locator('.empty-state')).toContainText('连续答对 2 次');
   });

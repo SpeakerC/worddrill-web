@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+} from 'react';
 import {
   HeroGradientCard,
   GlassCard,
@@ -22,7 +30,7 @@ import {
 import {
   getAppState,
   importBackup,
-  setKeepMistakesForever,
+  setKeepMistakesPermanently,
   replaceFromBackup,
   refreshSnapshotMeta,
   setAccent,
@@ -39,6 +47,8 @@ import { refreshVoices, speak, ttsDiagnose } from '../data/tts';
 import { ensureReminderPermission, maybeNotifyReminder, scheduleReminderCheck } from '../data/reminder';
 import { isStandalone, promptInstall } from '../pwa';
 import { MineSheets, performExportBackup, type MineSheetType } from './secondary/mineSheets';
+import { CloudSyncSheet } from './secondary/CloudSyncSheet';
+import { getCloudSyncManager } from '../data/sync/cloudSync';
 import {
   daysUntilExam,
   formatDateTime,
@@ -58,6 +68,13 @@ export default function MinePage() {
   const [ttsDiag, setTtsDiag] = useState('');
   const [reminderBusy, setReminderBusy] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [cloudOpen, setCloudOpen] = useState(false);
+  const cloudManager = useMemo(() => getCloudSyncManager(), []);
+  const cloudState = useSyncExternalStore(
+    cloudManager.subscribe,
+    cloudManager.getState,
+    cloudManager.getState,
+  );
   const [confirmReplace, setConfirmReplace] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importModeRef = useRef<'merge' | 'replace'>('merge');
@@ -193,22 +210,28 @@ export default function MinePage() {
   }, []);
 
   /* ------------------------------ 错题永远存在错题本 ------------------------------ */
-  const handleKeepMistakesForever = useCallback(async (enabled: boolean) => {
-    try {
-      const removed = await setKeepMistakesForever(enabled);
-      if (enabled) {
-        setNotice('已开启：错题将永远存在错题本中');
-      } else if (removed > 0) {
-        setNotice(`已关闭：${removed} 条错题已按默认规则移出`);
-      } else {
-        setNotice('已关闭：错题将在练会后自动移出');
-      }
-    } catch (err) {
-      setNotice(`设置失败：${err instanceof Error ? err.message : '未知错误'}`);
-    }
+  const handleKeepMistakesForever = useCallback((enabled: boolean) => {
+    setKeepMistakesPermanently(enabled);
+    setNotice(enabled ? '已开启：错题将永远存在错题本中' : '已关闭：错题将在练会后自动移出');
   }, []);
 
   const examConfigured = settings.examDate > 0;
+  const cloudStatusText = !cloudState.isConfigured
+    ? '不可用'
+    : !cloudState.syncCode
+      ? '未开启'
+      : cloudState.status === 'SYNCING'
+        ? '同步中…'
+        : cloudState.status === 'ERROR'
+          ? '同步异常'
+          : cloudState.dirty
+            ? '待上传'
+            : cloudState.lastSyncedAt > 0
+              ? '已同步'
+              : '已绑定';
+  const cloudSubtitle = cloudState.syncCode
+    ? `已绑定 ${cloudState.maskedCode ?? 'WD-••••'} · 点击管理云同步`
+    : '无账号同步码 · 跨设备同步词库、复习与学习偏好';
   const examDays = examConfigured ? daysUntilExam(settings.examDate) : 0;
   const examName = settings.examName.trim() || '考试';
   const examSubtitle = !examConfigured
@@ -334,7 +357,7 @@ export default function MinePage() {
                 subtitle="开启后，除人为删除外，错题不会离开错题本"
                 trailing={
                   <Switch
-                    checked={settings.keepMistakesForever}
+                    checked={settings.keepMistakesPermanently}
                     onChange={(v) => void handleKeepMistakesForever(v)}
                     label="错题永远存在错题本"
                   />
@@ -500,6 +523,22 @@ export default function MinePage() {
               caption="旧版 · JSON 备份 · 自动快照"
             />
             <GlassCard className="mine-card">
+              <SettingRow
+                icon="cloudUpload"
+                tone="cyan"
+                title="云同步"
+                subtitle={cloudSubtitle}
+                trailingText={cloudStatusText}
+                trailingBadge={cloudState.syncCode ? cloudState.status === 'ERROR' : false}
+                trailingBadgeTone="wrong"
+                showChevron
+                ariaLabel="管理云同步"
+                onClick={() => {
+                  setCloudOpen(true);
+                  cloudManager.onForeground();
+                }}
+              />
+              <SettingDivider />
               <SettingRow
                 icon="history"
                 tone="warm"
@@ -681,6 +720,12 @@ export default function MinePage() {
       </div>
 
       <MineSheets sheet={sheet} setSheet={setSheet} docs={docs} ttsDiag={ttsDiag} />
+      <CloudSyncSheet
+        open={cloudOpen}
+        onClose={() => setCloudOpen(false)}
+        manager={cloudManager}
+        state={cloudState}
+      />
     </div>
   );
 }

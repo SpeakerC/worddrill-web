@@ -42,7 +42,7 @@ export default function MistakesPage() {
     return selected ?? state.books[0] ?? null;
   }, [state.books, state.settings.selectedBookId]);
   const bookId = book?.id ?? 0;
-  const keepForever = state.settings.keepMistakesForever;
+  const keepForever = state.settings.keepMistakesPermanently;
 
   const items = useMemo(() => mistakes(state, bookId, sort), [state, bookId, sort]);
 

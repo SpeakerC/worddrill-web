@@ -1,0 +1,532 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BottomSheet } from '../../components/BottomSheet';
+import { Button, PillBadge, Switch } from '../../components/ui';
+import { Icon } from '../../components/icons';
+import { setNotice } from '../../data/store';
+import type {
+  CloudSyncManager,
+  CloudSyncUiState,
+  SyncOutcome,
+} from '../../data/sync/cloudSync';
+import type { CloudSnapshot } from '../../data/sync/cloudSnapshot';
+import type { CloudSyncMeta } from '../../data/sync/cloudSyncClient';
+import { normalizeSyncCode } from '../../data/sync/syncCode';
+import './cloudSync.css';
+
+type ConfirmAction = 'pull' | 'push' | 'rollback' | 'unbind';
+
+interface ChoiceState {
+  code: string;
+  meta: CloudSyncMeta;
+  snapshot: CloudSnapshot;
+}
+
+export interface CloudSyncSheetProps {
+  open: boolean;
+  onClose: () => void;
+  manager: CloudSyncManager;
+  state: CloudSyncUiState;
+}
+
+function formatSyncTime(ts: number): string {
+  if (!ts || ts <= 0) return '尚未同步';
+  const now = Date.now();
+  const diff = Math.max(0, now - ts);
+  if (diff < 60_000) return '刚刚';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const sameDay = new Date(now).toDateString() === d.toDateString();
+  if (sameDay) return `今天 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function statusLabel(state: CloudSyncUiState): {
+  text: string;
+  tone: 'neutral' | 'brand' | 'mint' | 'warm' | 'wrong';
+} {
+  if (!state.isConfigured) return { text: '未配置', tone: 'neutral' };
+  if (state.status === 'SYNCING') return { text: '同步中', tone: 'brand' };
+  if (state.status === 'ERROR') return { text: '同步异常', tone: 'wrong' };
+  if (state.status === 'CONFLICT_RESOLVED') return { text: '已合并', tone: 'warm' };
+  if (state.dirty) return { text: '待上传', tone: 'warm' };
+  if (state.status === 'SUCCESS') return { text: '已同步', tone: 'mint' };
+  return { text: '已绑定', tone: 'brand' };
+}
+
+export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheetProps) {
+  const [codeInput, setCodeInput] = useState('');
+  const [showCode, setShowCode] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [choice, setChoice] = useState<ChoiceState | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmAction | null>(null);
+  const [advanced, setAdvanced] = useState(false);
+
+  useEffect(() => {
+    if (open) return;
+    setError(null);
+    setChoice(null);
+    setConfirm(null);
+    setBusy(null);
+    setShowCode(false);
+    setAdvanced(false);
+  }, [open]);
+
+  const handleOutcome = useCallback((outcome: SyncOutcome) => {
+    if (outcome.kind === 'error') {
+      setError(outcome.message);
+      return;
+    }
+    if (outcome.kind === 'success') {
+      setNotice(outcome.message);
+      setConfirm(null);
+      return;
+    }
+    if (outcome.kind === 'up_to_date') setNotice('已是最新进度，无需更新');
+  }, []);
+
+  const run = useCallback(
+    async (label: string, fn: () => Promise<SyncOutcome>) => {
+      if (busy) return;
+      setBusy(label);
+      setError(null);
+      try {
+        const outcome = await fn();
+        handleOutcome(outcome);
+      } catch (err) {
+        setError(err instanceof Error && err.message ? err.message : '操作失败，请稍后重试');
+      } finally {
+        setBusy(null);
+      }
+    },
+    [busy, handleOutcome],
+  );
+
+  const copyCode = useCallback(async () => {
+    const code = state.syncCode;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setNotice('同步码已复制，请妥善保存');
+    } catch {
+      setNotice('复制失败，请手动长按或选中同步码复制');
+    }
+  }, [state.syncCode]);
+
+  const pasteCode = useCallback(async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text) {
+        setNotice('剪贴板暂无内容');
+        return;
+      }
+      setCodeInput(text.trim().toUpperCase());
+    } catch {
+      setNotice('无法读取剪贴板，请手动粘贴同步码');
+    }
+  }, []);
+
+  const handleCreate = useCallback(async () => {
+    if (busy) return;
+    setBusy('create');
+    setError(null);
+    try {
+      const outcome = await manager.createNewSyncSpace();
+      if (outcome.kind === 'error') {
+        setError(outcome.message);
+      } else {
+        setShowCode(true);
+        setNotice('已开启云同步并上传当前数据，请妥善保存同步码');
+      }
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : '创建同步空间失败');
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, manager]);
+
+  const handleProbe = useCallback(async () => {
+    if (busy) return;
+    setBusy('probe');
+    setError(null);
+    setChoice(null);
+    try {
+      const raw = codeInput.trim();
+      if (!normalizeSyncCode(raw)) {
+        setError('同步码格式不正确，请确认以 WD 开头且包含 20 位有效字符');
+        return;
+      }
+      const probe = await manager.probeCode(raw);
+      if (probe.kind === 'error') {
+        setError(probe.message);
+        return;
+      }
+      if (probe.kind === 'not_configured') {
+        setError('云同步服务尚未配置');
+        return;
+      }
+      if (probe.kind === 'needs_choice') {
+        setChoice({
+          code: normalizeSyncCode(raw)!,
+          meta: probe.meta,
+          snapshot: probe.snapshot,
+        });
+        return;
+      }
+      setBusy('bind');
+      const outcome =
+        probe.kind === 'ready_pull_remote'
+          ? await manager.completeBindExisting(raw, {
+              mergeWithLocal: false,
+              probedMeta: probe.meta,
+              probedSnapshot: probe.snapshot,
+            })
+          : await manager.completeBindExisting(raw, { mergeWithLocal: false });
+      handleOutcome(outcome);
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : '检查同步码失败');
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, codeInput, handleOutcome, manager]);
+
+  const handleChoice = useCallback(
+    (mergeWithLocal: boolean) => {
+      if (!choice || busy) return;
+      void run(mergeWithLocal ? 'merge' : 'overwrite', () =>
+        manager.completeBindExisting(choice.code, {
+          mergeWithLocal,
+          probedMeta: choice.meta,
+          probedSnapshot: choice.snapshot,
+        }),
+      );
+    },
+    [busy, choice, manager, run],
+  );
+
+  const runConfirm = useCallback(() => {
+    if (!confirm || busy) return;
+    if (confirm === 'pull') {
+      void run('pull', () => manager.overwriteLocalFromCloud());
+    } else if (confirm === 'push') {
+      void run('push', () => manager.overwriteCloudFromLocal());
+    } else if (confirm === 'rollback') {
+      void run('rollback', () => manager.rollbackCloudAndRestoreLocal());
+    } else {
+      setBusy('unbind');
+      setError(null);
+      void manager
+        .unbind()
+        .then(() => {
+          setConfirm(null);
+          setNotice('已解除云同步绑定');
+        })
+        .catch((err: unknown) => {
+          setError(err instanceof Error && err.message ? err.message : '解除绑定失败');
+        })
+        .finally(() => setBusy(null));
+    }
+  }, [busy, confirm, manager, run]);
+
+  const bound = Boolean(state.syncCode);
+  const status = statusLabel(state);
+  const errText = error ?? state.lastError;
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="云同步"
+      subtitle="基于 EdgeOne 强一致云存储 · Android 与 Web 跨端互通"
+      ariaLabel="云同步设置"
+      maxWidth={560}
+      footer={
+        <Button variant="outline" block onClick={onClose}>
+          完成
+        </Button>
+      }
+    >
+      <div className="cloud-sync" data-testid="cloud-sync-sheet">
+        {errText ? (
+          <div className="cloud-alert cloud-alert--error" role="alert">
+            <Icon name="errorOutline" size={18} aria-hidden />
+            <span>{errText}</span>
+          </div>
+        ) : null}
+
+        {!bound ? (
+          <>
+            {choice ? (
+              <section className="cloud-section" aria-label="选择首次同步方式">
+                <h3 className="cloud-section__title">检测到本机与云端均有学习记录</h3>
+                <p className="cloud-section__desc">
+                  云端版本 v{choice.meta.revision} · 更新于 {formatSyncTime(choice.meta.updatedAt)}
+                  ，请选择首次同步方式：
+                </p>
+                <div className="cloud-choice">
+                  <button
+                    type="button"
+                    className="cloud-choice__btn cloud-choice__btn--primary"
+                    disabled={Boolean(busy)}
+                    onClick={() => handleChoice(true)}
+                  >
+                    <span className="cloud-choice__title">
+                      {busy === 'merge' ? '合并中…' : '智能合并两边数据（推荐）'}
+                    </span>
+                    <span className="cloud-choice__desc">
+                      保留本机与云端全部词库、错题、星标与打卡，冲突记录按最新时间合并
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cloud-choice__btn"
+                    disabled={Boolean(busy)}
+                    onClick={() => handleChoice(false)}
+                  >
+                    <span className="cloud-choice__title">
+                      {busy === 'overwrite' ? '恢复中…' : '以云端覆盖本地'}
+                    </span>
+                    <span className="cloud-choice__desc">
+                      丢弃本机当前学习进度，完整恢复至云端 v{choice.meta.revision}
+                    </span>
+                  </button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={Boolean(busy)}
+                    onClick={() => setChoice(null)}
+                  >
+                    返回
+                  </Button>
+                </div>
+              </section>
+            ) : (
+              <>
+                <section className="cloud-section" aria-label="新设备首次开启">
+                  <h3 className="cloud-section__title">新设备首次开启</h3>
+                  <p className="cloud-section__desc">
+                    系统将自动生成一把高熵专属同步码，无需注册账号；之后在另一台手机或 Web
+                    端粘贴同一把同步码即可跨端同步。
+                  </p>
+                  <Button
+                    block
+                    icon="cloudUpload"
+                    loading={busy === 'create'}
+                    disabled={Boolean(busy)}
+                    onClick={() => void handleCreate()}
+                  >
+                    {busy === 'create' ? '正在创建并上传…' : '创建新同步空间'}
+                  </Button>
+                </section>
+
+                <section className="cloud-section" aria-label="绑定已有同步码">
+                  <h3 className="cloud-section__title">已有同步码</h3>
+                  <div className="cloud-code-input">
+                    <input
+                      type="text"
+                      inputMode="text"
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      spellCheck={false}
+                      className="cloud-input"
+                      placeholder="WD-XXXX-XXXX-XXXX-XXXX-XXXX"
+                      aria-label="同步码"
+                      value={codeInput}
+                      onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleProbe();
+                      }}
+                    />
+                    <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => void pasteCode()}>
+                      粘贴
+                    </Button>
+                  </div>
+                  <p className="cloud-hint">
+                    同步码格式：WD 开头 + 5 组 4 位字符；在 Android「我的 → 云同步」或另一台 Web
+                    设备上生成。
+                  </p>
+                  <Button
+                    block
+                    variant="outline"
+                    icon="cloudDownload"
+                    loading={busy === 'probe' || busy === 'bind'}
+                    disabled={Boolean(busy) || codeInput.trim().length === 0}
+                    onClick={() => void handleProbe()}
+                  >
+                    {busy === 'probe' || busy === 'bind' ? '正在检查云端数据…' : '绑定已有同步码'}
+                  </Button>
+                </section>
+              </>
+            )}
+            <p className="cloud-footnote">
+              无账号同步码 · 跨设备同步词库、复习与学习偏好。同步码即云端访问凭证，请勿分享给他人。
+            </p>
+          </>
+        ) : (
+          <>
+            <section className="cloud-section" aria-label="我的同步码">
+              <div className="cloud-code-card">
+                <div className="cloud-code-card__label">我的同步码</div>
+                <code className="cloud-code-card__value" data-testid="cloud-sync-code">
+                  {showCode ? state.syncCode : state.maskedCode}
+                </code>
+                <div className="cloud-code-card__actions">
+                  <Button variant="ghost" size="sm" onClick={() => setShowCode((v) => !v)}>
+                    {showCode ? '隐藏' : '显示'}
+                  </Button>
+                  <Button variant="ghost" size="sm" icon="save" onClick={() => void copyCode()}>
+                    复制
+                  </Button>
+                </div>
+              </div>
+              <p className="cloud-hint">
+                同步码即云端访问凭证，请勿分享给他人；在 Web 端或新手机输入即可同步。
+              </p>
+            </section>
+
+            <section className="cloud-section cloud-status" aria-label="云同步状态">
+              <div className="cloud-status__head">
+                <PillBadge tone={status.tone} icon={state.status === 'ERROR' ? 'errorOutline' : 'cloudUpload'}>
+                  {status.text}
+                </PillBadge>
+                <span className="cloud-status__time">
+                  {state.lastSyncedAt > 0 ? `上次同步：${formatSyncTime(state.lastSyncedAt)}` : '尚未同步'}
+                </span>
+              </div>
+              {state.lastMessage && !errText ? (
+                <p className="cloud-hint">{state.lastMessage}</p>
+              ) : null}
+              {state.dirty ? (
+                <p className="cloud-hint cloud-hint--warn">本机有尚未上传的改动，将自动同步。</p>
+              ) : null}
+              <Button
+                block
+                icon="refresh"
+                loading={busy === 'sync'}
+                disabled={Boolean(busy)}
+                onClick={() => void run('sync', () => manager.syncNow())}
+              >
+                {busy === 'sync'
+                  ? '正在同步…'
+                  : state.dirty
+                    ? '立即同步（有待上传改动）'
+                    : '立即同步'}
+              </Button>
+              <div className="cloud-switch-row">
+                <div className="cloud-switch-row__body">
+                  <span className="cloud-switch-row__title">自动云同步</span>
+                  <span className="cloud-switch-row__desc">
+                    回到前台检查更新，练习结算与修改后自动推送
+                  </span>
+                </div>
+                <Switch
+                  checked={state.autoSyncEnabled}
+                  onChange={(v) => manager.setAutoSyncEnabled(v)}
+                  label="自动云同步"
+                />
+              </div>
+            </section>
+
+            <section className="cloud-section" aria-label="高级恢复与容灾操作">
+              <button
+                type="button"
+                className="cloud-advanced-toggle"
+                aria-expanded={advanced}
+                onClick={() => setAdvanced((v) => !v)}
+              >
+                <span>高级恢复与容灾操作</span>
+                <Icon name={advanced ? 'chevronRight' : 'chevronRight'} size={16} aria-hidden />
+              </button>
+              {advanced ? (
+                <div className="cloud-advanced">
+                  {confirm ? (
+                    <div className="cloud-confirm" role="alertdialog" aria-label="确认操作">
+                      <p className="cloud-confirm__text">
+                        {confirm === 'pull'
+                          ? '本机尚未上传的学习进度、自建词库与设置改动将被替换为云端最新版本，确定继续吗？'
+                          : confirm === 'push'
+                            ? '将强制使用本机当前快照替换云端最新数据（替换前云端会自动把旧版本留存到上一版历史快照）。'
+                            : confirm === 'rollback'
+                              ? '将把云端恢复为上一次同步前的快照，并同步覆盖本机数据（当前版本也会互换为新的历史备份，支持再次撤销）。'
+                              : '解绑前请确认你已备份同步码。解绑后本机停止自动云同步，本地学习记录与云端数据均会保留。'}
+                      </p>
+                      <div className="cloud-confirm__actions">
+                        <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => setConfirm(null)}>
+                          取消
+                        </Button>
+                        <Button
+                          variant={confirm === 'unbind' ? 'outline' : 'primary'}
+                          size="sm"
+                          loading={Boolean(busy)}
+                          onClick={() => runConfirm()}
+                        >
+                          {confirm === 'pull'
+                            ? '确认覆盖本地'
+                            : confirm === 'push'
+                              ? '确认覆盖云端'
+                              : confirm === 'rollback'
+                                ? '确认回滚恢复'
+                                : '确认解绑'}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="cloud-adv-row"
+                        disabled={Boolean(busy)}
+                        onClick={() => setConfirm('pull')}
+                      >
+                        <span className="cloud-adv-row__title">以云端覆盖本地</span>
+                        <span className="cloud-adv-row__desc">丢弃本机未同步改动，完全恢复云端最新版本</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="cloud-adv-row"
+                        disabled={Boolean(busy)}
+                        onClick={() => setConfirm('push')}
+                      >
+                        <span className="cloud-adv-row__title">以本地覆盖云端</span>
+                        <span className="cloud-adv-row__desc">
+                          强制用本机数据覆盖云端（原云端自动留存为历史备份）
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="cloud-adv-row"
+                        disabled={Boolean(busy) || !state.hasPrev}
+                        onClick={() => setConfirm('rollback')}
+                      >
+                        <span className="cloud-adv-row__title">回滚至上一版云端快照</span>
+                        <span className="cloud-adv-row__desc">
+                          {state.hasPrev
+                            ? `上一版于 ${formatSyncTime(state.prevUpdatedAt)} · 防误覆盖一键恢复`
+                            : '暂无可回滚的历史快照（产生第 2 次同步后自动保留）'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="cloud-adv-row cloud-adv-row--danger"
+                        disabled={Boolean(busy)}
+                        onClick={() => setConfirm('unbind')}
+                      >
+                        <span className="cloud-adv-row__title">解除同步码绑定</span>
+                        <span className="cloud-adv-row__desc">
+                          仅退出当前设备的云同步，不删除本地或云端数据
+                        </span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : null}
+            </section>
+          </>
+        )}
+      </div>
+    </BottomSheet>
+  );
+}
+
+export default CloudSyncSheet;

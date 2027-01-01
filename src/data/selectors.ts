@@ -683,6 +683,7 @@ export function masteryStats(tables: Tables, bookId: number | null = null, _now?
  * 返回 wordId 数组 `{due, mistakes, fresh}`，三段互斥（后段排除前段已选）。
  * - due: 到期 review（known=0，dueAt<=now），按 dueAt ASC，上限 reviewLimit；
  * - mistakes: 错题（known=0），按 wrong DESC, lastAt DESC，排除 due 后取前 mistakeLimit；
+ *   开启「错题永久保留」时只抽待巩固错题（streak < 2），与 Android `activeMistakesOnly` 一致；
  * - fresh: 未学新词（known=0 且无 practice_log），按 ord ASC，排除已选后取前 newLimit。
  * 配额 <=0 时对应段为空；blocked 一律排除。
  */
@@ -693,6 +694,7 @@ export function dailyPack(
   reviewLimit: number,
   mistakeLimit: number,
   now: number = Date.now(),
+  activeMistakesOnly = false,
 ): DailyPack {
   const wordMap = byId(tables.words);
 
@@ -723,7 +725,13 @@ export function dailyPack(
     const rows = tables.mistakes
       .filter((m) => {
         const w = wordMap.get(m.wordId);
-        return !!w && w.bookId === bookId && !w.blocked && !w.known;
+        return (
+          !!w &&
+          w.bookId === bookId &&
+          !w.blocked &&
+          !w.known &&
+          (!activeMistakesOnly || m.streak < 2)
+        );
       })
       .sort((a, b) => b.wrong - a.wrong || b.lastAt - a.lastAt || a.wordId - b.wordId);
     const seen = new Set<number>();

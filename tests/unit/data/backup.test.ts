@@ -226,7 +226,7 @@ describe('v3 backup（审计 F-06/F-17）', () => {
     ];
     t.mistakes[0]!.streak = 1;
     t.review[0]!.ease = 2.15;
-    const settings = { dailyGoal: 50, newQuota: 12, accent: 'UK', keepMistakesForever: true } as never;
+    const settings = { dailyGoal: 50, newQuota: 12, accent: 'UK', keepMistakesPermanently: true } as never;
     const payload = exportBackupPayload(t, 1798000000000, settings);
     expect(payload.version).toBe(3);
     expect(payload.mistakes[0]!.streak).toBe(1);
@@ -237,7 +237,7 @@ describe('v3 backup（审计 F-06/F-17）', () => {
       dailyGoal: 50,
       newQuota: 12,
       accent: 'UK',
-      keepMistakesForever: true,
+      keepMistakesPermanently: true,
     });
 
     const target = baseTables();
@@ -260,7 +260,7 @@ describe('v3 backup（审计 F-06/F-17）', () => {
       dailyGoal: 50,
       newQuota: 12,
       accent: 'UK',
-      keepMistakesForever: true,
+      keepMistakesPermanently: true,
     });
   });
 

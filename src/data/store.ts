@@ -20,6 +20,7 @@ import {
   Pos,
   ReviewScheduler,
   SETTINGS_DEFAULTS,
+  SYNCABLE_SETTING_KEYS,
   todayKey,
   type AchievementDef,
   type Accent,
@@ -480,6 +481,18 @@ export function updateSettings(patch: Partial<SettingsSnapshot>): void {
     }
   }
   const next = sanitizeSettings(merged, state.settings);
+  // 仅当可同步偏好实际发生变化时推进 settingsUpdatedAt（设备本地项不参与 LWW 合并）。
+  if (
+    !Object.prototype.hasOwnProperty.call(patch, 'settingsUpdatedAt') &&
+    SYNCABLE_SETTING_KEYS.some((key) => {
+      const a = next[key];
+      const b = state.settings[key];
+      if (Array.isArray(a) || Array.isArray(b)) return JSON.stringify(a) !== JSON.stringify(b);
+      return a !== b;
+    })
+  ) {
+    next.settingsUpdatedAt = Math.max(Date.now(), (state.settings.settingsUpdatedAt || 0) + 1);
+  }
   if (settingsEqual(next, state.settings)) return;
 
   const saved = saveSettings(next);
@@ -491,6 +504,25 @@ export function updateSettings(patch: Partial<SettingsSnapshot>): void {
   };
   if (themeChanged) applyThemeSettings(next.themeMode, next.colorPalette);
   emit();
+}
+
+/**
+ * 应用来自云端的可同步设置（保留本机设备级设置，如语音/提醒/选中词库/自动备份）。
+ * `updatedAt` 为合并后的 `settingsUpdatedAt`；>0 时原样写入，避免“拉取后立刻被本地 dirty 重推”。
+ */
+export function applySyncedSettings(
+  patch: Partial<SettingsSnapshot> | Record<string, unknown>,
+  updatedAt = 0,
+): void {
+  const syncablePatch: Partial<SettingsSnapshot> = {};
+  const src = patch as Record<string, unknown>;
+  for (const key of SYNCABLE_SETTING_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(src, key)) {
+      (syncablePatch as Record<string, unknown>)[key] = src[key];
+    }
+  }
+  const ts = updatedAt > 0 ? Math.max(0, Math.round(updatedAt)) : Math.max(Date.now(), (state.settings.settingsUpdatedAt || 0) + 1);
+  updateSettings({ ...syncablePatch, settingsUpdatedAt: ts });
 }
 
 /** 与 `updateSettings` 等价（root 约定的别名）。 */
@@ -523,25 +555,13 @@ export function setKnownBehavior(b: KnownBehavior): void {
 }
 
 /**
- * 切换「错题永远存在错题本」。
- * - 开启：仅更新设置；此后除手动移出 / 清空外，错题不会自动离开错题本
- *   （连对 2 次、自评「认识」、直接掌握、标记已掌握均保留错题）；
- * - 关闭：恢复默认规则，并立即清理当前已练会（streak >= 2）或已掌握（known）的错题，返回清理条数。
+ * 切换「错题永远存在错题本」（对齐 Android rc6+ `keepMistakesPermanently`）。
+ * - 开启：连对 2 次 / 自评「认识」/ 直接掌握均保留错题（`setKnown` 标记已掌握仍会移出）；
+ *   每日学习包只抽「待巩固」错题（streak < 2），错题本仍显示全部；
+ * - 关闭：恢复默认自动移出规则；已有错题不立即清理，下次答对达到 2 次时移出。
  */
-export async function setKeepMistakesForever(v: boolean): Promise<number> {
-  if (v === true) {
-    updateSettings({ keepMistakesForever: true });
-    return 0;
-  }
-  const wordMap = new Map(state.words.map((w) => [w.id, w] as const));
-  const masteredIds = state.mistakes
-    .filter((m) => m.streak >= MISTAKE_STREAK_TO_CLEAR || wordMap.get(m.wordId)?.known === true)
-    .map((m) => m.wordId);
-  if (masteredIds.length > 0) {
-    await commit({ mistakes: { deletes: masteredIds } });
-  }
-  updateSettings({ keepMistakesForever: false });
-  return masteredIds.length;
+export function setKeepMistakesPermanently(v: boolean): void {
+  updateSettings({ keepMistakesPermanently: v === true });
 }
 
 export function setQuotas(newQuota: number, reviewQuota: number, mistakeQuota: number): void {
@@ -623,12 +643,12 @@ export async function setKnown(wordId: number, known: boolean): Promise<void> {
   if (!word) return;
   const flag = known === true;
   if (flag) {
-    // Android：known=1 时同时删除 review 与 mistakes；开启「错题永远存在错题本」时保留错题。
+    // Android：known=1 时同时删除 review 与 mistakes（标记已掌握属于明确操作，不受错题永久保留影响）。
     const ops: TableOps = {
       words: { puts: [{ ...word, known: true }] },
       review: { deletes: [wordId] },
+      mistakes: { deletes: [wordId] },
     };
-    if (!state.settings.keepMistakesForever) ops.mistakes = { deletes: [wordId] };
     await commit(ops);
     return;
   }
@@ -1106,12 +1126,12 @@ export async function answerWord(
   if (directMaster) {
     newWord = { ...word, known: true };
     reviewDelete = true;
-    mistakeDelete = !state.settings.keepMistakesForever;
+    mistakeDelete = !state.settings.keepMistakesPermanently;
   } else if (!snapshot.wasKnown) {
     if (safeCorrect) {
       if (mistakeRow) {
         const nextStreak = mistakeRow.streak + 1;
-        if (nextStreak >= MISTAKE_STREAK_TO_CLEAR && !state.settings.keepMistakesForever) mistakeDelete = true;
+        if (nextStreak >= MISTAKE_STREAK_TO_CLEAR && !state.settings.keepMistakesPermanently) mistakeDelete = true;
         else mistakePut = { ...mistakeRow, streak: nextStreak };
       }
     } else {
@@ -1183,8 +1203,8 @@ export async function answerWord(
 
 /**
  * 标记已掌握并保存操作前快照（供闪卡撤销；对齐 `ReviewRepository.setKnownWithSnapshot`）。
- * 不写 practice_log / daily / practice_event；`known=true` 时删除 review，默认同时删除 mistakes
- * （开启「错题永远存在错题本」时保留错题）。
+ * 不写 practice_log / daily / practice_event；`known=true` 时删除 review 与 mistakes
+ * （闪卡「太简单」属于明确操作，不受错题永久保留影响）。
  */
 export async function setKnownWithSnapshot(
   wordId: number,
@@ -1209,7 +1229,7 @@ export async function setKnownWithSnapshot(
   const ops: TableOps = { words: { puts: [{ ...word, known: known === true }] } };
   if (known === true) {
     ops.review = { deletes: [wordId] };
-    if (!state.settings.keepMistakesForever) ops.mistakes = { deletes: [wordId] };
+    ops.mistakes = { deletes: [wordId] };
   }
   await commit(ops);
   return snapshot;
@@ -1294,7 +1314,7 @@ export async function rateWord(wordId: number, rating: ReviewRating): Promise<vo
     };
   } else if (rating === 'KNOW' && mistakeRow) {
     const nextStreak = mistakeRow.streak + 1;
-    if (nextStreak >= MISTAKE_STREAK_TO_CLEAR && !state.settings.keepMistakesForever) {
+    if (nextStreak >= MISTAKE_STREAK_TO_CLEAR && !state.settings.keepMistakesPermanently) {
       ops.mistakes = { deletes: [wordId] };
     } else ops.mistakes = { puts: [{ ...mistakeRow, streak: nextStreak }] };
   }
@@ -1370,7 +1390,12 @@ function applyImportedSettings(restored: SettingsSnapshot | null, books: readonl
       ? state.settings.selectedBookId
       : (sorted[0]?.id ?? -1);
   }
-  const nextSettings: SettingsSnapshot = { ...base, selectedBookId: selectedId };
+  const nextSettings: SettingsSnapshot = {
+    ...base,
+    selectedBookId: selectedId,
+    settingsUpdatedAt:
+      base.settingsUpdatedAt > 0 ? base.settingsUpdatedAt : state.settings.settingsUpdatedAt,
+  };
   state = { ...state, settings: nextSettings };
   saveSettings(nextSettings);
   applyThemeSettings(nextSettings.themeMode, nextSettings.colorPalette);
@@ -1450,6 +1475,51 @@ export async function replaceFromBackup(text: string): Promise<string> {
   // 恢复备份携带的设置；无设置（v2 备份）时校正当前选中词库（自建词库可能已被覆盖删除）。
   applyImportedSettings(result.settings, result.tables.books);
   return result.summary;
+}
+
+/**
+ * 云同步：用合并后的完整快照整包替换本机数据（保留本机 practiceEvents），并应用合并后的可同步设置。
+ * - 不应用快照里未合并的本地设备级设置；
+ * - 提交失败时抛出中文错误，由同步管理器转为错误提示。
+ */
+export async function applyCloudSnapshot(
+  text: string,
+  settings: Record<string, unknown> | null,
+  settingsUpdatedAt = 0,
+): Promise<void> {
+  await waitForWrites();
+  const prevBookId = nextBookId;
+  const prevWordId = nextWordId;
+  const prevEventId = nextEventId;
+  const result = replaceFromBackupJson(state, text, state.renames, {
+    now: Date.now(),
+    nextBookId,
+    nextWordId,
+    nextEventId,
+    preservePracticeEvents: true,
+  });
+
+  const ops = diffTables(state, result.tables);
+  ops.meta = {
+    puts: [
+      { key: META_NEXT_BOOK_ID, value: result.nextBookId },
+      { key: META_NEXT_WORD_ID, value: result.nextWordId },
+      { key: META_NEXT_EVENT_ID, value: result.nextEventId },
+    ],
+  };
+  const ok = await commit(ops);
+  if (!ok) {
+    nextBookId = prevBookId;
+    nextWordId = prevWordId;
+    nextEventId = prevEventId;
+    throw new Error('本地保存失败，已恢复原数据');
+  }
+  nextBookId = result.nextBookId;
+  nextWordId = result.nextWordId;
+  nextEventId = result.nextEventId;
+  if (settings && typeof settings === 'object') {
+    applySyncedSettings(settings, settingsUpdatedAt);
+  }
 }
 
 function normalizeAutoBackup(value: unknown): AutoBackupMeta {

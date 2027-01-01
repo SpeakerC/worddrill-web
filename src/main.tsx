@@ -5,6 +5,7 @@ import './styles/components.css';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { initCloudSync } from './data/sync/cloudSync';
 import {
   initChunkErrorRecovery,
   initPwaInstallCapture,
@@ -13,6 +14,7 @@ import {
 } from './pwa';
 
 initPwaInstallCapture();
+initCloudSync();
 if (import.meta.env.PROD) {
   // 发版后旧页面懒加载旧 chunk 404 时自动刷新恢复；新 SW 接管后在下一次路由切换时更新。
   initChunkErrorRecovery();

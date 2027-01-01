@@ -320,6 +320,6 @@ describe('models · metadata contract', () => {
     expect(SETTINGS_DEFAULTS.colorPalette).toBe('INDIGO_MIST');
     expect(SETTINGS_DEFAULTS.practiceOrder).toBe('SHUFFLE');
     expect(SETTINGS_DEFAULTS.featuredModes).toEqual(FEATURED_MODES);
-    expect(SETTINGS_DEFAULTS.keepMistakesForever).toBe(false);
+    expect(SETTINGS_DEFAULTS.keepMistakesPermanently).toBe(false);
   });
 });

@@ -1,0 +1,356 @@
+/* ==========================================================================
+   CloudSyncSheet · 云同步（Mine → 数据与备份 → 云同步）
+   ========================================================================== */
+
+.cloud-sync {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 4px;
+}
+
+.cloud-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-small);
+  background: var(--surface-container);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.cloud-section + .cloud-section {
+  margin-top: 2px;
+}
+
+.cloud-section__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.cloud-section__desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.cloud-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-hint);
+}
+
+.cloud-hint--warn {
+  color: var(--warn);
+}
+
+.cloud-footnote {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-hint);
+  text-align: center;
+}
+
+.cloud-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.cloud-alert--error {
+  color: var(--wrong);
+  background: var(--wrong-bg);
+}
+
+.cloud-alert svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+/* 同步码输入 ------------------------------------------------------------- */
+.cloud-code-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cloud-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 14%, transparent);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.cloud-input::placeholder {
+  color: var(--text-hint);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.cloud-input:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+/* 我的同步码卡片 --------------------------------------------------------- */
+.cloud-code-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--brand) 16%, transparent);
+}
+
+.cloud-code-card__label {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  color: var(--text-hint);
+}
+
+.cloud-code-card__value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text-primary);
+  word-break: break-all;
+  line-height: 1.45;
+}
+
+.cloud-code-card__actions {
+  display: flex;
+  gap: 4px;
+  margin-left: -8px;
+}
+
+/* 首次绑定选择 ------------------------------------------------------------ */
+.cloud-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cloud-choice__btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
+  background: var(--surface);
+  color: var(--text-primary);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.cloud-choice__btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+}
+
+.cloud-choice__btn:active:not(:disabled) {
+  transform: scale(0.995);
+}
+
+.cloud-choice__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.cloud-choice__btn--primary {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background: var(--brand-soft);
+}
+
+.cloud-choice__btn:focus-visible,
+.cloud-adv-row:focus-visible,
+.cloud-advanced-toggle:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.cloud-choice__title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.cloud-choice__desc {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* 状态 ------------------------------------------------------------------- */
+.cloud-status__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cloud-status__time {
+  font-size: 11.5px;
+  color: var(--text-hint);
+  font-variant-numeric: tabular-nums;
+}
+
+.cloud-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.cloud-switch-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cloud-switch-row__title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.cloud-switch-row__desc {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-hint);
+}
+
+/* 高级操作 --------------------------------------------------------------- */
+.cloud-advanced-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.cloud-advanced-toggle svg {
+  transition: transform 0.18s ease;
+  transform: rotate(0deg);
+}
+
+.cloud-advanced-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.cloud-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.cloud-adv-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+  background: var(--surface);
+  color: var(--text-primary);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.cloud-adv-row:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
+}
+
+.cloud-adv-row:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cloud-adv-row--danger .cloud-adv-row__title {
+  color: var(--wrong);
+}
+
+.cloud-adv-row__title {
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.cloud-adv-row__desc {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-hint);
+}
+
+.cloud-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--wrong) 28%, transparent);
+}
+
+.cloud-confirm__text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.cloud-confirm__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .cloud-section {
+    padding: 12px;
+  }
+
+  .cloud-code-input {
+    flex-wrap: wrap;
+  }
+
+  .cloud-input {
+    flex-basis: 100%;
+  }
+}

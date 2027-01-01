@@ -141,9 +141,10 @@ export function sanitizeSettings(raw: unknown, base: SettingsSnapshot = SETTINGS
       base.backupKeepCount,
     ),
     knownBehavior,
-    keepMistakesForever: pickBool(src.keepMistakesForever, base.keepMistakesForever),
+    keepMistakesPermanently: pickBool(src.keepMistakesPermanently, base.keepMistakesPermanently),
     practiceOrder,
     featuredModes,
+    settingsUpdatedAt: Math.max(0, Math.round(toFiniteNumber(src.settingsUpdatedAt) ?? base.settingsUpdatedAt)),
   };
 }
 

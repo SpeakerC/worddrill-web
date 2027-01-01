@@ -267,6 +267,18 @@ describe('mistakes & CSV', () => {
     expect(pack.mistakes).not.toContain(5);
   });
 
+  it('错题永久保留时每日学习包只抽待巩固错题（streak < 2）', () => {
+    const t = tables();
+    t.mistakes = [
+      { wordId: 1, mode: 'EN_ZH', wrong: 5, lastAt: NOW, streak: 2 },
+      { wordId: 2, mode: 'EN_ZH', wrong: 1, lastAt: NOW - 1000, streak: 1 },
+    ];
+    const all = dailyPack(t, 1, 0, 0, 10, NOW);
+    expect(all.mistakes).toEqual([1, 2]);
+    const active = dailyPack(t, 1, 0, 0, 10, NOW, true);
+    expect(active.mistakes).toEqual([2]);
+  });
+
   it('sorts mistakes by RECENT / WRONG / DUE / ALPHABET and builds CSV with BOM', () => {
     const t = tables();
     t.mistakes = [

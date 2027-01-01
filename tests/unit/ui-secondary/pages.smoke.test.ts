@@ -110,6 +110,7 @@ describe('secondary pages smoke render (SSR)', () => {
       '口音偏好',
       '每日复习提醒',
       '数据与备份',
+      '云同步',
       '访问旧版（保留旧数据）',
       '导出 JSON 备份',
       '导入 JSON 备份',

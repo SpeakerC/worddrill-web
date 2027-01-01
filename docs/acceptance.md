@@ -55,7 +55,8 @@
 | 首页「编辑精选」自定义模式与顺序（≥1，可恢复默认） | 单测（settings sanitize）+ E2E | ✅ |
 | 内置词库迁移 v2：acut→acute 保留 ID/进度、cigaret 删除并清进度、错误例句替换 | `migration.test.ts` + `redeployBuiltinBooks` | ✅ |
 | 备份 v3：ease / streak / practiceEvents / achievements / settings 往返；兼容 v1/v2 | `backup.test.ts` + `store.test.ts` + E2E | ✅ |
-| 新功能：错题永远存在错题本（设置开关；开启后除人为删除外错题不离开错题本；关闭时按默认规则清理已练会/已掌握错题；已掌握词错题不进每日包） | `settings.test.ts` + `store.test.ts` + `selectors.test.ts` + E2E + 帮助/README | ✅ |
+| 新功能：错题永远存在错题本（对齐 Android rc6+；开启后连对/自评/直接掌握保留，标记掌握/太简单仍移出；每日包只抽待巩固；关闭不立即清理、下次答对达到 2 次移出） | `settings.test.ts` + `store.test.ts` + `selectors.test.ts` + E2E + 帮助/README | ✅ |
+| 新功能：云同步（可选默认关闭；同步码创建/绑定、智能合并/覆盖、4s 防抖自动推送、前台节流、409 合并重试、立即同步、覆盖、回滚、解绑；Android 扩展字段透传；隐私政策 3.7） | `syncCode.test.ts` + `cloudSnapshot.test.ts` + `cloudSyncManager.test.ts` + `store.test.ts` + E2E 第 13 条 + 真实服务联调 | ✅ |
 | 每日学习包去重（due→mistakes→fresh） | selectors 单测 | ✅ |
 | 错题连对 2 次自动移出 | 状态测试 | ✅ |
 | 3 秒内答对计秒答 | `QuizEngine.isFast` + 成就 | ✅ |
@@ -137,9 +138,9 @@
 ## I. 验收证据清单
 
 - [x] `npm run typecheck` 通过（2026-12-27，0 error）
-- [x] `npm test` 全部通过：**290 / 290**（23 文件；含 PWA chunk 错误识别 2 例、错题永远存在错题本 5 例）
+- [x] `npm test` 全部通过：**319 / 319**（26 文件；含云同步 26 例、PWA chunk 错误识别 2 例、错题永久保留/设置 5 例）
 - [x] `npm run build` 通过（首屏 JS 398 KB / gzip 129 KB；首屏 CSS 64 KB / gzip 15 KB；懒加载 chunk 按需；`dist/` ~5.35 MB 含旧版）
-- [x] `npm run test:e2e` 通过：**40 passed / 22 skipped / 0 failed**（62 条；桌面 31 通过；移动 9 通过、22 个桌面专用用例 skip）；新增 12 条审计/rc5/发版恢复/新功能回归（F-01/03/04/08/09+13/10/11/12/24、A–Z/精选/Esc、chunk 404 自动刷新、错题永远存在错题本）
+- [x] `npm run test:e2e` 通过：**41 passed / 23 skipped / 0 failed**（64 条；桌面 32 通过；移动 9 通过、23 个桌面专用用例 skip）；新增 13 条审计/rc5/发版恢复/新功能回归（F-01/03/04/08/09+13/10/11/12/24、A–Z/精选/Esc、chunk 404 自动刷新、错题永远存在错题本、云同步完整流程）
 - [x] **发版后旧 chunk 404 修复**：旧缓存保留 2 版 + 旧 chunk 回退 + `vite:preloadError` 自动刷新；`verify:upgrade` PASS（旧页面复习/我的 chunk 均 200、刷新后加载新 index）；`verify:gh-pages` / `verify:migration` PASS；见 `docs/audit-fixes.md §4`
 - [x] 截图：66 张，覆盖练习 / 复习 / 词库 + 详情 / 闪卡 / 选择题 + 反馈 / 结算 / 我的 / 报告 + 分享图 / 成就 / 导入 + 预览 / 错题本 / 已学 / 星标 / 屏蔽 / 移动端 / **旧版 web-3.0 + 我的旧版入口 + 升级迁移 + rc5 范围/精选/隐私/许可 + 线上 rc5 实测**；见 `docs/visual-review.md`
 - [x] 浅 / 深色与 5 套配色抽检（`desktop-20..26`、`palette-*`、`mobile-14/15`）

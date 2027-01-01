@@ -497,6 +497,7 @@ export class PracticeSession {
           settings.reviewQuota,
           settings.mistakeQuota,
           this.now(),
+          settings.keepMistakesPermanently,
         );
         const byId = new Map(storeState.words.map((w) => [w.id, w]));
         const pool = dailyPackWordIds(pack)
