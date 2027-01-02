@@ -1051,6 +1051,58 @@ textarea.field__control {
   color: var(--correct);
 }
 
+/* Homepage App download CTA pill (Option A) ------------------------------ */
+.app-dl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px 0 12px;
+  border-radius: 999px;
+  background: linear-gradient(
+    135deg,
+    var(--btn-primary-bg, var(--brand)) 0%,
+    color-mix(in srgb, var(--btn-primary-bg, var(--brand)) 80%, #0f172a) 100%
+  );
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 18px -6px color-mix(in srgb, var(--btn-primary-bg, var(--brand)) 70%, transparent);
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-base) var(--ease-standard),
+    filter var(--dur-base) var(--ease-standard);
+}
+
+.app-dl-btn:hover {
+  color: #ffffff;
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 10px 22px -6px color-mix(in srgb, var(--btn-primary-bg, var(--brand)) 78%, transparent);
+}
+
+.app-dl-btn:active {
+  transform: scale(0.965);
+}
+
+.app-dl-btn__ver {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
 @media (min-width: 1024px) {
   .toast {
     bottom: 28px;

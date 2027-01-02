@@ -53,6 +53,7 @@ import { useAppState, selectBook, selectMode, updateSettings } from '../data/sto
 import { bookWordCount, dailyPack, letterCounts, masteryStats, studySummary } from '../data/selectors';
 import { launchPractice } from '../practice/launch';
 import { FeaturedModesSheet } from '../components/FeaturedModesSheet';
+import { AppDownloadButton } from '../components/AppDownloadButton';
 import { LEGACY_APP_URL } from './secondary/texts';
 import './practice.css';
 
@@ -425,9 +426,12 @@ function readStoredCountText(): string {
         </>
       }
       trailing={
-        <PillBadge tone="warm" icon="achStreak7" title={`连续 ${summary.streak} 天打卡`}>
-          连续 {summary.streak} 天
-        </PillBadge>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <PillBadge tone="warm" icon="achStreak7" title={`连续 ${summary.streak} 天打卡`}>
+            连续 {summary.streak} 天
+          </PillBadge>
+          <AppDownloadButton />
+        </div>
       }
     />
   );

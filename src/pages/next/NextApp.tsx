@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { BottomSheet } from '../../components/BottomSheet';
+import { AppDownloadButton } from '../../components/AppDownloadButton';
 import { AppModeDropdownTrigger, NextBrandIcon, NextBrandPill } from '../../components/ModeSwitcher';
 import { Icon } from '../../components/icons';
 import {
@@ -544,7 +545,7 @@ export default function NextApp() {
                 </>
               }
               trailing={
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <PillBadge tone="warm" icon="achStreak7" title={nextText(en, `连续 ${activityStats.streakDays} 天打卡`, `${activityStats.streakDays}-day streak`)}>
                     {nextText(en, `连续 ${activityStats.streakDays} 天`, `${activityStats.streakDays}d`)}
                   </PillBadge>
@@ -560,6 +561,7 @@ export default function NextApp() {
                     <NextBrandIcon size={13} />
                     <span>{nextText(en, '切回标准', 'Standard')}</span>
                   </button>
+                  <AppDownloadButton englishUi={en} compact />
                 </div>
               }
             />
