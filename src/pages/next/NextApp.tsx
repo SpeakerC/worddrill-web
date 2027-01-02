@@ -519,7 +519,7 @@ export default function NextApp() {
 
   return (
     <div className="page">
-      <div className="page-inner next-page-inner">
+      <div className={`page-inner next-page-inner next-page-inner--${tab.toLowerCase()}`}>
         {/* ======================== PRACTICE（共享 AppShell + 桌面双栏） ======================== */}
         {tab === 'PRACTICE' ? (
           <>
@@ -762,8 +762,8 @@ export default function NextApp() {
                       onClick={() => startSession(d.mode)}
                     >
                       <div className="next-drill-card__top">
-                        <span className={`next-icon-tile next-icon-tile--${d.tone}`} aria-hidden="true">
-                          <Icon name={d.icon} size={20} aria-hidden />
+                        <span className="next-icon-tile next-icon-tile--unified" aria-hidden="true">
+                          <Icon name={d.icon} size={17} aria-hidden />
                         </span>
                       </div>
                       <div>
@@ -780,8 +780,8 @@ export default function NextApp() {
                   onClick={() => startSession('SPECIAL_PHRASE')}
                 >
                   <div className="next-feature-row__left">
-                    <span className="next-icon-tile next-icon-tile--mint" aria-hidden="true">
-                      <Icon name="sparkle" size={20} aria-hidden />
+                    <span className="next-icon-tile next-icon-tile--unified" aria-hidden="true">
+                      <Icon name="sparkle" size={17} aria-hidden />
                     </span>
                     <div>
                       <div className="next-feature-row__title">{nextText(en, '短语专项', 'Phrases Drill')}</div>
