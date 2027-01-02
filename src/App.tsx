@@ -106,15 +106,17 @@ export default function App() {
     return (
       <HashRouter>
         <ThemeSync />
-        <Suspense
-          fallback={
-            <div className="page-loading" role="status" aria-live="polite">
-              正在加载 Next 模式…
-            </div>
-          }
-        >
-          <NextApp />
-        </Suspense>
+        <AppShell>
+          <Suspense
+            fallback={
+              <div className="page-loading" role="status" aria-live="polite">
+                正在加载 Next 模式…
+              </div>
+            }
+          >
+            <NextApp />
+          </Suspense>
+        </AppShell>
       </HashRouter>
     );
   }

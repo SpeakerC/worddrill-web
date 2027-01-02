@@ -529,12 +529,13 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 14px;
 }
 
 .tab-page-header > :first-child {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -544,6 +545,7 @@
   font-weight: 800;
   letter-spacing: -0.025em;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 @media (min-width: 768px) {
@@ -561,9 +563,14 @@
   font-weight: 550;
   color: var(--text-secondary);
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+@media (max-width: 560px) {
+  .tab-page-header__actions {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
 }
 
 .tab-page-header__sub-dot {

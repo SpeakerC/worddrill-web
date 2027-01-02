@@ -8,14 +8,22 @@ import { Toast } from './ui';
 export interface ShellTab {
   path: string;
   label: string;
+  enLabel: string;
   icon: IconName;
 }
 
 export const SHELL_TABS: ShellTab[] = [
-  { path: '/practice', label: '练习', icon: 'navPractice' },
-  { path: '/review', label: '复习', icon: 'navReview' },
-  { path: '/library', label: '词库', icon: 'navLibrary' },
-  { path: '/mine', label: '我的', icon: 'navMine' },
+  { path: '/practice', label: '练习', enLabel: 'Practice', icon: 'navPractice' },
+  { path: '/review', label: '复习', enLabel: 'Review', icon: 'navReview' },
+  { path: '/library', label: '词库', enLabel: 'Library', icon: 'navLibrary' },
+  { path: '/mine', label: '我的', enLabel: 'Mine', icon: 'navMine' },
+];
+
+export const NEXT_SHELL_TABS: ShellTab[] = [
+  { path: '/next/practice', label: '练习', enLabel: 'Practice', icon: 'navPractice' },
+  { path: '/next/review', label: '复习', enLabel: 'Review', icon: 'navReview' },
+  { path: '/next/library', label: '词库', enLabel: 'Library', icon: 'navLibrary' },
+  { path: '/next/mine', label: '我的', enLabel: 'Mine', icon: 'navMine' },
 ];
 
 function useIsDark(themeMode: 'SYSTEM' | 'LIGHT' | 'DARK'): boolean {
@@ -39,10 +47,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   const state = useAppState();
   const notice = state.notice;
   const activePath = location.pathname;
-  const isMainTab = SHELL_TABS.some((t) => t.path === activePath);
-  const showRail = activePath !== '/session';
+  const isNextMode = state.settings.appMode === 'NEXT';
+  const enUi = isNextMode && state.settings.nextEnglishUi;
+  const tabs = isNextMode ? NEXT_SHELL_TABS : SHELL_TABS;
+  const isSession = activePath === '/session' || activePath === '/next/session';
+  const isMainTab = isNextMode
+    ? !isSession && (tabs.some((t) => t.path === activePath) || activePath === '/' || activePath === '/next')
+    : SHELL_TABS.some((t) => t.path === activePath);
+  const showRail = !isSession;
   const showDock = isMainTab;
   const activeTabPath = (() => {
+    if (isNextMode) {
+      if (tabs.some((t) => t.path === activePath)) return activePath;
+      return '/next/practice';
+    }
     if (isMainTab) return activePath;
     if (activePath === '/import') return '/library';
     if (
@@ -86,14 +104,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             type="button"
             className="side-rail__brand"
             aria-label="WordDrill 首页"
-            onClick={() => goTab(SHELL_TABS[0])}
+            onClick={() => goTab(tabs[0]!)}
             style={{ background: 'transparent', padding: 0 }}
           >
             <Icon name="logo" size={46} aria-hidden />
           </button>
           <nav className="side-rail__tabs" aria-label="主导航">
-            {SHELL_TABS.map((tab) => {
+            {tabs.map((tab) => {
               const active = tab.path === activeTabPath;
+              const label = enUi ? tab.enLabel : tab.label;
               return (
                 <button
                   key={tab.path}
@@ -101,12 +120,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className={`rail-tab${active ? ' is-active' : ''}`}
                   onClick={() => goTab(tab)}
                   aria-current={active ? 'page' : undefined}
-                  aria-label={tab.label}
+                  aria-label={label}
                 >
                   <span className="rail-tab__icon">
                     <Icon name={tab.icon} size={22} aria-hidden />
                   </span>
-                  <span>{tab.label}</span>
+                  <span>{label}</span>
                 </button>
               );
             })}
@@ -145,8 +164,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
           <div className="dock-wrap">
           <nav className="dock" aria-label="主导航">
-            {SHELL_TABS.map((tab) => {
-              const active = tab.path === activePath;
+            {tabs.map((tab) => {
+              const active = tab.path === activeTabPath;
+              const label = enUi ? tab.enLabel : tab.label;
               return (
                 <button
                   key={tab.path}
@@ -154,12 +174,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className={`dock-tab${active ? ' is-active' : ''}`}
                   onClick={() => goTab(tab)}
                   aria-current={active ? 'page' : undefined}
-                  aria-label={tab.label}
+                  aria-label={label}
                 >
                   <span className="dock-tab__icon">
                     <Icon name={tab.icon} size={21} aria-hidden />
                   </span>
-                  <span>{tab.label}</span>
+                  <span>{label}</span>
                 </button>
               );
             })}

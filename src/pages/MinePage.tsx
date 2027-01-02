@@ -264,7 +264,12 @@ export default function MinePage() {
               <AppModeDropdownTrigger
                 currentMode={settings.appMode}
                 englishUi={settings.nextEnglishUi}
-                onSelectMode={(mode) => setAppMode(mode)}
+                onSelectMode={(mode) => {
+                  if (mode === 'NEXT' && typeof window !== 'undefined') {
+                    window.location.hash = '#/next/practice';
+                  }
+                  setAppMode(mode);
+                }}
               />
               <PillBadge tone="glass" icon="lock" title={`WordDrill Web v${APP_VERSION}`}>
                 v{APP_VERSION}
