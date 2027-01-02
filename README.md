@@ -115,6 +115,7 @@ npm run build && npm run verify:gh-pages
 - **词汇量自测**：随机 30 词；认识/不认识；估算公式 `floor(totalPool × known / sampleSize)`；可重测。
 - **导入**：新建/追加；文件（.md/.markdown/.txt）/ 剪贴板 / 文本；180ms 防抖实时解析预览、200,000 字符上限；复制 AI 提示词；AI 智能解析（总上限 10,000 字、分片 300 字、递归二分、多域名故障切换、进度与取消、任一分片失败不覆盖原文）；保存导入与富化（同名词继承音标/搭配/例句）。
 - **审计修复**：见 [`docs/audit-fixes.md`](docs/audit-fixes.md)（F-01~F-24 状态与 Android rc4/rc5 同步清单）。
+- **交接文档**：见 [`HANDOFF.md`](HANDOFF.md)（当前现状、云同步实现与协议、错题永久保留、Android v2.1.x 未同步清单、发版流程与踩坑）。
 
 ## 4. 数据模型与持久化
 
@@ -251,7 +252,7 @@ IndexedDB 数据库：`worddrill_web`（version 1）。对象表与 Android SQLi
 
 ```text
 worddrill-web-rebuild/
-├── README.md / PRODUCT.md / DESIGN.md
+├── README.md / PRODUCT.md / DESIGN.md / HANDOFF.md
 ├── LICENSE                      # GNU GPL v3.0（与 Android 原项目一致）
 ├── docs/
 │   ├── architecture.md          # 团队接口契约与实现规格
