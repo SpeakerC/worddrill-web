@@ -20,9 +20,18 @@ import {
   SMART_PARSE_URL,
   SPEECH_RATES,
   THEME_MODES,
+  APP_MODES,
+  NEXT_BOOK_IDS,
+  NEXT_CEFR_LEVELS,
+  NEXT_FLASH_MASTERIES,
+  NEXT_SESSION_SIZE_RANGE,
   type Accent,
+  type AppMode,
   type ColorSchemePreset,
   type KnownBehavior,
+  type NextBookId,
+  type NextCefrLevel,
+  type NextFlashMastery,
   type PracticeMode,
   type PracticeOrder,
   type SettingsSnapshot,
@@ -145,6 +154,32 @@ export function sanitizeSettings(raw: unknown, base: SettingsSnapshot = SETTINGS
     practiceOrder,
     featuredModes,
     settingsUpdatedAt: Math.max(0, Math.round(toFiniteNumber(src.settingsUpdatedAt) ?? base.settingsUpdatedAt)),
+    appMode: pickEnum<AppMode>(src.appMode, APP_MODES, base.appMode),
+    nextSelectedBook: pickEnum<NextBookId>(src.nextSelectedBook, NEXT_BOOK_IDS, base.nextSelectedBook),
+    nextFlashMastery: pickEnum<NextFlashMastery>(src.nextFlashMastery, NEXT_FLASH_MASTERIES, base.nextFlashMastery),
+    nextSkipMastered: pickBool(src.nextSkipMastered, base.nextSkipMastered),
+    nextMeaningCefrLevels: (() => {
+      if (Array.isArray(src.nextMeaningCefrLevels)) {
+        const picked: NextCefrLevel[] = [];
+        for (const item of src.nextMeaningCefrLevels) {
+          const code = typeof item === 'string' ? item.trim().toUpperCase() : '';
+          if ((NEXT_CEFR_LEVELS as readonly string[]).includes(code) && !picked.includes(code as NextCefrLevel)) {
+            picked.push(code as NextCefrLevel);
+          }
+        }
+        return picked;
+      }
+      return [...base.nextMeaningCefrLevels];
+    })(),
+    nextOnboardingDone: pickBool(src.nextOnboardingDone, base.nextOnboardingDone),
+    nextEnglishUi: pickBool(src.nextEnglishUi, base.nextEnglishUi),
+    nextResponseTimerEnabled: pickBool(src.nextResponseTimerEnabled, base.nextResponseTimerEnabled),
+    nextSessionSize: clampInt(
+      src.nextSessionSize,
+      NEXT_SESSION_SIZE_RANGE.min,
+      NEXT_SESSION_SIZE_RANGE.max,
+      base.nextSessionSize,
+    ),
   };
 }
 

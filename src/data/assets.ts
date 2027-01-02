@@ -9,7 +9,12 @@
  */
 
 import {
+  NextCatalog,
   SpecialPracticeLoader,
+  type CollocationEntry,
+  type CompactNextLexicon,
+  type NextBookId,
+  type NextLexiconMeta,
   type PhraseGroup,
   type RareMeaningEntry,
   type Word,
@@ -86,6 +91,12 @@ let cachedRenames: RenameMap | null = null;
 let renamesPromise: Promise<RenameMap> | null = null;
 let cachedSpecial: SpecialPracticeData | null = null;
 let specialPromise: Promise<SpecialPracticeData> | null = null;
+let cachedCollocations: CollocationEntry[] | null = null;
+let collocationsPromise: Promise<CollocationEntry[]> | null = null;
+let cachedNextMeta: NextLexiconMeta | null = null;
+let nextMetaPromise: Promise<NextLexiconMeta> | null = null;
+const cachedNextCatalogs: Partial<Record<NextBookId, NextCatalog>> = {};
+const nextCatalogPromises: Partial<Record<NextBookId, Promise<NextCatalog>>> = {};
 
 /** 内置词表（首次 seed / 词库重建时才需要；已完成 seed 的二次启动不拉取）。 */
 export interface LoadedWords {
@@ -308,6 +319,65 @@ export function loadSpecialPracticeData(): Promise<SpecialPracticeData> {
       throw error;
     });
   return specialPromise;
+}
+
+/** 仅加载固定搭配题库（`public/data/collocations.json`，按需拉取）。 */
+export function loadCollocations(): Promise<CollocationEntry[]> {
+  if (cachedCollocations) return Promise.resolve(cachedCollocations);
+  if (collocationsPromise) return collocationsPromise;
+  collocationsPromise = fetchJson('collocations.json')
+    .then((raw) => {
+      const list = SpecialPracticeLoader.parseCollocations(JSON.stringify(raw));
+      cachedCollocations = list;
+      return list;
+    })
+    .catch((error) => {
+      collocationsPromise = null;
+      throw error;
+    });
+  return collocationsPromise;
+}
+
+/** 加载 Next 全局词典元数据（CEFR 计数等，仅 < 1 KB）。 */
+export function loadNextMeta(): Promise<NextLexiconMeta> {
+  if (cachedNextMeta) return Promise.resolve(cachedNextMeta);
+  if (nextMetaPromise) return nextMetaPromise;
+  nextMetaPromise = fetchJson('next/meta.json')
+    .then((raw) => {
+      const meta = raw as NextLexiconMeta;
+      cachedNextMeta = meta;
+      return meta;
+    })
+    .catch((error) => {
+      nextMetaPromise = null;
+      throw error;
+    });
+  return nextMetaPromise;
+}
+
+/** 按需加载并解析指定 Next 词库（`gaokao_3500` 或 `cet4`）。 */
+export function loadNextCatalog(bookId: NextBookId): Promise<NextCatalog> {
+  const cached = cachedNextCatalogs[bookId];
+  if (cached) return Promise.resolve(cached);
+  const inflight = nextCatalogPromises[bookId];
+  if (inflight) return inflight;
+  const promise = fetchJson(`next/${bookId}.json`)
+    .then((raw) => {
+      const catalog = NextCatalog.parseCompact(bookId, raw as CompactNextLexicon);
+      cachedNextCatalogs[bookId] = catalog;
+      return catalog;
+    })
+    .catch((error) => {
+      delete nextCatalogPromises[bookId];
+      throw error;
+    });
+  nextCatalogPromises[bookId] = promise;
+  return promise;
+}
+
+/** 同步获取已缓存的 Next 词库（未加载返回 null）。 */
+export function getCachedNextCatalog(bookId: NextBookId): NextCatalog | null {
+  return cachedNextCatalogs[bookId] ?? null;
 }
 
 /**

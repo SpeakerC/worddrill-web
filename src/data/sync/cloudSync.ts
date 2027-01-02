@@ -14,6 +14,17 @@ import {
   subscribe as subscribeStore,
 } from '../store';
 import {
+  exportNextDataPayload,
+  hasNextUserData,
+  replaceNextData,
+  subscribeNextStore,
+} from '../nextStore';
+import {
+  exportPhraseProgressArray,
+  replacePhraseProgress,
+  subscribePhraseProgress,
+} from '../phraseStore';
+import {
   DEFAULT_SYNC_BASE_URL,
   WordDrillSyncClient,
   type CloudSyncMeta,
@@ -184,12 +195,28 @@ export function hasLocalUserData(): boolean {
     return true;
   }
   if (s.achievements.length > 0) return true;
+  if (exportPhraseProgressArray().length > 0) return true;
+  if (hasNextUserData()) return true;
   return s.words.some((w) => w.starred || w.known || w.blocked || w.note !== '');
 }
 
 function defaultGetLocalSnapshot(extras: CloudExtras, now: number): CloudSnapshot {
   const s = getAppState();
-  return buildCloudSnapshot(s, s.settings, now, extras);
+  const phraseRows = exportPhraseProgressArray();
+  const nextPayload = exportNextDataPayload();
+  const nextHasData =
+    nextPayload.progress.length > 0 ||
+    nextPayload.favorites.length > 0 ||
+    nextPayload.attempts.length > 0;
+  const mergedExtras: CloudExtras = {
+    snapshot: {
+      ...extras.snapshot,
+      ...(phraseRows.length > 0 ? { phraseProgress: phraseRows } : {}),
+      ...(nextHasData ? { nextData: nextPayload } : {}),
+    },
+    settings: extras.settings,
+  };
+  return buildCloudSnapshot(s, s.settings, now, mergedExtras);
 }
 
 async function defaultApplySnapshot(snapshot: CloudSnapshot): Promise<void> {
@@ -198,6 +225,12 @@ async function defaultApplySnapshot(snapshot: CloudSnapshot): Promise<void> {
     snapshotSettingsForApply(snapshot),
     snapshot.settingsUpdatedAt ?? 0,
   );
+  if (snapshot.phraseProgress !== undefined) {
+    await replacePhraseProgress(snapshot.phraseProgress);
+  }
+  if (snapshot.nextData !== undefined) {
+    await replaceNextData(snapshot.nextData);
+  }
 }
 
 export class CloudSyncManager {
@@ -811,6 +844,20 @@ export function initCloudSync(): CloudSyncManager {
     fingerprintReady = false;
   }
   unsubscribeStore = subscribeStore(onStoreChange);
+  const unsubPhrase = subscribePhraseProgress(() => {
+    const m = getCloudSyncManager();
+    if (!m.isApplyingRemote()) m.markDirty();
+  });
+  const unsubNext = subscribeNextStore(() => {
+    const m = getCloudSyncManager();
+    if (!m.isApplyingRemote()) m.markDirty();
+  });
+  const prevUnsub = unsubscribeStore;
+  unsubscribeStore = () => {
+    prevUnsub();
+    unsubPhrase();
+    unsubNext();
+  };
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibilityChange);
   }

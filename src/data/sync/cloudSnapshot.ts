@@ -23,6 +23,7 @@ import {
   type BackupPractice,
   type BackupReview,
 } from '../backup';
+import { mergeNextDataPayloads } from '../nextStore';
 import type { DataTables } from '../types';
 
 export interface CloudSnapshot {
@@ -319,6 +320,7 @@ export function mergeCloudSnapshots(
   for (const raw of arr<Record<string, unknown>>(remote.mistakes)) mergeMistake(raw);
 
   const phraseProgress = mergePhraseProgress(local.phraseProgress, remote.phraseProgress);
+  const nextData = mergeNextDataPayloads(local.nextData, remote.nextData);
 
   // daily：按日期取最大 answered / correct。
   const dailyMap = new Map<string, BackupDaily>();
@@ -391,6 +393,8 @@ export function mergeCloudSnapshots(
   };
   if (phraseProgress !== undefined) snapshotExtras.phraseProgress = phraseProgress;
   else delete snapshotExtras.phraseProgress;
+  if (nextData !== undefined) snapshotExtras.nextData = nextData;
+  else delete snapshotExtras.nextData;
 
   return {
     ...snapshotExtras,

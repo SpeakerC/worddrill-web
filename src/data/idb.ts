@@ -17,6 +17,10 @@ import type {
   DailyRow,
   MetaRow,
   MistakeRow,
+  NextAttempt,
+  NextFavoriteRow,
+  NextProgress,
+  PhraseProgressRow,
   PracticeEventRow,
   PracticeLogRow,
   ReviewRow,
@@ -25,7 +29,7 @@ import type {
 import { emptyDataTables, type DataTables, type StorageBackend } from './types';
 
 export const DB_NAME = 'worddrill_web';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const STORE_NAMES = [
   'books',
@@ -37,6 +41,10 @@ export const STORE_NAMES = [
   'practice_event',
   'achievements',
   'meta',
+  'phrase_progress',
+  'next_progress',
+  'next_favorites',
+  'next_attempts',
 ] as const;
 export type StoreName = (typeof STORE_NAMES)[number];
 
@@ -50,6 +58,10 @@ const STORE_KEY_PATH: Record<StoreName, string> = {
   practice_event: 'id',
   achievements: 'key',
   meta: 'key',
+  phrase_progress: 'phraseKey',
+  next_progress: 'senseId',
+  next_favorites: 'wordId',
+  next_attempts: 'id',
 };
 
 /** 内存表键（camelCase）→ IndexedDB store 名（snake_case）。 */
@@ -62,7 +74,11 @@ export type TableKey =
   | 'review'
   | 'practiceEvents'
   | 'achievements'
-  | 'meta';
+  | 'meta'
+  | 'phraseProgress'
+  | 'nextProgress'
+  | 'nextFavorites'
+  | 'nextAttempts';
 
 export const TABLE_TO_STORE: Record<TableKey, StoreName> = {
   books: 'books',
@@ -74,6 +90,10 @@ export const TABLE_TO_STORE: Record<TableKey, StoreName> = {
   practiceEvents: 'practice_event',
   achievements: 'achievements',
   meta: 'meta',
+  phraseProgress: 'phrase_progress',
+  nextProgress: 'next_progress',
+  nextFavorites: 'next_favorites',
+  nextAttempts: 'next_attempts',
 };
 
 export const TABLE_KEYS: TableKey[] = [
@@ -86,6 +106,10 @@ export const TABLE_KEYS: TableKey[] = [
   'practiceEvents',
   'achievements',
   'meta',
+  'phraseProgress',
+  'nextProgress',
+  'nextFavorites',
+  'nextAttempts',
 ];
 
 /** 单表变更集：先删除后写入（同一 key 写入优先）。 */
@@ -105,6 +129,10 @@ export interface TableOps {
   practiceEvents?: TableBucket<PracticeEventRow, number>;
   achievements?: TableBucket<AchievementRow, string>;
   meta?: TableBucket<MetaRow, string>;
+  phraseProgress?: TableBucket<PhraseProgressRow, string>;
+  nextProgress?: TableBucket<NextProgress, string>;
+  nextFavorites?: TableBucket<NextFavoriteRow, string>;
+  nextAttempts?: TableBucket<NextAttempt, string>;
 }
 
 /** 存储适配器接口（IndexedDB 或内存；测试可替换）。 */
@@ -112,6 +140,8 @@ export interface DataStorage {
   readonly backend: StorageBackend;
   open(): Promise<void>;
   loadTables(): Promise<DataTables>;
+  loadStoreRows<T>(storeName: StoreName): Promise<T[]>;
+  clearStore(storeName: StoreName): Promise<void>;
   writeOps(ops: TableOps): Promise<void>;
   getMeta(key: string): Promise<unknown>;
   putMeta(key: string, value: unknown): Promise<void>;
@@ -430,6 +460,43 @@ export const storage: DataStorage = {
   async loadTables(): Promise<DataTables> {
     if (backend === 'memory') return memoryLoadTables();
     return idbLoadTables();
+  },
+
+  async loadStoreRows<T>(storeName: StoreName): Promise<T[]> {
+    if (backend === 'memory') {
+      const store = memory.get(storeName);
+      if (!store) return [];
+      return Array.from(store.values()).map((row) => cloneValue(row) as T);
+    }
+    const database = requireDb();
+    try {
+      const tx = database.transaction(storeName, 'readonly');
+      const rows = await requestToPromise<T[]>(
+        tx.objectStore(storeName).getAll() as IDBRequest<T[]>,
+      );
+      return rows ?? [];
+    } catch (error) {
+      throw toDbError(error);
+    }
+  },
+
+  async clearStore(storeName: StoreName): Promise<void> {
+    if (backend === 'memory') {
+      memory.get(storeName)?.clear();
+      return;
+    }
+    const database = requireDb();
+    await new Promise<void>((resolve, reject) => {
+      try {
+        const tx = database.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(toDbError(tx.error ?? new Error('清空失败')));
+        tx.onabort = () => reject(toDbError(tx.error ?? new Error('清空事务中止')));
+      } catch (error) {
+        reject(toDbError(error));
+      }
+    });
   },
 
   async writeOps(ops: TableOps): Promise<void> {

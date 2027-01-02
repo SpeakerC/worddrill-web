@@ -18,6 +18,7 @@ import {
   COUNT_PRESETS,
   CHOICE_MODES,
   FEATURED_MODES,
+  PHRASE_MODES,
   PRACTICE_ORDERS,
   PRACTICE_MODES,
   PRACTICE_MODE_GROUPS,
@@ -44,6 +45,7 @@ const MODE_GROUP_ITEMS: Record<PracticeModeGroup, PracticeMode[]> = {
   FEATURED: FEATURED_MODES,
   CHOICE: CHOICE_MODES,
   SPELL: SPELL_MODES,
+  PHRASE: PHRASE_MODES,
   ALL: PRACTICE_MODES,
 };
 
@@ -727,7 +729,7 @@ export default function PracticePage() {
 
             <p className="practice-modes__foot">
               <Icon name="infoOutline" size={13} aria-hidden />
-              点击模式卡片切换题型；灰色模式需开启单词朗读或使用内置词库。「词组辨析」「熟词僻义」两条独立题库不依赖当前词库。
+              点击模式卡片切换题型；灰色模式需开启单词朗读或使用内置词库。「固定搭配」「词组快刷」「词组辨析」「熟词僻义」独立题库不依赖当前词库。
             </p>
           </section>
 

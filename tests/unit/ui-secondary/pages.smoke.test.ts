@@ -96,7 +96,7 @@ describe('secondary pages smoke render (SSR)', () => {
     const html = renderPage(createElement(MinePage), '/mine');
     for (const text of [
       '我的',
-      '2.0.0-rc5',
+      '2.2.6',
       '今日已练',
       '天打卡',
       '待复习',

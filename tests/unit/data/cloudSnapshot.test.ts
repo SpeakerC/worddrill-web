@@ -59,26 +59,26 @@ describe('云快照构造（buildCloudSnapshot）', () => {
   });
 
   it('透传 Android 未实现字段（phraseProgress/nextData）与未知设置项', () => {
-    const extraSettings = { appMode: 'NEXT', nextSelectedBook: 'cet4', nextSkipMastered: true };
+    const extraSettings = { appMode: 'NEXT', nextSelectedBook: 'cet4' };
     const extras = {
       snapshot: {
         phraseProgress: [{ phraseKey: 'turn down', kind: 'phrase_group', category: 'verb', correctCount: 2, wrongCount: 1, streak: 1, starred: true, lastAt: 80 }],
-        nextData: { progress: { foo: { level: 2 } } },
+        nextData: { progress: [{ senseId: 'foo', level: 2, dueDay: null, scheduledDay: null, mistakeActive: false, streak: 0, lastKind: 'FLASH', updatedAt: 1 }], favorites: [], attempts: [] },
       },
       settings: extraSettings,
     };
-    const snap = buildCloudSnapshot(localTables(), { ...SETTINGS_DEFAULTS, settingsUpdatedAt: 5 }, 999, extras);
+    const snap = buildCloudSnapshot(localTables(), { ...SETTINGS_DEFAULTS, settingsUpdatedAt: 5, nextSkipMastered: true }, 999, extras);
     expect(snap.phraseProgress).toEqual(extras.snapshot.phraseProgress);
     expect(snap.nextData).toEqual(extras.snapshot.nextData);
-    expect(snap.settings).toMatchObject(extraSettings);
+    expect(snap.settings).toMatchObject({ ...extraSettings, nextSkipMastered: true });
     // 下次透传仍能取回这些字段
     const back = snapshotExtras(snap);
     expect(back.snapshot.phraseProgress).toEqual(extras.snapshot.phraseProgress);
     expect(back.snapshot.nextData).toEqual(extras.snapshot.nextData);
     expect(back.settings).toEqual(extraSettings);
-    // Web 可应用设置只含可同步字段
+    // Web 可应用设置只含可同步字段（含已对齐的 nextSkipMastered）
     const apply = snapshotSettingsForApply(snap);
-    expect(apply).toMatchObject({ dailyGoal: 30, keepMistakesPermanently: false });
+    expect(apply).toMatchObject({ dailyGoal: 30, keepMistakesPermanently: false, nextSkipMastered: true });
     expect(apply).not.toHaveProperty('appMode');
   });
 });

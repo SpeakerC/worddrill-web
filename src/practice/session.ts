@@ -19,17 +19,21 @@ import {
   QuizEngine,
   PracticeQueue,
   areConfusable,
+  buildCollocationQuizItems,
+  buildPhraseFlashcardItems,
   buildPhraseQuizItems,
   buildRareMeaningQuizItems,
   createWord,
   dailyPackWordIds,
   exampleEn,
   hasExample,
+  isPhraseMode,
   meaningWithPos,
   normalizeWordsMap,
   type Accent,
   type AchievementDef,
   type AnswerRecord,
+  type CollocationEntry,
   type PhraseGroup,
   type PracticeMode,
   type QuizItem,
@@ -39,6 +43,13 @@ import {
   type Word,
   type WordFilter,
 } from '../domain';
+import {
+  ensurePhraseProgressLoaded,
+  getPhraseProgressMap,
+  recordPhraseAnswer,
+  restorePhraseSnapshot,
+  type PhraseUndoSnapshot,
+} from '../data/phraseStore';
 import type { AppState, WordProgressSnapshot } from '../data/types';
 import { dueReviewWords, allReviewWords, dailyPack, pickWords } from '../data/selectors';
 import type { PracticeLaunch } from './launch';
@@ -117,6 +128,7 @@ export interface SessionTts {
 export interface SpecialPracticeData {
   phraseGroups: PhraseGroup[];
   rareMeanings: RareMeaningEntry[];
+  collocations?: CollocationEntry[];
 }
 
 export interface SessionDeps {
@@ -156,6 +168,7 @@ export interface FlashcardUndoEntry {
   wasRemoved: boolean;
   addedRecord: boolean;
   snapshotJob: Promise<WordProgressSnapshot | null>;
+  phraseSnapshotJob?: Promise<PhraseUndoSnapshot | null>;
 }
 
 export interface InitialSessionStateInput {
@@ -410,7 +423,7 @@ export class PracticeSession {
     if (token !== this.runToken) return;
 
     try {
-      if (launch.mode === 'PHRASE_DISTINCTION' || launch.mode === 'RARE_MEANING') {
+      if (isPhraseMode(launch.mode) || launch.mode === 'RARE_MEANING') {
         await this.startSpecial(launch, token);
       } else {
         await this.startQuiz(launch, token);
@@ -436,8 +449,13 @@ export class PracticeSession {
 
     const data = this.deps.loadSpecialData
       ? await this.deps.loadSpecialData()
-      : { phraseGroups: [] as PhraseGroup[], rareMeanings: [] as RareMeaningEntry[] };
+      : { phraseGroups: [] as PhraseGroup[], rareMeanings: [] as RareMeaningEntry[], collocations: [] as CollocationEntry[] };
     if (token !== this.runToken) return;
+
+    await ensurePhraseProgressLoaded();
+    const progressMap = getPhraseProgressMap();
+    const keepForever = storeState.settings.keepMistakesPermanently;
+    const collocations = data.collocations ?? [];
 
     const count =
       launch.type === 'standard'
@@ -447,9 +465,21 @@ export class PracticeSession {
           : 20;
 
     const items =
-      launch.mode === 'PHRASE_DISTINCTION'
-        ? buildPhraseQuizItems(data.phraseGroups, count, wordsByNorm, this.random)
-        : buildRareMeaningQuizItems(data.rareMeanings, count, wordsByNorm, this.random);
+      launch.mode === 'COLLOCATION'
+        ? buildCollocationQuizItems(collocations, count, 'ALL', {
+            progressMap,
+            keepMistakesPermanently: keepForever,
+            random: this.random,
+          })
+        : launch.mode === 'PHRASE_FLASHCARD'
+          ? buildPhraseFlashcardItems(collocations, data.phraseGroups, count, 'ALL', 'ALL', {
+              progressMap,
+              keepMistakesPermanently: keepForever,
+              random: this.random,
+            })
+          : launch.mode === 'PHRASE_DISTINCTION'
+            ? buildPhraseQuizItems(data.phraseGroups, count, wordsByNorm, this.random)
+            : buildRareMeaningQuizItems(data.rareMeanings, count, wordsByNorm, this.random);
 
     if (items.length === 0) {
       this.update({ loading: false, emptyMessage: EMPTY_MESSAGES.specialLoadFailed });
@@ -741,9 +771,24 @@ export class PracticeSession {
 
     const knownBehavior = this.deps.getState().settings.knownBehavior;
     const directMaster = remembered && knownBehavior !== 'ENTER_REVIEW';
-    const snapshotJob = this.track(
-      this.deps.actions.answerWord(item.word.id, item.mode, remembered, elapsed, directMaster),
-    );
+    let snapshotJob: Promise<WordProgressSnapshot | null>;
+    let phraseSnapshotJob: Promise<PhraseUndoSnapshot | null> | undefined;
+    if (item.phraseKey) {
+      snapshotJob = Promise.resolve(null);
+      phraseSnapshotJob = this.track(
+        recordPhraseAnswer(
+          item.phraseKey,
+          item.phraseKind ?? 'collocation',
+          item.collocation?.category ?? '',
+          remembered,
+          this.now(),
+        ),
+      );
+    } else {
+      snapshotJob = this.track(
+        this.deps.actions.answerWord(item.word.id, item.mode, remembered, elapsed, directMaster),
+      );
+    }
 
     this.undoStack.push({
       previousIndex: state.currentIndex,
@@ -751,6 +796,7 @@ export class PracticeSession {
       wasRemoved: false,
       addedRecord: true,
       snapshotJob,
+      phraseSnapshotJob,
     });
     this.update({ undoCount: this.undoStack.length, records: this.records.slice() });
 
@@ -785,7 +831,15 @@ export class PracticeSession {
 
     // 异步快照回滚：按撤销顺序串行执行，结算前会被等待。
     const snapshotJob = entry.snapshotJob;
+    const phraseSnapshotJob = entry.phraseSnapshotJob;
     const restore = this.restoreChain.then(async () => {
+      if (phraseSnapshotJob) {
+        const phraseSnap = await phraseSnapshotJob.catch(() => null);
+        if (phraseSnap !== null) {
+          await restorePhraseSnapshot(phraseSnap);
+        }
+        return;
+      }
       const snapshot = await snapshotJob.catch(() => null);
       if (snapshot !== null) {
         await this.deps.actions.restoreSnapshot(snapshot);
@@ -907,11 +961,25 @@ export class PracticeSession {
 
     const knownBehavior = this.deps.getState().settings.knownBehavior;
     const directMaster = correct && knownBehavior === 'ALL_DIRECT_MASTER';
-    void this.track(
-      this.deps.actions.answerWord(item.word.id, item.mode, correct, elapsed, directMaster),
-    ).catch(() => {
-      /* 错误已由 track 转为 snack；会话继续 */
-    });
+    if (item.phraseKey) {
+      void this.track(
+        recordPhraseAnswer(
+          item.phraseKey,
+          item.phraseKind ?? 'collocation',
+          item.collocation?.category ?? '',
+          correct,
+          this.now(),
+        ),
+      ).catch(() => {
+        /* 错误已由 track 转为 snack；会话继续 */
+      });
+    } else {
+      void this.track(
+        this.deps.actions.answerWord(item.word.id, item.mode, correct, elapsed, directMaster),
+      ).catch(() => {
+        /* 错误已由 track 转为 snack；会话继续 */
+      });
+    }
   }
 
   nextQuestion(): void {
@@ -1060,7 +1128,13 @@ export function canMarkTooEasy(state: SessionState): boolean {
  * `EN_ZH` / `FLASHCARD` / `LISTEN_ZH` / `LISTEN_SPELL` / `RARE_MEANING` / `FORM` 的题干本身已含英文或依赖发音，不属透题。
  */
 export function revealsAnswerBeforeAnswer(mode: PracticeMode): boolean {
-  return mode === 'ZH_EN' || mode === 'CONFUSABLE' || mode === 'EX_SPELL' || mode === 'PHRASE_DISTINCTION';
+  return (
+    mode === 'ZH_EN' ||
+    mode === 'CONFUSABLE' ||
+    mode === 'EX_SPELL' ||
+    mode === 'PHRASE_DISTINCTION' ||
+    mode === 'COLLOCATION'
+  );
 }
 
 /** 当前题是否可显示「朗读发音」按钮：透题模式仅在作答后显示。 */

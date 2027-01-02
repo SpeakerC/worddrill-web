@@ -76,17 +76,19 @@ export const KNOWN_BEHAVIOR_META: Record<
 /* 练习模式                                                             */
 /* ------------------------------------------------------------------ */
 
-export type PracticeModeGroup = 'FEATURED' | 'CHOICE' | 'SPELL' | 'ALL';
+export type PracticeModeGroup = 'FEATURED' | 'CHOICE' | 'SPELL' | 'PHRASE' | 'ALL';
 export const PRACTICE_MODE_GROUPS: PracticeModeGroup[] = [
   'FEATURED',
   'CHOICE',
   'SPELL',
+  'PHRASE',
   'ALL',
 ];
 export const PRACTICE_MODE_GROUP_META: Record<PracticeModeGroup, { label: string }> = {
   FEATURED: { label: '精选' },
   CHOICE: { label: '词义选择' },
   SPELL: { label: '拼写听力' },
+  PHRASE: { label: '词组搭配' },
   ALL: { label: '全部' },
 };
 
@@ -111,9 +113,25 @@ export const PRACTICE_MODE_META = {
     label: '词组辨析',
     subtitle: '同根易混短语 4 选 1，答后展开全组对比',
     shortHint: '同族短语 · 语境辨析',
-    group: 'CHOICE',
+    group: 'PHRASE',
     needsTts: false,
     icon: 'book',
+  },
+  COLLOCATION: {
+    label: '固定搭配',
+    subtitle: '例句挖空选介词/关键词 4 选 1，答后高亮完整搭配与用法',
+    shortHint: '语境挖空 · 高频搭配',
+    group: 'PHRASE',
+    needsTts: false,
+    icon: 'sparkle',
+  },
+  PHRASE_FLASHCARD: {
+    label: '词组快刷',
+    subtitle: '点卡翻面看释义例句与对比，支持英→中 / 中→英手势快刷',
+    shortHint: '手势快刷 · 词组搭配',
+    group: 'PHRASE',
+    needsTts: false,
+    icon: 'flashcard',
   },
   RARE_MEANING: {
     label: '熟词僻义',
@@ -195,6 +213,8 @@ export const PRACTICE_MODES: PracticeMode[] = [
   'FLASHCARD',
   'CONFUSABLE',
   'PHRASE_DISTINCTION',
+  'COLLOCATION',
+  'PHRASE_FLASHCARD',
   'RARE_MEANING',
   'EN_ZH',
   'ZH_EN',
@@ -219,8 +239,12 @@ export const CHOICE_MODES: PracticeMode[] = [
   'ZH_EN',
   'LISTEN_ZH',
   'CONFUSABLE',
-  'PHRASE_DISTINCTION',
   'RARE_MEANING',
+];
+export const PHRASE_MODES: PracticeMode[] = [
+  'COLLOCATION',
+  'PHRASE_FLASHCARD',
+  'PHRASE_DISTINCTION',
 ];
 export const SPELL_MODES: PracticeMode[] = [
   'ZH_EN_SPELL',
@@ -229,8 +253,92 @@ export const SPELL_MODES: PracticeMode[] = [
   'FORM',
 ];
 
+export function isPhraseMode(mode: PracticeMode): boolean {
+  return mode === 'COLLOCATION' || mode === 'PHRASE_FLASHCARD' || mode === 'PHRASE_DISTINCTION';
+}
+
+export function isFlashcardLikeMode(mode: PracticeMode): boolean {
+  return mode === 'FLASHCARD' || mode === 'PHRASE_FLASHCARD';
+}
+
 export function modeNeedsTts(mode: PracticeMode): boolean {
   return PRACTICE_MODE_META[mode].needsTts;
+}
+
+/* ------------------------------------------------------------------ */
+/* 固定搭配 & 词组进度（对齐 Android rc7）                              */
+/* ------------------------------------------------------------------ */
+
+export const COLLOCATION_CATEGORIES = ['ALL', 'VERB', 'ADJ', 'PREP', 'NOUN'] as const;
+export type CollocationCategory = (typeof COLLOCATION_CATEGORIES)[number];
+export const COLLOCATION_CATEGORY_META: Record<CollocationCategory, { code: string; label: string }> = {
+  ALL: { code: 'all', label: '全部分类' },
+  VERB: { code: 'verb', label: '动词搭配' },
+  ADJ: { code: 'adj', label: '形容词搭配' },
+  PREP: { code: 'prep', label: '介词短语' },
+  NOUN: { code: 'noun', label: '名词与结构' },
+};
+
+export function collocationCategoryFromCode(code: string): CollocationCategory {
+  const norm = code.trim().toLowerCase();
+  for (const cat of COLLOCATION_CATEGORIES) {
+    if (COLLOCATION_CATEGORY_META[cat].code === norm) return cat;
+  }
+  return 'ALL';
+}
+
+export const PHRASE_SCOPES = ['ALL', 'COLLOCATION', 'PHRASE_GROUP'] as const;
+export type PhraseScope = (typeof PHRASE_SCOPES)[number];
+export const PHRASE_SCOPE_META: Record<PhraseScope, { label: string }> = {
+  ALL: { label: '全部' },
+  COLLOCATION: { label: '固定搭配' },
+  PHRASE_GROUP: { label: '同根词组' },
+};
+
+export const PHRASE_STATUS_FILTERS = ['ALL', 'MISTAKES', 'STARRED'] as const;
+export type PhraseStatusFilter = (typeof PHRASE_STATUS_FILTERS)[number];
+export const PHRASE_STATUS_FILTER_META: Record<PhraseStatusFilter, { label: string }> = {
+  ALL: { label: '全部' },
+  MISTAKES: { label: '仅错题' },
+  STARRED: { label: '仅收藏' },
+};
+
+export interface CollocationEntry {
+  id: string;
+  category: CollocationCategory;
+  en: string;
+  zh: string;
+  blank: string;
+  distractors: string[];
+  exEn: string;
+  exZh: string;
+  tip: string;
+}
+
+export interface PhraseProgressRow {
+  phraseKey: string;
+  kind: string;
+  category: string;
+  correctCount: number;
+  wrongCount: number;
+  streak: number;
+  starred: boolean;
+  lastAt: number;
+}
+
+export function isPhraseActiveMistake(
+  progress: Pick<PhraseProgressRow, 'wrongCount' | 'streak'> | undefined | null,
+  keepPermanently: boolean,
+): boolean {
+  if (!progress) return false;
+  return progress.wrongCount > 0 && (keepPermanently || progress.streak < 2);
+}
+
+export interface PhraseFilterCounts {
+  total: number;
+  mistakes: number;
+  starred: number;
+  byCategory: Record<CollocationCategory, number>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -606,6 +714,24 @@ export interface SettingsSnapshot {
   featuredModes: PracticeMode[];
   /** 跨端可同步偏好的最近修改时间（毫秒；LWW 合并用；0 表示旧数据/未记录）。 */
   settingsUpdatedAt: number;
+  /** 应用模式（标准模式 / Next 模式，对齐 Android v2.1+）。 */
+  appMode: 'STANDARD' | 'NEXT';
+  /** Next 当前选中的词库（本地设备偏好）。 */
+  nextSelectedBook: 'gaokao_3500' | 'cet4';
+  /** Next 闪卡点「认识」的行为（可同步）。 */
+  nextFlashMastery: 'LEVEL_UP' | 'MASTERED';
+  /** Next 跳过已掌握 L7 义项（可同步）。 */
+  nextSkipMastered: boolean;
+  /** Next 全局 CEFR 筛选（本地设备偏好；空数组表示全部等级）。 */
+  nextMeaningCefrLevels: Array<'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'>;
+  /** Next 首次引导是否已完成（本地设备偏好）。 */
+  nextOnboardingDone: boolean;
+  /** Next 全英文界面开关（本地设备偏好）。 */
+  nextEnglishUi: boolean;
+  /** Next 答题计时器开关（本地设备偏好）。 */
+  nextResponseTimerEnabled: boolean;
+  /** Next 单次练习题量（本地设备偏好）。 */
+  nextSessionSize: number;
 }
 
 export const SMART_PARSE_URL =
@@ -638,11 +764,20 @@ export const SETTINGS_DEFAULTS: SettingsSnapshot = {
   practiceOrder: 'SHUFFLE',
   featuredModes: [...FEATURED_MODES],
   settingsUpdatedAt: 0,
+  appMode: 'STANDARD',
+  nextSelectedBook: 'gaokao_3500',
+  nextFlashMastery: 'LEVEL_UP',
+  nextSkipMastered: false,
+  nextMeaningCefrLevels: [],
+  nextOnboardingDone: false,
+  nextEnglishUi: false,
+  nextResponseTimerEnabled: false,
+  nextSessionSize: 10,
 };
 
 /**
- * 参与云同步的设置字段（对齐 Android `SettingsStore.exportSyncableJson`）。
- * 不含设备本地项：ttsEnabled / speechRate / smartParseUrl / reminder* / selectedBookId / autoBackup*。
+ * 参与云同步的设置字段（对齐 Android `SettingsStore.exportSyncableJson` v2.1+）。
+ * 不含设备本地项：ttsEnabled / speechRate / smartParseUrl / reminder* / selectedBookId / autoBackup* / appMode / nextSelectedBook / nextMeaningCefrLevels / nextOnboardingDone / nextEnglishUi / nextResponseTimerEnabled / nextSessionSize。
  */
 export const SYNCABLE_SETTING_KEYS = [
   'dailyGoal',
@@ -661,6 +796,8 @@ export const SYNCABLE_SETTING_KEYS = [
   'practiceOrder',
   'featuredModes',
   'keepMistakesPermanently',
+  'nextFlashMastery',
+  'nextSkipMastered',
 ] as const satisfies readonly (keyof SettingsSnapshot)[];
 
 export type SyncableSettingKey = (typeof SYNCABLE_SETTING_KEYS)[number];
@@ -673,7 +810,7 @@ export const COUNT_PRESETS = [10, 20, 30, 50] as const;
 export const LIMIT_PRESETS = [10, 20, 30, 50, 100] as const;
 export const REMINDER_HOURS = [8, 12, 18, 20, 21, 22] as const;
 export const BACKUP_RANGE = { minKeep: 1, maxKeep: 50, maxIntervalHours: 168 } as const;
-export const APP_VERSION = '2.0.0-rc5';
+export const APP_VERSION = '2.2.6';
 export const APP_NAME = 'WordDrill 单词练习';
 
 /* ------------------------------------------------------------------ */
@@ -703,6 +840,10 @@ export interface QuizItem {
   confusablePartner: Word | null;
   phraseGroup: PhraseGroup | null;
   phraseAnswer: PhraseEntry | null;
+  phraseKey: string | null;
+  phraseKind: string | null;
+  collocation: CollocationEntry | null;
+  phraseStarred: boolean;
   rareEntry: RareMeaningEntry | null;
 }
 
@@ -733,6 +874,10 @@ export function makeQuizItem(
     confusablePartner: null,
     phraseGroup: null,
     phraseAnswer: null,
+    phraseKey: null,
+    phraseKind: null,
+    collocation: null,
+    phraseStarred: false,
     rareEntry: null,
     ...extra,
     word,

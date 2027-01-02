@@ -4,8 +4,12 @@ import { AppShell } from './components/AppShell';
 import { BootSplash, Button, GlassCard } from './components/ui';
 import { Icon } from './components/icons';
 import { initApp, useAppState } from './data/store';
+import { ensurePhraseProgressLoaded } from './data/phraseStore';
+import { ensureNextStoreLoaded } from './data/nextStore';
 import { prefetchOfflineChunks } from './pwa';
 import PracticePage from './pages/PracticePage';
+
+const NextApp = lazy(() => import('./pages/next/NextApp'));
 
 // 首屏只同步加载练习页；其余页面（会话/复习/词库/我的等）按路由懒加载成独立 chunk，
 // 显著减小首次访问需要下载的 JS/CSS；所有 chunk 仍会被 Service Worker 预缓存以支持离线。
@@ -61,6 +65,8 @@ export default function App() {
   useEffect(() => {
     if (!state.ready) return undefined;
     // 首屏就绪后：后台让 SW 预取懒加载 chunk，并预取会话页（开始练习主路径）
+    void ensurePhraseProgressLoaded();
+    void ensureNextStoreLoaded();
     prefetchOfflineChunks();
     const timer = window.setTimeout(() => {
       void import('./pages/SessionPage');
@@ -94,6 +100,23 @@ export default function App() {
 
   if (!state.ready) {
     return <BootSplash phase={state.bootPhase} progress={state.bootProgress} />;
+  }
+
+  if (state.settings.appMode === 'NEXT') {
+    return (
+      <HashRouter>
+        <ThemeSync />
+        <Suspense
+          fallback={
+            <div className="page-loading" role="status" aria-live="polite">
+              正在加载 Next 模式…
+            </div>
+          }
+        >
+          <NextApp />
+        </Suspense>
+      </HashRouter>
+    );
   }
 
   return (

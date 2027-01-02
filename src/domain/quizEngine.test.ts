@@ -685,6 +685,7 @@ describe('QuizEngine item shape defaults', () => {
         [
           'accept',
           'answer',
+          'collocation',
           'confusablePartner',
           'correctOption',
           'firstTime',
@@ -696,6 +697,9 @@ describe('QuizEngine item shape defaults', () => {
           'options',
           'phraseAnswer',
           'phraseGroup',
+          'phraseKey',
+          'phraseKind',
+          'phraseStarred',
           'prompt',
           'rareEntry',
           'spell',

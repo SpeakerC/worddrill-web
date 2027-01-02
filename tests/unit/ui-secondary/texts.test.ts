@@ -93,7 +93,7 @@ describe('About parsing (Android AboutConfig.kt parity)', () => {
     const text = readFileSync(resolve(ROOT, 'public/data/about.txt'), 'utf8');
     const info = parseAboutText(text);
     expect(info.name).toBe('单词练习');
-    expect(info.version).toBe('2.0.0-rc5');
+    expect(info.version).toBe('2.2.6');
     expect(info.developer).toBe('zlt mtc');
     expect(info.summary).toContain('看单词、记释义、练拼写、听发音');
     expect(info.rows.map((r) => r.label)).toEqual(['架构', '词库', '数据', '旧版']);

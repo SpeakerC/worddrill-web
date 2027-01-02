@@ -206,6 +206,10 @@ describe('models · QuizItem / phrase & rare types', () => {
       confusablePartner: null,
       phraseGroup: null,
       phraseAnswer: null,
+      phraseKey: null,
+      phraseKind: null,
+      collocation: null,
+      phraseStarred: false,
       rareEntry: null,
     });
     const extraWord = createWord({ id: 2, bookId: 1, ord: 2, word: 'adopt', pos: 'v.', meaning: '采纳' });
@@ -276,12 +280,14 @@ describe('models · QuizItem / phrase & rare types', () => {
 });
 
 describe('models · metadata contract', () => {
-  it('defines 12 practice modes in Android order with matching metadata', () => {
-    expect(PRACTICE_MODES).toHaveLength(12);
+  it('defines 14 practice modes in Android order with matching metadata', () => {
+    expect(PRACTICE_MODES).toHaveLength(14);
     expect(PRACTICE_MODES).toEqual([
       'FLASHCARD',
       'CONFUSABLE',
       'PHRASE_DISTINCTION',
+      'COLLOCATION',
+      'PHRASE_FLASHCARD',
       'RARE_MEANING',
       'EN_ZH',
       'ZH_EN',
@@ -301,7 +307,7 @@ describe('models · metadata contract', () => {
     expect(ACCENTS).toEqual(['US', 'UK']);
     expect(REVIEW_RATINGS).toEqual(['KNOW', 'FUZZY', 'FORGOT']);
     expect(WORD_FILTERS).toEqual(['ALL', 'STARRED', 'MISTAKES', 'BLOCKED', 'LEARNED']);
-    expect(APP_VERSION).toBe('2.0.0-rc5');
+    expect(APP_VERSION).toBe('2.2.6');
   });
 
   it('settings defaults match Android contract', () => {

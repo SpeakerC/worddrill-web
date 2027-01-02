@@ -1,31 +1,55 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AppConfirmSheet,
   BottomSheet,
   SheetOptionCard,
+  WordNoteDialog,
 } from '../components/BottomSheet';
 import {
   Button,
   EmptyState,
+  PillBadge,
   PillChoiceChip,
   SubScreenTopBar,
 } from '../components/ui';
+import { Icon } from '../components/icons';
 import {
   CSV_FORMATS,
   CSV_FORMAT_META,
   MISTAKE_SORTS,
   MISTAKE_SORT_META,
+  exampleEn,
+  exampleZh,
+  meaningWithPos,
+  wordPhonetic,
   type CsvFormat,
+  type MistakeItem,
+  type MistakeRow,
   type MistakeSort,
 } from '../domain';
-import { useAppState, clearMistakes, removeMistake, setNotice } from '../data/store';
+import {
+  useAppState,
+  clearMistakes,
+  removeMistake,
+  restoreMistake,
+  setNote,
+  setNotice,
+} from '../data/store';
 import { buildMistakesCsv, mistakes } from '../data/selectors';
 import { downloadText } from '../data/backup';
+import { speak } from '../data/tts';
 import { launchPractice } from '../practice/launch';
 import { ListCta, RowActionButton, WordRow } from './secondary/WordRow';
 import { useGoBack } from './secondary/useGoBack';
 import './secondary.css';
+
+type MistakeStatusFilter = 'ALL' | 'ACTIVE' | 'CONSOLIDATED';
+const STATUS_FILTER_META: Record<MistakeStatusFilter, { label: string }> = {
+  ALL: { label: '全部' },
+  ACTIVE: { label: '待巩固' },
+  CONSOLIDATED: { label: '已巩固' },
+};
 
 export default function MistakesPage() {
   const state = useAppState();
@@ -33,9 +57,20 @@ export default function MistakesPage() {
   const goBack = useGoBack('/review');
 
   const [sort, setSort] = useState<MistakeSort>('RECENT');
+  const [statusFilter, setStatusFilter] = useState<MistakeStatusFilter>('ALL');
   const [csvOpen, setCsvOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [detailItem, setDetailItem] = useState<MistakeItem | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [undoEntry, setUndoEntry] = useState<{ word: string; row: MistakeRow } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   const book = useMemo(() => {
     const selected = state.books.find((b) => b.id === state.settings.selectedBookId);
@@ -46,14 +81,48 @@ export default function MistakesPage() {
 
   const items = useMemo(() => mistakes(state, bookId, sort), [state, bookId, sort]);
 
+  const activeCount = useMemo(() => items.filter((it) => it.streak < 2).length, [items]);
+  const consolidatedCount = items.length - activeCount;
+
+  const visibleItems = useMemo(() => {
+    if (statusFilter === 'ACTIVE') return items.filter((it) => it.streak < 2);
+    if (statusFilter === 'CONSOLIDATED') return items.filter((it) => it.streak >= 2);
+    return items;
+  }, [items, statusFilter]);
+
   const handleRemove = useCallback(async (wordId: number, word: string) => {
     try {
-      await removeMistake(wordId);
-      setNotice(`已移出「${word}」`);
+      const prev = await removeMistake(wordId);
+      if (prev) {
+        if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
+        setUndoEntry({ word, row: prev });
+        undoTimerRef.current = window.setTimeout(() => {
+          setUndoEntry(null);
+          undoTimerRef.current = null;
+        }, 5500);
+      } else {
+        setNotice(`已移出「${word}」`);
+      }
     } catch (err) {
       setNotice(`移出失败：${err instanceof Error ? err.message : '未知错误'}`);
     }
   }, []);
+
+  const handleUndo = useCallback(async () => {
+    if (!undoEntry) return;
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    const target = undoEntry;
+    setUndoEntry(null);
+    try {
+      await restoreMistake(target.row);
+      setNotice(`已恢复「${target.word}」`);
+    } catch (err) {
+      setNotice(`恢复失败：${err instanceof Error ? err.message : '未知错误'}`);
+    }
+  }, [undoEntry]);
 
   const handleClear = useCallback(async () => {
     if (clearing) return;
@@ -85,13 +154,20 @@ export default function MistakesPage() {
   );
 
   const handlePractice = useCallback(() => {
-    if (items.length === 0) return;
+    if (visibleItems.length === 0) return;
     launchPractice(navigate, {
       type: 'specificWords',
-      wordIds: items.map((item) => item.word.id),
+      wordIds: visibleItems.map((item) => item.word.id),
       mode: 'EN_ZH',
     });
-  }, [items, navigate]);
+  }, [visibleItems, navigate]);
+
+  const ctaLabel =
+    statusFilter === 'ACTIVE'
+      ? `练习待巩固 (${visibleItems.length})`
+      : statusFilter === 'CONSOLIDATED'
+        ? `重刷已巩固 (${visibleItems.length})`
+        : `练习错题 (${visibleItems.length})`;
 
   return (
     <div className="page sec-page">
@@ -125,6 +201,20 @@ export default function MistakesPage() {
         />
 
         <div className="sec-toolbar">
+          <div className="chip-row" role="group" aria-label="错题状态筛选">
+            {(['ALL', 'ACTIVE', 'CONSOLIDATED'] as const).map((f) => {
+              const count =
+                f === 'ALL' ? items.length : f === 'ACTIVE' ? activeCount : consolidatedCount;
+              return (
+                <PillChoiceChip
+                  key={f}
+                  selected={statusFilter === f}
+                  label={`${STATUS_FILTER_META[f].label} ${count}`}
+                  onClick={() => setStatusFilter(f)}
+                />
+              );
+            })}
+          </div>
           <div className="chip-row" role="group" aria-label="错题排序方式">
             {MISTAKE_SORTS.map((option) => (
               <PillChoiceChip
@@ -150,30 +240,74 @@ export default function MistakesPage() {
           ) : null}
         </div>
 
-        {items.length === 0 ? (
+        {undoEntry ? (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              padding: '10px 14px',
+              marginBottom: 12,
+              borderRadius: 14,
+              background: 'var(--glass-card)',
+              border: '1px solid var(--brand)',
+              fontSize: 13.5,
+            }}
+          >
+            <span>已移出「{undoEntry.word}」</span>
+            <button
+              type="button"
+              className="sub-action"
+              style={{ color: 'var(--brand)', fontWeight: 700 }}
+              onClick={() => void handleUndo()}
+            >
+              撤销
+            </button>
+          </div>
+        ) : null}
+
+        {visibleItems.length === 0 ? (
           <div className="sec-empty-wrap">
             <EmptyState
               icon="checkCircle"
-              title="暂无错题"
+              title={
+                items.length === 0
+                  ? '暂无错题'
+                  : statusFilter === 'ACTIVE'
+                    ? '所有错题均已巩固'
+                    : '暂无已巩固错题'
+              }
               description={
-                keepForever
-                  ? '做错的单词会自动收进错题本；已开启「错题永远存在错题本」，除手动移出 / 清空外不会离开。'
-                  : '做错的单词会自动收进错题本；连续答对 2 次，或点「移出」后就会从这里消失。'
+                items.length === 0
+                  ? keepForever
+                    ? '做错的单词会自动收进错题本；已开启「错题永远存在错题本」，除手动移出 / 清空外不会离开。'
+                    : '做错的单词会自动收进错题本；连续答对 2 次，或点「移出」后就会从这里消失。'
+                  : '切换筛选查看其他错题。'
               }
               action={
-                <Button variant="outline" icon="navPractice" onClick={() => navigate('/practice')}>
-                  去练习
-                </Button>
+                items.length === 0 ? (
+                  <Button variant="outline" icon="navPractice" onClick={() => navigate('/practice')}>
+                    去练习
+                  </Button>
+                ) : (
+                  <Button variant="outline" onClick={() => setStatusFilter('ALL')}>
+                    查看全部
+                  </Button>
+                )
               }
             />
           </div>
         ) : (
           <>
-            <ul className="sec-word-grid" aria-label={`错题列表，共 ${items.length} 条`}>
-              {items.map((item) => (
+            <ul className="sec-word-grid" aria-label={`错题列表，共 ${visibleItems.length} 条`}>
+              {visibleItems.map((item) => (
                 <li key={item.word.id}>
                   <WordRow
                     word={item.word}
+                    onClick={() => setDetailItem(item)}
                     meta={
                       <>
                         错 <span className="tabular">{item.wrongCount}</span> 次 ·{' '}
@@ -200,10 +334,133 @@ export default function MistakesPage() {
                 </li>
               ))}
             </ul>
-            <ListCta label={`练习错题 (${items.length})`} icon="navPractice" onClick={handlePractice} />
+            <ListCta label={ctaLabel} icon="navPractice" onClick={handlePractice} />
           </>
         )}
       </div>
+
+      {/* 错题详情弹层（对齐 Android rc6 MistakesScreen detailItem） */}
+      <BottomSheet
+        open={detailItem !== null}
+        onClose={() => setDetailItem(null)}
+        title={detailItem?.word.word ?? ''}
+        subtitle={
+          detailItem
+            ? wordPhonetic(detailItem.word, state.settings.accent) || undefined
+            : undefined
+        }
+      >
+        {detailItem ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <PillBadge tone="wrong">错 {detailItem.wrongCount} 次</PillBadge>
+              <PillBadge tone={detailItem.streak >= 2 ? 'mint' : 'brand'}>
+                {detailItem.streak >= 2
+                  ? `已巩固 · 连对 ${detailItem.streak} 次`
+                  : `连对 ${detailItem.streak}${keepForever ? '' : '/2'} 次`}
+              </PillBadge>
+              <PillBadge tone="glass">Lv.{detailItem.level}</PillBadge>
+              <button
+                type="button"
+                className="sub-action"
+                onClick={() =>
+                  speak(detailItem.word.word, {
+                    accent: state.settings.accent,
+                    rate: state.settings.speechRate,
+                    force: true,
+                    onError: (msg) => setNotice(msg),
+                  })
+                }
+              >
+                <Icon name="volumeUp" size={14} aria-hidden /> 朗读
+              </button>
+            </div>
+            <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>
+              {meaningWithPos(detailItem.word)}
+            </div>
+            {exampleEn(detailItem.word) ? (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: 'var(--glass-soft)',
+                  fontSize: 13.5,
+                  lineHeight: 1.55,
+                }}
+              >
+                <div style={{ color: 'var(--text-primary)' }}>{exampleEn(detailItem.word)}</div>
+                {exampleZh(detailItem.word) ? (
+                  <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
+                    {exampleZh(detailItem.word)}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {detailItem.word.note ? (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: 'var(--brand-soft)',
+                  fontSize: 13,
+                  color: 'var(--text-primary)',
+                }}
+              >
+                笔记：{detailItem.word.note}
+              </div>
+            ) : null}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 4 }}>
+              <Button
+                variant="outline"
+                icon="note"
+                onClick={() => setNoteOpen(true)}
+              >
+                {detailItem.word.note ? '编辑笔记' : '添加笔记'}
+              </Button>
+              <Button
+                variant="outline"
+                icon="deleteSweep"
+                onClick={() => {
+                  const target = detailItem;
+                  setDetailItem(null);
+                  void handleRemove(target.word.id, target.word.word);
+                }}
+              >
+                移出错题本
+              </Button>
+              <Button
+                icon="navPractice"
+                onClick={() => {
+                  const target = detailItem;
+                  setDetailItem(null);
+                  launchPractice(navigate, {
+                    type: 'specificWords',
+                    wordIds: [target.word.id],
+                    mode: 'EN_ZH',
+                  });
+                }}
+              >
+                单练此词
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      <WordNoteDialog
+        open={noteOpen && detailItem !== null}
+        word={detailItem?.word ?? null}
+        initialNote={detailItem?.word.note ?? ''}
+        onClose={() => setNoteOpen(false)}
+        onSave={async (note) => {
+          if (!detailItem) return;
+          const trimmed = note.trim();
+          await setNote(detailItem.word.id, trimmed);
+          setDetailItem({ ...detailItem, word: { ...detailItem.word, note: trimmed } });
+          setNoteOpen(false);
+          setNotice('已保存助记笔记');
+        }}
+      />
 
       <BottomSheet
         open={csvOpen}

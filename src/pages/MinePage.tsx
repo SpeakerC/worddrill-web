@@ -19,6 +19,7 @@ import {
 } from '../components/ui';
 import { Icon } from '../components/icons';
 import { AppConfirmSheet } from '../components/BottomSheet';
+import { AppModeDropdownTrigger } from '../components/ModeSwitcher';
 import {
   ACCENTS,
   ACCENT_META,
@@ -34,6 +35,7 @@ import {
   replaceFromBackup,
   refreshSnapshotMeta,
   setAccent,
+  setAppMode,
   setNotice,
   setReminder,
   setSelfRatingEnabled,
@@ -258,9 +260,16 @@ export default function MinePage() {
             </>
           }
           trailing={
-            <PillBadge tone="glass" icon="lock" title={`WordDrill Web v${APP_VERSION}`}>
-              v{APP_VERSION}
-            </PillBadge>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AppModeDropdownTrigger
+                currentMode={settings.appMode}
+                englishUi={settings.nextEnglishUi}
+                onSelectMode={(mode) => setAppMode(mode)}
+              />
+              <PillBadge tone="glass" icon="lock" title={`WordDrill Web v${APP_VERSION}`}>
+                v{APP_VERSION}
+              </PillBadge>
+            </div>
           }
         />
 

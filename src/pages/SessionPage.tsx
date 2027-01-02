@@ -35,7 +35,7 @@ import {
   setNote,
   setStar,
 } from '../data/store';
-import { getSpecialPracticeData } from '../data/assets';
+import { getSpecialPracticeData, loadCollocations } from '../data/assets';
 import { speak as ttsSpeak, stopSpeaking } from '../data/tts';
 import { FlashcardDeck } from '../components/FlashcardDeck';
 import { AppConfirmSheet, WordNoteDialog } from '../components/BottomSheet';
@@ -101,7 +101,13 @@ function getSession(): PracticeSession {
     sharedSession = new PracticeSession({
       getState: getAppState,
       actions: sessionActions,
-      loadSpecialData: getSpecialPracticeData,
+      loadSpecialData: async () => {
+        const [special, collocations] = await Promise.all([
+          getSpecialPracticeData(),
+          loadCollocations().catch(() => []),
+        ]);
+        return { ...special, collocations };
+      },
       tts: sessionTts,
     });
   }

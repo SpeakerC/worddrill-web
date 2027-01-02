@@ -1,0 +1,558 @@
+/* WordDrill Next · 专属视觉样式（复用全局 design tokens，兼顾浅色与深色模式） */
+
+.mode-switcher {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.mode-switcher__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-stroke);
+  background: var(--glass-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.mode-switcher__trigger:active {
+  transform: scale(0.96);
+}
+
+.mode-switcher__trigger.is-next {
+  background: linear-gradient(135deg, #0e1d34, #10253f);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #e0f2fe;
+}
+
+.mode-switcher__trigger.is-open {
+  border-color: var(--brand);
+}
+
+.mode-switcher__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--brand);
+}
+
+.mode-switcher__arrow {
+  display: inline-flex;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mode-switcher__arrow.is-open {
+  transform: rotate(180deg);
+}
+
+.mode-switcher__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 890;
+  background: rgba(8, 12, 24, 0.28);
+  backdrop-filter: blur(2px);
+}
+
+.mode-switcher__menu {
+  position: fixed;
+  top: 66px;
+  right: 16px;
+  width: min(360px, calc(100vw - 32px));
+  z-index: 900;
+  border-radius: 20px;
+  padding: 14px;
+  background: var(--glass-card-strong, var(--glass-card));
+  backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--glass-stroke);
+  box-shadow: 0 20px 50px rgba(8, 15, 35, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mode-switcher__intro {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  padding: 0 2px;
+}
+
+.mode-switcher__option {
+  width: 100%;
+  text-align: left;
+  border-radius: 15px;
+  padding: 12px;
+  border: 1px solid var(--glass-stroke);
+  background: var(--glass-soft);
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.14s ease;
+}
+
+.mode-switcher__option:active {
+  transform: scale(0.985);
+}
+
+.mode-switcher__option.is-selected {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.mode-switcher__option.is-next.is-selected {
+  background: linear-gradient(135deg, #0a1020, #10203a 58%, #0d354a);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #f1f5f9;
+}
+
+.mode-switcher__opt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mode-switcher__opt-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.mode-switcher__opt-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.84;
+}
+
+.mode-switcher__opt-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.mode-switcher__tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(128, 145, 180, 0.18);
+}
+
+/* Next 品牌徽章 */
+.next-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0e1d34, #102a46);
+  border: 1px solid rgba(56, 189, 248, 0.52);
+  color: #e0f2fe;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+/* Next 英雄卡片 */
+.next-hero {
+  border-radius: 24px;
+  padding: 20px;
+  background: linear-gradient(135deg, #0a1020 0%, #10203a 56%, #0d354a 100%);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #f1f5f9;
+  box-shadow: 0 18px 40px rgba(6, 16, 36, 0.26);
+  position: relative;
+  overflow: hidden;
+}
+
+.next-hero::after {
+  content: '';
+  position: absolute;
+  top: -40px;
+  right: -40px;
+  width: 180px;
+  height: 180px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.22), transparent 70%);
+  pointer-events: none;
+}
+
+.next-hero__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  position: relative;
+  z-index: 1;
+}
+
+.next-hero__eyebrow {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #bae6fd;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.next-hero__title {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #f8fafc;
+}
+
+.next-hero__sub {
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(186, 230, 253, 0.88);
+  margin-top: 6px;
+}
+
+.next-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  position: relative;
+  z-index: 1;
+}
+
+.next-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: none;
+  border-radius: 14px;
+  padding: 11px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  background: linear-gradient(135deg, #38bdf8, #6366f1);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(56, 189, 248, 0.28);
+  transition: transform 0.14s ease, opacity 0.16s ease;
+}
+
+.next-btn-primary:active {
+  transform: scale(0.97);
+}
+
+.next-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.next-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(186, 230, 253, 0.28);
+  color: #e0f2fe;
+}
+
+.next-btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Next 壳层 */
+.next-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+.next-shell__main {
+  flex: 1;
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 18px 16px 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (min-width: 900px) {
+  .next-shell {
+    flex-direction: row;
+  }
+  .next-shell__nav {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    width: 224px;
+    flex-shrink: 0;
+    padding: 20px 14px;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    border-top: none !important;
+    border-right: 1px solid var(--glass-stroke);
+    gap: 6px;
+  }
+  .next-shell__main {
+    padding: 24px 28px 40px;
+  }
+}
+
+.next-shell__nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 400;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  background: var(--glass-card-strong, var(--glass-card));
+  backdrop-filter: blur(22px) saturate(140%);
+  border-top: 1px solid var(--glass-stroke);
+}
+
+.next-nav-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+@media (min-width: 900px) {
+  .next-nav-btn {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 11px 14px;
+    font-size: 14px;
+  }
+}
+
+.next-nav-btn.is-active {
+  color: #0284c7;
+  background: rgba(56, 189, 248, 0.14);
+}
+
+[data-theme='dark'] .next-nav-btn.is-active {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+}
+
+/* Next 网格 & 卡片 */
+.next-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+}
+
+.next-drill-card {
+  text-align: left;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-stroke);
+  background: var(--glass-card);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.14s ease;
+}
+
+.next-drill-card:hover {
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.next-drill-card:active {
+  transform: scale(0.98);
+}
+
+.next-drill-card__title {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.next-drill-card__sub {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.next-sense-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.22);
+  gap: 2px;
+}
+
+.next-sense-bar__seg {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+/* 可点击英文释义词 */
+.next-linked-token {
+  border: none;
+  background: none;
+  padding: 0 1px;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline dotted rgba(56, 189, 248, 0.72);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.next-linked-token:hover {
+  background: rgba(56, 189, 248, 0.16);
+}
+
+/* 热力图 */
+.next-heatmap {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 5px;
+}
+
+.next-heatmap__cell {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.next-heatmap__cell.lvl-1 { background: rgba(56, 189, 248, 0.26); color: var(--text-primary); }
+.next-heatmap__cell.lvl-2 { background: rgba(56, 189, 248, 0.50); color: #0c233a; }
+.next-heatmap__cell.lvl-3 { background: rgba(14, 165, 233, 0.78); color: #fff; }
+.next-heatmap__cell.lvl-4 { background: #6366f1; color: #fff; }
+
+/* 会话页 */
+.next-session {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 14px;
+  max-width: 760px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.next-session__card {
+  border-radius: 22px;
+  padding: 20px;
+  background: var(--glass-card);
+  border: 1px solid var(--glass-stroke);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.next-choice {
+  width: 100%;
+  text-align: left;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-stroke);
+  background: var(--glass-soft);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.next-choice:hover:not(:disabled) {
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.next-choice.is-correct {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.next-choice.is-wrong {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.next-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.16);
+  color: #0284c7;
+}
+
+[data-theme='dark'] .next-badge {
+  color: #38bdf8;
+}
+
+.next-badge--rare {
+  background: rgba(245, 158, 11, 0.18);
+  color: #d97706;
+}
+
+.next-badge--multi {
+  background: rgba(99, 102, 241, 0.18);
+  color: #6366f1;
+}
+
+.next-highlight {
+  background: rgba(56, 189, 248, 0.28);
+  border-radius: 4px;
+  padding: 0 2px;
+  font-weight: 700;
+}

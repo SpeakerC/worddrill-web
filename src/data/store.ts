@@ -564,6 +564,45 @@ export function setKeepMistakesPermanently(v: boolean): void {
   updateSettings({ keepMistakesPermanently: v === true });
 }
 
+export function setAppMode(mode: 'STANDARD' | 'NEXT'): void {
+  updateSettings({ appMode: mode });
+}
+
+export function setNextSelectedBook(book: 'gaokao_3500' | 'cet4'): void {
+  updateSettings({ nextSelectedBook: book });
+}
+
+export function setNextFlashMastery(mastery: 'LEVEL_UP' | 'MASTERED'): void {
+  updateSettings({ nextFlashMastery: mastery });
+}
+
+export function setNextSkipMastered(skip: boolean): void {
+  updateSettings({ nextSkipMastered: skip === true });
+}
+
+export function setNextMeaningCefrLevels(
+  levels: Array<'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2'>,
+): void {
+  const clean = Array.from(new Set(levels)).sort();
+  updateSettings({ nextMeaningCefrLevels: clean });
+}
+
+export function setNextOnboardingDone(done: boolean): void {
+  updateSettings({ nextOnboardingDone: done === true });
+}
+
+export function setNextEnglishUi(enabled: boolean): void {
+  updateSettings({ nextEnglishUi: enabled === true });
+}
+
+export function setNextResponseTimerEnabled(enabled: boolean): void {
+  updateSettings({ nextResponseTimerEnabled: enabled === true });
+}
+
+export function setNextSessionSize(size: number): void {
+  updateSettings({ nextSessionSize: size });
+}
+
 export function setQuotas(newQuota: number, reviewQuota: number, mistakeQuota: number): void {
   updateSettings({ newQuota, reviewQuota, mistakeQuota });
 }
@@ -1321,9 +1360,16 @@ export async function rateWord(wordId: number, rating: ReviewRating): Promise<vo
   await commit(ops);
 }
 
-export async function removeMistake(wordId: number): Promise<void> {
-  if (!state.mistakes.some((m) => m.wordId === wordId)) return;
+export async function removeMistake(wordId: number): Promise<MistakeRow | null> {
+  const prev = state.mistakes.find((m) => m.wordId === wordId) ?? null;
+  if (!prev) return null;
   await commit({ mistakes: { deletes: [wordId] } });
+  return { ...prev };
+}
+
+/** 恢复已移出的错题（对齐 Android rc6 `ReviewRepository.restoreMistake`）。 */
+export async function restoreMistake(row: MistakeRow): Promise<void> {
+  await commit({ mistakes: { puts: [{ ...row }] } });
 }
 
 export async function clearMistakes(bookId: number | null): Promise<void> {

@@ -69,7 +69,7 @@ export function QuizBody({ session, state, item, onEditNote, feedbackRef }: Quiz
   const w = item.word;
   const accentLabel = ACCENT_META[state.accent].label;
   const ipa = wordPhonetic(w, state.accent);
-  const isPhrase = item.mode === 'PHRASE_DISTINCTION';
+  const isPhrase = item.mode === 'PHRASE_DISTINCTION' || item.mode === 'COLLOCATION';
   const isRare = item.mode === 'RARE_MEANING';
   const needsTts = modeNeedsTts(item.mode);
   // 审计 F-01：透题模式（ZH_EN / CONFUSABLE / EX_SPELL 等）答前不显示音标与朗读按钮，答后再显示。
@@ -340,6 +340,24 @@ export function QuizBody({ session, state, item, onEditNote, feedbackRef }: Quiz
               <WordNoteBanner note={w.note} onEdit={() => onEditNote(w)} />
             ) : null}
           </GlassCard>
+
+          {item.collocation ? (
+            <GlassCard padded soft>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand)' }}>
+                  完整搭配 · {item.collocation.en}
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {item.collocation.zh}
+                </span>
+              </div>
+              {item.collocation.tip ? (
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55, margin: 0 }}>
+                  {item.collocation.tip}
+                </p>
+              ) : null}
+            </GlassCard>
+          ) : null}
 
           {item.phraseGroup ? (
             <PhraseFamilyCard

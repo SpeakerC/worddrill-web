@@ -8,18 +8,36 @@ export function WordRow({
   word,
   meta,
   action,
+  onClick,
   showStar = true,
   showKnownBadge = true,
 }: {
   word: Word;
   meta?: ReactNode;
   action?: ReactNode;
+  onClick?: () => void;
   showStar?: boolean;
   showKnownBadge?: boolean;
 }) {
   return (
     <GlassCard className={`sec-word-card${word.blocked ? ' is-blocked' : ''}`}>
-      <div className="sec-word-card__main">
+      <div
+        className="sec-word-card__main"
+        role={onClick ? 'button' : undefined}
+        tabIndex={onClick ? 0 : undefined}
+        style={onClick ? { cursor: 'pointer' } : undefined}
+        onClick={onClick}
+        onKeyDown={
+          onClick
+            ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onClick();
+                }
+              }
+            : undefined
+        }
+      >
         <div className="sec-word-card__title-row">
           <span className="sec-word-card__word">{word.word}</span>
           {showStar && word.starred ? (

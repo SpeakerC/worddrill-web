@@ -17,6 +17,15 @@ import {
   shuffled,
   type PhraseEntry,
   type PhraseGroup,
+  type PhraseFilterCounts,
+  type PhraseProgressRow,
+  type PhraseScope,
+  type PhraseStatusFilter,
+  type CollocationCategory,
+  type CollocationEntry,
+  COLLOCATION_CATEGORIES,
+  collocationCategoryFromCode,
+  isPhraseActiveMistake,
   type QuizItem,
   type RandomFn,
   type RareMeaningEntry,
@@ -25,7 +34,281 @@ import {
 import { normalizeWord } from './confusable';
 import { QuizEngine } from './quizEngine';
 
-export type { PhraseEntry, PhraseGroup, RareMeaningEntry };
+export type { PhraseEntry, PhraseGroup, RareMeaningEntry, CollocationEntry };
+
+export const KIND_COLLOCATION = 'collocation';
+export const KIND_PHRASE_GROUP = 'phrase_group';
+
+const SLUG_SEPARATOR = /[^a-z0-9]+/g;
+
+export function phraseGroupKey(en: string): string {
+  return (
+    'phr_' +
+    en
+      .trim()
+      .toLowerCase()
+      .replace(SLUG_SEPARATOR, '_')
+      .replace(/^_+|_+$/g, '')
+  );
+}
+
+/** 解析 `collocations.json`：校验字段、分类与 ≥3 个不重复干扰项。 */
+export function parseCollocations(json: string): CollocationEntry[] {
+  const parsed: unknown = JSON.parse(json);
+  if (!Array.isArray(parsed)) {
+    throw new TypeError('parseCollocations: expected a JSON array');
+  }
+  const seenIds = new Set<string>();
+  const out: CollocationEntry[] = [];
+  for (const raw of parsed) {
+    if (raw === null || typeof raw !== 'object') continue;
+    const obj = raw as Record<string, unknown>;
+    const id = trimField(obj.id);
+    const catRaw = trimField(obj.cat) || trimField(obj.category);
+    const category = collocationCategoryFromCode(catRaw);
+    const en = trimField(obj.en);
+    const zh = trimField(obj.zh);
+    const blank = trimField(obj.blank);
+    const exEn = trimField(obj.exEn);
+    const exZh = trimField(obj.exZh);
+    const tip = trimField(obj.tip);
+    const rawDistractors = Array.isArray(obj.distractors) ? obj.distractors : [];
+    const distractors = rawDistractors.map((d) => trimField(d)).filter((d) => d.length > 0);
+    const alts = new Set<string>();
+    for (const d of distractors) {
+      if (d.toLowerCase() !== blank.toLowerCase()) alts.add(d.toLowerCase());
+    }
+    if (
+      id &&
+      !seenIds.has(id) &&
+      en &&
+      zh &&
+      blank &&
+      exEn.includes(QuizEngine.BLANK) &&
+      category !== 'ALL' &&
+      alts.size >= QuizEngine.OPTION_COUNT - 1
+    ) {
+      seenIds.add(id);
+      out.push({ id, category, en, zh, blank, distractors, exEn, exZh, tip });
+    }
+  }
+  return out;
+}
+
+interface PhraseCandidate {
+  key: string;
+  entry: PhraseEntry;
+  group: PhraseGroup | null;
+  collocation: CollocationEntry | null;
+  groupIdx: number;
+  itemIdx: number;
+}
+
+function phraseCandidates(
+  collocations: readonly CollocationEntry[],
+  groups: readonly PhraseGroup[],
+  scope: PhraseScope,
+  category: CollocationCategory,
+): PhraseCandidate[] {
+  const out: PhraseCandidate[] = [];
+  const seen = new Set<string>();
+  if (scope !== 'PHRASE_GROUP') {
+    collocations.forEach((c, idx) => {
+      if (category !== 'ALL' && c.category !== category) return;
+      if (seen.has(c.id)) return;
+      seen.add(c.id);
+      out.push({
+        key: c.id,
+        entry: { en: c.en, zh: c.zh, exEn: c.exEn, exZh: c.exZh },
+        group: null,
+        collocation: c,
+        groupIdx: 0,
+        itemIdx: idx,
+      });
+    });
+  }
+  if (scope !== 'COLLOCATION' && (scope === 'PHRASE_GROUP' || category === 'ALL')) {
+    groups.forEach((group, gIdx) => {
+      group.items.forEach((entry, iIdx) => {
+        const key = phraseGroupKey(entry.en);
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ key, entry, group, collocation: null, groupIdx: gIdx, itemIdx: iIdx });
+      });
+    });
+  }
+  return out;
+}
+
+export function computePhraseFilterCounts(
+  collocations: readonly CollocationEntry[],
+  groups: readonly PhraseGroup[],
+  scope: PhraseScope = 'ALL',
+  category: CollocationCategory = 'ALL',
+  progressMap: ReadonlyMap<string, PhraseProgressRow> = new Map(),
+  keepMistakesPermanently = false,
+): PhraseFilterCounts {
+  const basePool = phraseCandidates(collocations, groups, scope, 'ALL');
+  const activePool = phraseCandidates(collocations, groups, scope, category);
+  const byCategory: Record<CollocationCategory, number> = {
+    ALL: basePool.length,
+    VERB: 0,
+    ADJ: 0,
+    PREP: 0,
+    NOUN: 0,
+  };
+  for (const cat of COLLOCATION_CATEGORIES) {
+    if (cat === 'ALL') continue;
+    byCategory[cat] = basePool.filter((c) => c.collocation?.category === cat).length;
+  }
+  return {
+    total: activePool.length,
+    mistakes: activePool.filter((c) => isPhraseActiveMistake(progressMap.get(c.key), keepMistakesPermanently)).length,
+    starred: activePool.filter((c) => progressMap.get(c.key)?.starred === true).length,
+    byCategory,
+  };
+}
+
+export interface PhraseBuildOptions {
+  statusFilter?: PhraseStatusFilter;
+  progressMap?: ReadonlyMap<string, PhraseProgressRow>;
+  keepMistakesPermanently?: boolean;
+  onlyKeys?: ReadonlySet<string> | null;
+  random?: RandomFn;
+}
+
+function collocationAlternatives(entry: CollocationEntry): string[] {
+  const seen = new Set<string>([entry.blank.toLowerCase()]);
+  const out: string[] = [];
+  for (const d of entry.distractors) {
+    const k = d.toLowerCase();
+    if (!d || seen.has(k)) continue;
+    seen.add(k);
+    out.push(d);
+  }
+  return out;
+}
+
+function buildPhraseItemsInternal(
+  pool: PhraseCandidate[],
+  count: number,
+  mode: 'PHRASE_DISTINCTION' | 'COLLOCATION' | 'PHRASE_FLASHCARD',
+  options: PhraseBuildOptions,
+): QuizItem[] {
+  if (pool.length === 0 || count <= 0) return [];
+  const random = options.random ?? Math.random;
+  const statusFilter = options.statusFilter ?? 'ALL';
+  const progressMap = options.progressMap ?? new Map<string, PhraseProgressRow>();
+  const keepForever = options.keepMistakesPermanently ?? false;
+  const onlyKeys = options.onlyKeys ?? null;
+
+  const eligible = pool.filter((candidate) => {
+    const prog = progressMap.get(candidate.key);
+    if (onlyKeys && !onlyKeys.has(candidate.key)) return false;
+    if (statusFilter === 'STARRED') return prog?.starred === true;
+    if (statusFilter === 'MISTAKES') return isPhraseActiveMistake(prog, keepForever);
+    return true;
+  });
+  const mixed = shuffled(eligible, random);
+  const priority: PhraseCandidate[] = [];
+  const rest: PhraseCandidate[] = [];
+  for (const item of mixed) {
+    const p = progressMap.get(item.key);
+    if (!p || (p.correctCount === 0 && p.wrongCount === 0) || isPhraseActiveMistake(p, keepForever)) {
+      priority.push(item);
+    } else {
+      rest.push(item);
+    }
+  }
+  const flashcard = mode === 'PHRASE_FLASHCARD';
+  return [...priority, ...rest].slice(0, count).map((cand, idx) => {
+    const { key, entry, group, collocation, groupIdx, itemIdx } = cand;
+    const blank = collocation?.blank ?? entry.en;
+    const groupOptions =
+      flashcard || !group
+        ? []
+        : shuffled(
+            [
+              entry,
+              ...shuffled(
+                group.items.filter((it) => it.en !== entry.en),
+                random,
+              ).slice(0, QuizEngine.OPTION_COUNT - 1),
+            ],
+            random,
+          );
+    const optionsList =
+      !flashcard && collocation
+        ? shuffled(
+            [blank, ...shuffled(collocationAlternatives(collocation), random).slice(0, QuizEngine.OPTION_COUNT - 1)],
+            random,
+          )
+        : groupOptions.map((it) => it.en);
+    const syntheticId = collocation
+      ? -(20000 + idx)
+      : -(1000 + groupIdx * 10 + itemIdx);
+    const word = createWord({
+      id: syntheticId,
+      bookId: -1,
+      ord: collocation ? idx + 1 : groupIdx * 10 + itemIdx + 1,
+      word: entry.en,
+      pos: collocation ? collocation.category : 'phr.',
+      meaning: entry.zh,
+      starred: false,
+      example: `${entry.exEn.split(QuizEngine.BLANK).join(blank)}${EXAMPLE_SEP}${entry.exZh}`,
+    });
+    return makeQuizItem(
+      word,
+      flashcard ? entry.en : `${entry.exZh}\n${entry.exEn}`,
+      flashcard ? entry.zh : blank,
+      {
+        options: optionsList,
+        correctOption: optionsList.indexOf(blank),
+        mode,
+        longPrompt: !flashcard,
+        optionMeanings: groupOptions.map((it) => it.zh),
+        flashcard,
+        phraseGroup: group,
+        phraseAnswer: group ? entry : null,
+        phraseKey: key,
+        phraseKind: group ? KIND_PHRASE_GROUP : KIND_COLLOCATION,
+        collocation,
+        phraseStarred: progressMap.get(key)?.starred === true,
+      },
+    );
+  });
+}
+
+export function buildCollocationQuizItems(
+  entries: readonly CollocationEntry[],
+  count: number,
+  category: CollocationCategory = 'ALL',
+  options: PhraseBuildOptions = {},
+): QuizItem[] {
+  const valid = entries.filter((e) => collocationAlternatives(e).length >= QuizEngine.OPTION_COUNT - 1);
+  return buildPhraseItemsInternal(
+    phraseCandidates(valid, [], 'COLLOCATION', category),
+    count,
+    'COLLOCATION',
+    options,
+  );
+}
+
+export function buildPhraseFlashcardItems(
+  collocations: readonly CollocationEntry[],
+  groups: readonly PhraseGroup[],
+  count: number,
+  scope: PhraseScope = 'ALL',
+  category: CollocationCategory = 'ALL',
+  options: PhraseBuildOptions = {},
+): QuizItem[] {
+  return buildPhraseItemsInternal(
+    phraseCandidates(collocations, groups, scope, category),
+    count,
+    'PHRASE_FLASHCARD',
+    options,
+  );
+}
 
 /** 保留参数以兼容调用方/测试；rc5 起词组/僻义题不再复用母词 ID。 */
 export type WordsByNorm = ReadonlyMap<string, Word> | Readonly<Record<string, Word | undefined>>;
@@ -245,7 +528,12 @@ export function buildRareMeaningQuizItems(
 export const SpecialPracticeLoader = {
   parsePhraseGroups,
   parseRareMeanings,
+  parseCollocations,
+  phraseGroupKey,
+  computePhraseFilterCounts,
   buildPhraseQuizItems,
+  buildCollocationQuizItems,
+  buildPhraseFlashcardItems,
   buildRareMeaningQuizItems,
   rareWithPos,
   meaningTokens,
