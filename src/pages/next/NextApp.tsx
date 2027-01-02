@@ -9,9 +9,19 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
-import { AppModeDropdownTrigger, NextBrandPill } from '../../components/ModeSwitcher';
+import { AppModeDropdownTrigger, NextBrandIcon, NextBrandPill } from '../../components/ModeSwitcher';
 import { Icon } from '../../components/icons';
-import { GlassCard, Spinner, Switch } from '../../components/ui';
+import {
+  GlassCard,
+  PillBadge,
+  PillChoiceChip,
+  SectionHeader,
+  SettingDivider,
+  SettingRow,
+  Spinner,
+  SubScreenTopBar,
+  Switch,
+} from '../../components/ui';
 import {
   getCachedNextCatalog,
   loadNextCatalog,
@@ -271,8 +281,38 @@ function parseNextHashTab(): NextTab {
   const heatDays = useMemo(() => {
     // 依赖 nextStore.version 确保答题后热力图即时刷新
     void nextStore.version;
-    return computeNextDayCounts(today, 30);
+    return computeNextDayCounts(today, 180);
   }, [nextStore.version, today]);
+
+  const activityStats = useMemo(() => {
+    const todayTotal = heatDays[heatDays.length - 1]?.total ?? 0;
+    let activeDays = 0;
+    let totalCount = 0;
+    for (const d of heatDays) {
+      totalCount += d.total;
+      if (d.total > 0) activeDays += 1;
+    }
+    let streakDays = 0;
+    for (let i = heatDays.length - 1; i >= 0; i -= 1) {
+      if ((heatDays[i]?.total ?? 0) > 0) streakDays += 1;
+      else break;
+    }
+    const cutoff = Date.now() - 7 * 86_400_000;
+    let weekTotal = 0;
+    let weekObjective = 0;
+    let weekCorrect = 0;
+    for (const a of nextStore.attempts) {
+      if (a.timeMs >= cutoff) {
+        weekTotal += 1;
+        if (a.kind !== 'FLASH') {
+          weekObjective += 1;
+          if (a.correct) weekCorrect += 1;
+        }
+      }
+    }
+    const weekAccuracyPercent = weekObjective > 0 ? Math.round((weekCorrect * 100) / weekObjective) : 0;
+    return { todayTotal, activeDays, totalCount, streakDays, weekTotal, weekAccuracyPercent };
+  }, [heatDays, nextStore.attempts]);
 
   const startSession = useCallback(
     (mode: NextPracticeMode, opts?: { onlySenseId?: string; onlySenseIds?: string[] }) => {
@@ -473,12 +513,23 @@ function parseNextHashTab(): NextTab {
   }
 
   const masteredPct = stats.totalSenses > 0 ? (stats.masteredCount / stats.totalSenses) * 100 : 0;
+  const masteredPctInt = Math.floor(masteredPct);
   const learningPct = stats.totalSenses > 0 ? (stats.learningCount / stats.totalSenses) * 100 : 0;
+  const learnedCount = stats.masteredCount + stats.learningCount;
+  const learnedPctInt = stats.totalSenses > 0 ? Math.floor((learnedCount * 100) / stats.totalSenses) : 0;
+  const unseenCount = Math.max(0, stats.totalSenses - learnedCount);
 
   return (
     <div className="next-shell">
-      {/* 导航栏（桌面侧栏 / 移动底栏） */}
+      <div className="next-dock-scrim" aria-hidden="true" />
+      {/* 导航栏（桌面竖向侧栏 / 移动悬浮玻璃底栏，1:1 对齐 Android & 标准模式） */}
       <nav className="next-shell__nav" aria-label={nextText(en, 'Next 导航', 'Next navigation')}>
+        <div className="next-nav-brand" aria-hidden="true">
+          <div className="next-nav-brand__badge">
+            <NextBrandIcon size={22} />
+          </div>
+          <span>NEXT</span>
+        </div>
         {(
           [
             { id: 'PRACTICE', icon: 'navPractice', label: nextText(en, '练习', 'Practice') },
@@ -491,9 +542,12 @@ function parseNextHashTab(): NextTab {
             key={item.id}
             type="button"
             className={`next-nav-btn${tab === item.id ? ' is-active' : ''}`}
-            onClick={() => setTab(item.id)}
+            onClick={() => {
+              setTab(item.id);
+              if (item.id === 'REVIEW') setReviewSub('OVERVIEW');
+            }}
           >
-            <Icon name={item.icon} size={20} aria-hidden />
+            <Icon name={item.icon} size={21} aria-hidden />
             <span>{item.label}</span>
           </button>
         ))}
@@ -501,188 +555,378 @@ function parseNextHashTab(): NextTab {
 
       {/* 主内容 */}
       <main className="next-shell__main">
-        {/* ======================== PRACTICE ======================== */}
+        {/* ======================== PRACTICE（1:1 NextPracticeScreen） ======================== */}
         {tab === 'PRACTICE' ? (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <h1 style={{ fontSize: 22, fontWeight: 800 }}>WordDrill Next</h1>
-                  <NextBrandPill text="EN-EN" />
-                </div>
-                <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  {nextBookLabel(bookId, en)} · {catalog?.words.length ?? 0}{' '}
-                  {nextText(en, '词', 'words')} / {stats.totalSenses}{' '}
-                  {nextText(en, '义项', 'senses')}
-                </p>
-              </div>
+            <header className="next-page-head">
+              <h1 className="next-page-title">
+                <span>WordDrill</span>
+                <NextBrandPill text="NEXT" />
+              </h1>
               <button
                 type="button"
-                className="next-badge"
+                className="next-top-mode-badge"
+                onClick={() => {
+                  window.location.hash = '#/mine';
+                  setAppMode('STANDARD');
+                }}
+                title={nextText(en, '切回标准模式', 'Switch back to Standard mode')}
+              >
+                <NextBrandIcon size={13} />
+                <span>{nextText(en, '切回标准', 'Standard')}</span>
+              </button>
+            </header>
+
+            <div className="next-chip-strip next-chip-strip--wrap" role="group" aria-label={nextText(en, '选择词库', 'Select book')}>
+              {NEXT_BOOK_IDS.map((id) => {
+                const selected = bookId === id;
+                const suffix = selected && catalog ? ` · ${catalog.words.length}` : '';
+                return (
+                  <PillChoiceChip
+                    key={id}
+                    selected={selected}
+                    label={`${nextBookLabel(id, en)}${suffix}`}
+                    onClick={() => setNextSelectedBook(id)}
+                  />
+                );
+              })}
+              <button
+                type="button"
+                className={`next-cefr-trigger${settings.nextMeaningCefrLevels.length > 0 ? ' is-active' : ''}`}
                 onClick={() => setCefrSheetOpen(true)}
               >
-                {settings.nextMeaningCefrLevels.length > 0
-                  ? `CEFR: ${settings.nextMeaningCefrLevels.join('·')}`
-                  : nextText(en, 'CEFR: 全部', 'CEFR: All')}
+                <Icon name="filter" size={14} aria-hidden />
+                <span>
+                  {settings.nextMeaningCefrLevels.length > 0
+                    ? `CEFR · ${settings.nextMeaningCefrLevels.join('/')}`
+                    : nextText(en, 'CEFR 全部', 'CEFR All')}
+                </span>
               </button>
             </div>
 
-            <div className="next-hero">
-              <div className="next-hero__row">
-                <div>
-                  <div className="next-hero__eyebrow">{nextText(en, '今日推荐', 'Today')}</div>
-                  <div className="next-hero__title">
-                    {stats.dueCount} {nextText(en, '待复习', 'due')} · {stats.newCount}{' '}
-                    {nextText(en, '新义项', 'new')}
-                  </div>
-                  <p className="next-hero__sub">
-                    {stats.nextDueDay
-                      ? nextText(en, `下次到期：${stats.nextDueDay}`, `Next due: ${stats.nextDueDay}`)
-                      : nextText(en, '开始一轮英英沉浸学习吧', 'Start an immersive EN-EN session')}
-                  </p>
-                </div>
+            <section className="next-hero">
+              <div className="next-hero__top">
+                <span className="next-hero__label">{nextText(en, '词义进度', 'Sense Progress')}</span>
+                <span className="next-hero__pct-pill">
+                  {nextText(en, `已掌握 ${masteredPctInt}%`, `${masteredPctInt}% Mastered`)}
+                </span>
               </div>
 
-              <div className="next-sense-bar" style={{ marginTop: 14 }}>
-                <div className="next-sense-bar__seg" style={{ width: `${masteredPct}%`, background: '#10b981' }} />
-                <div className="next-sense-bar__seg" style={{ width: `${learningPct}%`, background: '#38bdf8' }} />
-              </div>
-              <div style={{ fontSize: 11.5, color: 'rgba(186,230,253,0.8)', marginTop: 6 }}>
-                {nextText(en, `已掌握 L7：${stats.masteredCount}`, `Mastered L7: ${stats.masteredCount}`)} ·{' '}
-                {nextText(en, `学习中：${stats.learningCount}`, `Learning: ${stats.learningCount}`)} ·{' '}
-                {nextText(en, `错题：${stats.mistakeCount}`, `Mistakes: ${stats.mistakeCount}`)}
-              </div>
-
-              <div className="next-hero__actions">
-                <button
-                  type="button"
-                  className="next-btn-primary"
-                  onClick={() => startSession('TODAY')}
-                >
+              <div className="next-hero__metric">
+                <span className="next-hero__num">{learnedCount}</span>
+                <span className="next-hero__of">
                   {nextText(
                     en,
-                    `开始今日学习 (${settings.nextSessionSize})`,
-                    `Start Today (${settings.nextSessionSize})`,
+                    `/ ${stats.totalSenses} 义项已学 (${learnedPctInt}%)`,
+                    `/ ${stats.totalSenses} senses learned (${learnedPctInt}%)`,
                   )}
-                </button>
-                <button
-                  type="button"
-                  className="next-btn-ghost"
-                  disabled={stats.dueCount === 0}
-                  onClick={() => startSession('DUE')}
-                >
-                  {nextText(en, `仅复习 (${stats.dueCount})`, `Review Due (${stats.dueCount})`)}
-                </button>
+                </span>
+              </div>
+
+              <div className="next-sense-bar" aria-hidden="true">
+                <div className="next-sense-bar__seg" style={{ width: `${masteredPct}%`, background: '#16a374' }} />
+                <div className="next-sense-bar__seg" style={{ width: `${learningPct}%`, background: '#38bdf8' }} />
+              </div>
+
+              <div className="next-hero__legend">
+                <span className="next-legend-item">
+                  <span className="next-legend-dot" style={{ background: '#16a374' }} />
+                  {nextText(en, `已掌握 ${stats.masteredCount}`, `Mastered ${stats.masteredCount}`)}
+                </span>
+                <span className="next-legend-item">
+                  <span className="next-legend-dot" style={{ background: '#38bdf8' }} />
+                  {nextText(en, `学习中 ${stats.learningCount}`, `Learning ${stats.learningCount}`)}
+                </span>
+                <span className="next-legend-item">
+                  <span className="next-legend-dot" style={{ background: 'rgba(255,255,255,0.38)' }} />
+                  {nextText(en, `未学习 ${unseenCount}`, `Unseen ${unseenCount}`)}
+                </span>
+              </div>
+
+              <div className="next-hero__divider" />
+
+              <div className="next-hero__foot">
+                <div className="next-hero__stats">
+                  <span>{nextText(en, `今日已练 ${activityStats.todayTotal}`, `Today ${activityStats.todayTotal}`)}</span>
+                  <span>{nextText(en, `待复习 ${stats.dueCount}`, `Due ${stats.dueCount}`)}</span>
+                  <span>{nextText(en, `错题 ${stats.mistakeCount}`, `Mistakes ${stats.mistakeCount}`)}</span>
+                </div>
+                <div className="next-hero__actions">
+                  <button
+                    type="button"
+                    className="next-btn-cyan"
+                    onClick={() => startSession('TODAY')}
+                  >
+                    {nextText(
+                      en,
+                      `开始今日学习 (${settings.nextSessionSize})`,
+                      `Start Today (${settings.nextSessionSize})`,
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="next-btn-ghost"
+                    disabled={stats.dueCount === 0}
+                    onClick={() => startSession('DUE')}
+                  >
+                    {nextText(en, `仅复习 (${stats.dueCount})`, `Due (${stats.dueCount})`)}
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <div className="next-size-row">
+              <span className="next-size-row__label">{nextText(en, '每次题数', 'Session Size')}</span>
+              <div className="next-size-row__chips">
+                {NEXT_SESSION_SIZE_OPTIONS.map((sz) => (
+                  <PillChoiceChip
+                    key={sz}
+                    selected={settings.nextSessionSize === sz}
+                    label={nextText(en, `${sz}题`, `${sz}`)}
+                    onClick={() => setNextSessionSize(sz)}
+                  />
+                ))}
               </div>
             </div>
 
-            {/* 单次题量快捷选择 */}
-            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-              <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginRight: 4 }}>
-                {nextText(en, '单次题量：', 'Session size:')}
-              </span>
-              {NEXT_SESSION_SIZE_OPTIONS.map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  className={`practice-group-chip${settings.nextSessionSize === sz ? ' is-selected' : ''}`}
-                  onClick={() => setNextSessionSize(sz)}
-                >
-                  {sz}
-                </button>
-              ))}
-            </div>
+            <h2 className="next-section-title">{nextText(en, '专项练习', 'Focused Drills')}</h2>
 
             <div className="next-grid">
               {(
                 [
-                  { mode: 'SPECIAL_FLASH', sub: nextText(en, '英英释义翻转卡片', 'Flip cards with EN defs') },
-                  { mode: 'SPECIAL_MEANING', sub: nextText(en, '语境例句 · 多义项区分', 'Context-driven EN meaning') },
-                  { mode: 'SPECIAL_LISTEN_MEANING', sub: nextText(en, '听发音选英文释义', 'Hear word → pick EN def') },
-                  { mode: 'SPECIAL_LISTEN_WORD', sub: nextText(en, '看英英释义听音选词', 'EN def + audio → word') },
-                  { mode: 'SPECIAL_CLOZE_CHOICE', sub: nextText(en, '例句挖空 · 同词形干扰', 'Inflection-matched cloze') },
-                  { mode: 'SPECIAL_CLOZE_SPELL', sub: nextText(en, '根据语境完整拼写', 'Type word in context') },
-                  { mode: 'SPECIAL_PHRASE', sub: nextText(en, '高频短语英英辨析', 'Phrase EN-EN quiz') },
-                  { mode: 'MISTAKES', sub: nextText(en, `当前错题 ${stats.mistakeCount} 条`, `${stats.mistakeCount} active mistakes`) },
+                  {
+                    mode: 'SPECIAL_FLASH',
+                    icon: 'flashcard',
+                    tone: 'brand',
+                    sub: nextText(en, '点击翻面 · 查看释义与多义', 'Tap to flip · view all senses'),
+                  },
+                  {
+                    mode: 'SPECIAL_MEANING',
+                    icon: 'translate',
+                    tone: 'cyan',
+                    sub: nextText(en, '例句语境 · 四选一英英辨析', 'Context sentence · 4-way EN quiz'),
+                  },
+                  {
+                    mode: 'SPECIAL_LISTEN_MEANING',
+                    icon: 'volumeUp',
+                    tone: 'mint',
+                    sub: nextText(en, '听英文发音 · 选英文释义', 'Hear word · pick EN meaning'),
+                  },
+                  {
+                    mode: 'SPECIAL_LISTEN_WORD',
+                    icon: 'graphicEq',
+                    tone: 'warn',
+                    sub: nextText(en, '听英文释义 · 选对应单词', 'Hear meaning · pick word'),
+                  },
+                  {
+                    mode: 'SPECIAL_CLOZE_CHOICE',
+                    icon: 'note',
+                    tone: 'brand',
+                    sub: nextText(en, '语境挖空 · 词形匹配四选一', 'Fill blank · 4-way word quiz'),
+                  },
+                  {
+                    mode: 'SPECIAL_CLOZE_SPELL',
+                    icon: 'description',
+                    tone: 'cyan',
+                    sub: nextText(en, '语境挖空 · 拼写实际词形', 'Fill blank · spell exact form'),
+                  },
                 ] as const
               ).map((d) => (
                 <button
                   key={d.mode}
                   type="button"
                   className="next-drill-card"
-                  disabled={d.mode === 'MISTAKES' && stats.mistakeCount === 0}
-                  style={{ opacity: d.mode === 'MISTAKES' && stats.mistakeCount === 0 ? 0.5 : 1 }}
                   onClick={() => startSession(d.mode)}
                 >
-                  <span className="next-drill-card__title">{nextModeLabel(d.mode, en)}</span>
-                  <span className="next-drill-card__sub">{d.sub}</span>
+                  <div className="next-drill-card__top">
+                    <span className={`next-icon-tile next-icon-tile--${d.tone}`} aria-hidden="true">
+                      <Icon name={d.icon} size={20} aria-hidden />
+                    </span>
+                  </div>
+                  <div>
+                    <div className="next-drill-card__title">{nextModeLabel(d.mode, en)}</div>
+                    <div className="next-drill-card__sub">{d.sub}</div>
+                  </div>
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              className="next-feature-row"
+              onClick={() => startSession('SPECIAL_PHRASE')}
+            >
+              <div className="next-feature-row__left">
+                <span className="next-icon-tile next-icon-tile--mint" aria-hidden="true">
+                  <Icon name="sparkle" size={20} aria-hidden />
+                </span>
+                <div>
+                  <div className="next-feature-row__title">{nextText(en, '短语专项', 'Phrases Drill')}</div>
+                  <div className="next-feature-row__sub">
+                    {nextText(en, '语块搭配 · 例句与英英释义辨析', 'Chunks & idioms · EN meaning quiz')}
+                  </div>
+                </div>
+              </div>
+              <Icon name="chevronRight" size={18} style={{ color: 'var(--text-hint)' }} aria-hidden />
+            </button>
+
+            <button
+              type="button"
+              className="next-feature-row"
+              onClick={() => {
+                setReviewSub('OVERVIEW');
+                setTab('REVIEW');
+              }}
+            >
+              <div>
+                <div className="next-feature-row__title">{nextText(en, '近 7 天学习概况', '7-Day Overview')}</div>
+                <div className="next-feature-row__sub">
+                  {nextText(
+                    en,
+                    `共练 ${activityStats.weekTotal} 次 · 客观题正确率 ${activityStats.weekAccuracyPercent}% · 学习中 ${stats.learningCount} 义项`,
+                    `${activityStats.weekTotal} drills · ${activityStats.weekAccuracyPercent}% accuracy · ${stats.learningCount} learning`,
+                  )}
+                </div>
+              </div>
+              <Icon name="chevronRight" size={18} style={{ color: 'var(--text-hint)' }} aria-hidden />
+            </button>
           </>
         ) : null}
 
-        {/* ======================== REVIEW ======================== */}
+        {/* ======================== REVIEW（1:1 NextReviewScreen） ======================== */}
         {tab === 'REVIEW' ? (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-              <h1 style={{ fontSize: 22, fontWeight: 800 }}>
-                {nextText(en, 'Next 复习中心', 'Next Review')}
-              </h1>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {(
-                  [
-                    { id: 'OVERVIEW', label: nextText(en, '总览', 'Overview') },
-                    { id: 'LEARNED', label: `${nextText(en, '已学', 'Learned')} ${stats.learningCount + stats.masteredCount}` },
-                    { id: 'MISTAKES', label: `${nextText(en, '错题', 'Mistakes')} ${mistakeSenses.length}` },
-                    { id: 'FAVORITES', label: `${nextText(en, '收藏', 'Favorites')} ${favoriteWords.length}` },
-                    { id: 'HISTORY', label: nextText(en, '记录', 'History') },
-                  ] as const
-                ).map((s) => (
+          reviewSub === 'OVERVIEW' ? (
+            <>
+              <header className="next-page-head">
+                <h1 className="next-page-title">{nextText(en, '复习 · Next', 'Review · Next')}</h1>
+                <PillBadge tone="glass" icon="book">
+                  {nextBookLabel(bookId, en)}
+                </PillBadge>
+              </header>
+
+              <section className="next-hero">
+                <div className="next-hero__eyebrow">{nextText(en, '到期义项复习', 'Due Sense Review')}</div>
+                <div className="next-hero__row" style={{ alignItems: 'center' }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="next-hero__title">
+                      {nextText(en, `${stats.dueCount} 项待复习`, `${stats.dueCount} due`)}
+                    </div>
+                    <p className="next-hero__sub">
+                      {stats.dueCount > 0
+                        ? nextText(en, '按到期先后安排，同日答错降一级', 'Ordered by due date · wrong drops 1 level')
+                        : stats.nextDueDay
+                          ? nextText(en, `全部复习完成 · 下次到期 ${stats.nextDueDay}`, `All caught up · next due ${stats.nextDueDay}`)
+                          : nextText(en, '完成练习后将自动安排 0–7 级复习', 'Complete drills to schedule 0–7 spaced review')}
+                    </p>
+                  </div>
                   <button
-                    key={s.id}
                     type="button"
-                    className={`practice-group-chip${reviewSub === s.id ? ' is-selected' : ''}`}
-                    onClick={() => setReviewSub(s.id)}
+                    className="next-btn-cyan"
+                    disabled={stats.dueCount === 0}
+                    onClick={() => startSession('DUE')}
                   >
-                    {s.label}
+                    {nextText(en, '开始复习', 'Review')}
                   </button>
-                ))}
-              </div>
-            </div>
+                </div>
+              </section>
 
-            {reviewSub === 'OVERVIEW' ? (
-              <>
-                <GlassCard padded>
-                  <div style={{ fontSize: 14.5, fontWeight: 700, marginBottom: 12 }}>
-                    {nextText(en, '义项掌握等级分布 (L0–L7)', 'Sense Mastery Distribution (L0–L7)')}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-                    {stats.levelBuckets.map((count, lv) => (
-                      <div
-                        key={lv}
-                        style={{
-                          padding: '10px',
-                          borderRadius: 12,
-                          background: 'var(--glass-soft)',
-                          textAlign: 'center',
-                        }}
-                      >
-                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', fontWeight: 700 }}>
-                          {lv === 7 ? 'L7 ✓' : `L${lv}`}
-                        </div>
-                        <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>{count}</div>
-                      </div>
-                    ))}
-                  </div>
+              <GlassCard padded>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                  <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {nextText(en, '掌握等级分布（0–7 级）', 'Mastery Levels (L0–L7)')}
+                  </span>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mint)' }}>
+                    {nextText(en, `7 级已掌握 ${stats.masteredCount}`, `Mastered (L7) ${stats.masteredCount}`)}
+                  </span>
+                </div>
+                <div className="next-levels-grid">
+                  {stats.levelBuckets.map((count, lv) => (
+                    <div
+                      key={lv}
+                      className={`next-level-tile${lv === NextScheduler.masteredLevel ? ' is-mastered' : ''}`}
+                    >
+                      <div className="next-level-tile__num">{count}</div>
+                      <div className="next-level-tile__lv">L{lv}</div>
+                    </div>
+                  ))}
+                </div>
+              </GlassCard>
+
+              <div>
+                <SectionHeader title={nextText(en, '复习与词库', 'Review & Lists')} />
+                <GlassCard className="next-setting-list">
+                  <SettingRow
+                    icon="errorOutline"
+                    tone="wrong"
+                    title={nextText(en, '错题本', 'Mistakes')}
+                    subtitle={
+                      settings.keepMistakesPermanently
+                        ? nextText(en, '重练、手动移除与清空（永久保留）', 'Retry, remove & clear (permanent)')
+                        : nextText(en, '重练、手动移除与清空', 'Retry, remove & clear')
+                    }
+                    trailingText={nextText(en, `${mistakeSenses.length} 项`, `${mistakeSenses.length}`)}
+                    trailingBadge
+                    trailingBadgeTone="wrong"
+                    showChevron
+                    onClick={() => setReviewSub('MISTAKES')}
+                  />
+                  <SettingDivider />
+                  <SettingRow
+                    icon="history"
+                    tone="brand"
+                    title={nextText(en, '已学过', 'Learned')}
+                    subtitle={nextText(en, '0–7 级分层与进度回看', 'Review L0–L7 mastery tiers')}
+                    trailingText={nextText(en, `${learnedCount} 项`, `${learnedCount}`)}
+                    showChevron
+                    onClick={() => setReviewSub('LEARNED')}
+                  />
+                  <SettingDivider />
+                  <SettingRow
+                    icon="starFilled"
+                    tone="star"
+                    title={nextText(en, '星标词汇', 'Starred')}
+                    subtitle={nextText(en, '重点收藏的单词', 'Your bookmarked words')}
+                    trailingText={nextText(en, `${favoriteWords.length} 词`, `${favoriteWords.length}`)}
+                    trailingBadge
+                    trailingBadgeTone="warm"
+                    showChevron
+                    onClick={() => setReviewSub('FAVORITES')}
+                  />
+                  <SettingDivider />
+                  <SettingRow
+                    icon="schedule"
+                    tone="cyan"
+                    title={nextText(en, '最近作答', 'Recent History')}
+                    subtitle={nextText(en, '查看近期练习记录与耗时', 'Inspect recent drills and timing')}
+                    trailingText={`${recentAttempts.length}`}
+                    showChevron
+                    onClick={() => setReviewSub('HISTORY')}
+                  />
                 </GlassCard>
+              </div>
 
+              <div>
+                <SectionHeader title={nextText(en, '近半年打卡热力图', '6-Month Activity Heatmap')} />
                 <GlassCard padded>
-                  <div style={{ fontSize: 14.5, fontWeight: 700, marginBottom: 10 }}>
-                    {nextText(en, '近 30 天学习热力图', '30-Day Activity Heatmap')}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                      {nextText(
+                        en,
+                        `活跃 ${activityStats.activeDays} 天 · 连续 ${activityStats.streakDays} 天 · 共 ${activityStats.totalCount} 项`,
+                        `${activityStats.activeDays} active · ${activityStats.streakDays}d streak · ${activityStats.totalCount} drills`,
+                      )}
+                    </span>
+                    <div className="next-gh-legend">
+                      <span>{nextText(en, '少', 'Less')}</span>
+                      <span className="next-gh-cell" />
+                      <span className="next-gh-cell lvl-1" />
+                      <span className="next-gh-cell lvl-2" />
+                      <span className="next-gh-cell lvl-3" />
+                      <span>{nextText(en, '多', 'More')}</span>
+                    </div>
                   </div>
-                  <div className="next-gh-heatmap-wrap">
-                    <div className="next-gh-heatmap" role="img" aria-label={nextText(en, '近 30 天学习热力图', '30-day activity heatmap')}>
+                  <div className="next-gh-heatmap-wrap" style={{ overflowX: 'auto' }}>
+                    <div className="next-gh-heatmap" role="img" aria-label={nextText(en, '近半年学习热力图', '6-month activity heatmap')}>
                       {heatDays.map((d) => {
                         const lvl =
                           d.total === 0 ? 0 : d.total < 10 ? 1 : d.total < 30 ? 2 : 3;
@@ -695,105 +939,133 @@ function parseNextHashTab(): NextTab {
                         );
                       })}
                     </div>
-                    <div className="next-gh-legend">
-                      <span>{nextText(en, '少', 'Less')}</span>
-                      <span className="next-gh-cell" />
-                      <span className="next-gh-cell lvl-1" />
-                      <span className="next-gh-cell lvl-2" />
-                      <span className="next-gh-cell lvl-3" />
-                      <span>{nextText(en, '多', 'More')}</span>
-                    </div>
                   </div>
                 </GlassCard>
-              </>
-            ) : null}
+              </div>
+            </>
+          ) : (
+            <>
+              <SubScreenTopBar
+                title={
+                  reviewSub === 'LEARNED'
+                    ? nextText(en, '已学过', 'Learned')
+                    : reviewSub === 'MISTAKES'
+                      ? nextText(en, '错题本', 'Mistakes')
+                      : reviewSub === 'FAVORITES'
+                        ? nextText(en, '星标词汇', 'Starred')
+                        : nextText(en, '最近作答', 'History')
+                }
+                subtitle={nextBookLabel(bookId, en)}
+                onBack={() => setReviewSub('OVERVIEW')}
+              />
 
-            {reviewSub === 'LEARNED' ? (
-              <>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {(
-                    [
-                      { id: 'ALL', label: nextText(en, '全部', 'All') },
-                      { id: 'LEARNING', label: nextText(en, '学习中', 'Learning') },
-                      { id: 'MASTERED', label: nextText(en, '已掌握 L7', 'Mastered L7') },
-                      { id: 'MISTAKES', label: nextText(en, '错题', 'Mistakes') },
-                    ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      className={`practice-group-chip${learnedFilter === f.id ? ' is-selected' : ''}`}
-                      onClick={() => setLearnedFilter(f.id)}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-                {learnedSenses.length === 0 ? (
-                  <GlassCard padded style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-                    {nextText(en, '当前筛选下暂无已学义项', 'No matching learned senses yet')}
-                  </GlassCard>
-                ) : (
-                  learnedSenses.slice(0, 120).map(({ sense: s, prog }) => {
-                    const w = catalog?.wordsById.get(s.wordId) ?? null;
-                    return (
-                      <GlassCard
-                        key={s.id}
-                        padded
-                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, cursor: 'pointer' }}
-                        onClick={() => w && setDetailWord(w)}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 15, fontWeight: 700 }}>
-                            {s.word} <span className="next-badge">{s.partOfSpeech}</span>
+              {reviewSub === 'LEARNED' ? (
+                <>
+                  <div className="next-chip-strip">
+                    {(
+                      [
+                        { id: 'ALL', label: nextText(en, '全部', 'All') },
+                        { id: 'LEARNING', label: nextText(en, '学习中', 'Learning') },
+                        { id: 'MASTERED', label: nextText(en, '已掌握 L7', 'Mastered L7') },
+                        { id: 'MISTAKES', label: nextText(en, '错题', 'Mistakes') },
+                      ] as const
+                    ).map((f) => (
+                      <PillChoiceChip
+                        key={f.id}
+                        selected={learnedFilter === f.id}
+                        label={f.label}
+                        onClick={() => setLearnedFilter(f.id)}
+                      />
+                    ))}
+                  </div>
+                  {learnedSenses.length === 0 ? (
+                    <GlassCard padded style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+                      {nextText(en, '当前筛选下暂无已学义项', 'No matching learned senses yet')}
+                    </GlassCard>
+                  ) : (
+                    learnedSenses.slice(0, 120).map(({ sense: s, prog }) => {
+                      const w = catalog?.wordsById.get(s.wordId) ?? null;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          className="next-word-row"
+                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                          onClick={() => w && setDetailWord(w)}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span>{s.word}</span>
+                              {s.partOfSpeech ? <span className="next-badge">{s.partOfSpeech}</span> : null}
+                            </div>
+                            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                              {s.definitionZh}
+                            </div>
                           </div>
-                          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                            {s.definitionZh}
-                          </div>
-                        </div>
-                        <span className={`next-badge${prog.level >= 7 ? '' : ' next-badge--multi'}`}>
-                          {prog.level >= 7 ? 'L7 ✓' : `L${prog.level}`}
-                        </span>
-                      </GlassCard>
-                    );
-                  })
-                )}
-              </>
-            ) : null}
+                          <span className={`next-badge${prog.level >= 7 ? '' : ' next-badge--multi'}`}>
+                            {prog.level >= 7 ? 'L7 ✓' : `L${prog.level}`}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </>
+              ) : null}
 
-            {reviewSub === 'MISTAKES' ? (
-              <>
-                {undoMistake ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 14px',
-                      borderRadius: 12,
-                      background: 'var(--glass-card)',
-                      border: '1px solid #38bdf8',
-                    }}
-                  >
-                    <span>
-                      {nextText(en, `已移出「${undoMistake.label}」`, `Removed "${undoMistake.label}"`)}
-                    </span>
-                    <button
-                      type="button"
-                      className="sub-action"
-                      onClick={() => {
-                        const target = undoMistake.prev;
-                        setUndoMistake(null);
-                        void restoreNextMistake(target);
+              {reviewSub === 'MISTAKES' ? (
+                <>
+                  {undoMistake ? (
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 14px',
+                        borderRadius: 14,
+                        background: 'var(--glass-card)',
+                        border: '1px solid #38bdf8',
                       }}
                     >
-                      {nextText(en, '撤销', 'Undo')}
-                    </button>
+                      <span>
+                        {nextText(en, `已移出「${undoMistake.label}」`, `Removed "${undoMistake.label}"`)}
+                      </span>
+                      <button
+                        type="button"
+                        className="sub-action"
+                        onClick={() => {
+                          const target = undoMistake.prev;
+                          setUndoMistake(null);
+                          void restoreNextMistake(target);
+                        }}
+                      >
+                        {nextText(en, '撤销', 'Undo')}
+                      </button>
+                    </div>
+                  ) : null}
+                  <div className="next-search-box">
+                    <span className="next-search-box__icon" aria-hidden="true">
+                      <Icon name="search" size={18} aria-hidden />
+                    </span>
+                    <input
+                      type="search"
+                      className="next-search-box__input"
+                      value={mistakeQuery}
+                      onChange={(e) => setMistakeQuery(e.target.value)}
+                      placeholder={nextText(en, '筛选错题单词或释义…', 'Filter mistakes…')}
+                    />
+                    {mistakeQuery ? (
+                      <button
+                        type="button"
+                        className="next-search-box__clear"
+                        onClick={() => setMistakeQuery('')}
+                        aria-label={nextText(en, '清除', 'Clear')}
+                      >
+                        <Icon name="close" size={16} aria-hidden />
+                      </button>
+                    ) : null}
                   </div>
-                ) : null}
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
                   {mistakeSenses.length > 0 ? (
-                    <>
+                    <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
                       <button
                         type="button"
                         className="sub-action"
@@ -807,221 +1079,234 @@ function parseNextHashTab(): NextTab {
                       </button>
                       <button
                         type="button"
-                        className="next-btn-primary"
+                        className="next-btn-cyan"
                         onClick={() => startSession('MISTAKES')}
                       >
                         {nextText(en, '练习错题', 'Practice Mistakes')}
                       </button>
-                    </>
+                    </div>
                   ) : null}
-                </div>
-                <input
-                  type="search"
-                  value={mistakeQuery}
-                  onChange={(e) => setMistakeQuery(e.target.value)}
-                  placeholder={nextText(en, '筛选错题单词或释义…', 'Filter mistakes…')}
-                  style={{
-                    width: '100%',
-                    padding: '10px 13px',
-                    borderRadius: 12,
-                    border: '1px solid var(--glass-stroke)',
-                    background: 'var(--glass-card)',
-                    color: 'var(--text-primary)',
-                    fontSize: 13.5,
-                  }}
-                />
-                {filteredMistakeSenses.length === 0 ? (
+                  {filteredMistakeSenses.length === 0 ? (
+                    <GlassCard padded style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+                      {nextText(en, '暂无错题，保持下去！', 'No active mistakes!')}
+                    </GlassCard>
+                  ) : (
+                    filteredMistakeSenses.map((s) => {
+                      const prog = nextStore.progress.get(s.id);
+                      const w = catalog?.wordsById.get(s.wordId) ?? null;
+                      return (
+                        <div
+                          key={s.id}
+                          className="next-word-row"
+                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }} onClick={() => w && setDetailWord(w)}>
+                            <div style={{ fontSize: 15, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span>{s.word}</span>
+                              {s.partOfSpeech ? <span className="next-badge">{s.partOfSpeech}</span> : null}
+                            </div>
+                            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                              {s.definitionZh} · L{prog?.level ?? 0} ·{' '}
+                              {nextText(en, `连对 ${prog?.streak ?? 0}`, `Streak ${prog?.streak ?? 0}`)}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="sub-action"
+                            onClick={() => void handleRemoveMistake(s.id, s.word)}
+                          >
+                            {nextText(en, '移出', 'Remove')}
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </>
+              ) : null}
+
+              {reviewSub === 'FAVORITES' ? (
+                favoriteWords.length === 0 ? (
                   <GlassCard padded style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-                    {nextText(en, '暂无错题，保持下去！', 'No active mistakes!')}
+                    {nextText(en, '暂无收藏单词', 'No favorited words yet')}
                   </GlassCard>
                 ) : (
-                  filteredMistakeSenses.map((s) => {
-                    const prog = nextStore.progress.get(s.id);
-                    const w = catalog?.wordsById.get(s.wordId) ?? null;
-                    return (
-                      <GlassCard
-                        key={s.id}
-                        padded
-                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
-                      >
-                        <div style={{ cursor: 'pointer' }} onClick={() => w && setDetailWord(w)}>
-                          <div style={{ fontSize: 15, fontWeight: 700 }}>
-                            {s.word} <span className="next-badge">{s.partOfSpeech}</span>
-                          </div>
-                          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                            {s.definitionZh} · L{prog?.level ?? 0} ·{' '}
-                            {nextText(en, `连对 ${prog?.streak ?? 0}`, `Streak ${prog?.streak ?? 0}`)}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="sub-action"
-                          onClick={() => void handleRemoveMistake(s.id, s.word)}
-                        >
-                          {nextText(en, '移出', 'Remove')}
-                        </button>
-                      </GlassCard>
-                    );
-                  })
-                )}
-              </>
-            ) : null}
-
-            {reviewSub === 'FAVORITES' ? (
-              favoriteWords.length === 0 ? (
-                <GlassCard padded style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-                  {nextText(en, '暂无收藏单词', 'No favorited words yet')}
-                </GlassCard>
-              ) : (
-                favoriteWords.map((w) => (
-                  <GlassCard
-                    key={w.id}
-                    padded
-                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
-                    onClick={() => setDetailWord(w)}
-                  >
-                    <div>
-                      <div style={{ fontSize: 15, fontWeight: 700 }}>{w.word}</div>
-                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                        {w.senses[0]?.definitionZh}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="sub-action"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void toggleNextFavorite(w.id);
-                      }}
-                    >
-                      {nextText(en, '取消收藏', 'Unstar')}
-                    </button>
-                  </GlassCard>
-                ))
-              )
-            ) : null}
-
-            {reviewSub === 'HISTORY' ? (
-              recentAttempts.length === 0 ? (
-                <GlassCard padded style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-                  {nextText(en, '暂无学习记录', 'No attempts yet')}
-                </GlassCard>
-              ) : (
-                recentAttempts.map((a) => {
-                  const s = catalog?.sensesById.get(a.senseId) ?? secondaryCatalog?.sensesById.get(a.senseId);
-                  return (
-                    <GlassCard
-                      key={a.id}
-                      padded
+                  favoriteWords.map((w) => (
+                    <div
+                      key={w.id}
+                      className="next-word-row"
                       style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                      onClick={() => setDetailWord(w)}
                     >
                       <div>
-                        <div style={{ fontSize: 14, fontWeight: 700 }}>
-                          {s?.word ?? a.senseId}{' '}
-                          <span className="next-badge">{nextKindLabel(a.kind, en)}</span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                          {a.day} · {(a.elapsedMs / 1000).toFixed(1)}s
+                        <div style={{ fontSize: 15, fontWeight: 700 }}>{w.word}</div>
+                        <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {w.senses[0]?.definitionZh}
                         </div>
                       </div>
-                      <span
-                        style={{
-                          fontSize: 12.5,
-                          fontWeight: 700,
-                          color: a.correct ? '#10b981' : '#ef4444',
+                      <button
+                        type="button"
+                        className="sub-action"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void toggleNextFavorite(w.id);
                         }}
                       >
-                        {a.correct ? nextText(en, '正确', 'OK') : nextText(en, '错', 'Miss')}
-                      </span>
-                    </GlassCard>
-                  );
-                })
-              )
-            ) : null}
-          </>
+                        {nextText(en, '取消收藏', 'Unstar')}
+                      </button>
+                    </div>
+                  ))
+                )
+              ) : null}
+
+              {reviewSub === 'HISTORY' ? (
+                recentAttempts.length === 0 ? (
+                  <GlassCard padded style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+                    {nextText(en, '暂无学习记录', 'No attempts yet')}
+                  </GlassCard>
+                ) : (
+                  recentAttempts.map((a) => {
+                    const s = catalog?.sensesById.get(a.senseId) ?? secondaryCatalog?.sensesById.get(a.senseId);
+                    return (
+                      <div
+                        key={a.id}
+                        className="next-word-row"
+                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}
+                      >
+                        <div>
+                          <div style={{ fontSize: 14.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span>{s?.word ?? a.senseId}</span>
+                            <span className="next-badge">{nextKindLabel(a.kind, en)}</span>
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                            {a.day} · {(a.elapsedMs / 1000).toFixed(1)}s
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            color: a.correct ? 'var(--mint)' : 'var(--wrong)',
+                          }}
+                        >
+                          {a.correct ? nextText(en, '正确', 'OK') : nextText(en, '错', 'Miss')}
+                        </span>
+                      </div>
+                    );
+                  })
+                )
+              ) : null}
+            </>
+          )
         ) : null}
 
-        {/* ======================== LIBRARY ======================== */}
+        {/* ======================== LIBRARY（1:1 NextLibraryScreen） ======================== */}
         {tab === 'LIBRARY' ? (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-              <h1 style={{ fontSize: 22, fontWeight: 800 }}>
-                {nextText(en, 'Next 词库', 'Next Library')}
-              </h1>
-              <div style={{ display: 'flex', gap: 6 }}>
-                {NEXT_BOOK_IDS.map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`practice-group-chip${bookId === id ? ' is-selected' : ''}`}
-                    onClick={() => setNextSelectedBook(id)}
-                  >
-                    {nextBookLabel(id, en)}
-                  </button>
-                ))}
-              </div>
+            <header className="next-page-head">
+              <h1 className="next-page-title">{nextText(en, '词库 · Next', 'Library · Next')}</h1>
+              <PillBadge tone="glass">
+                {nextText(en, `${libraryAllFiltered.length} 词`, `${libraryAllFiltered.length} words`)}
+              </PillBadge>
+            </header>
+
+            <div className="next-chip-strip">
+              {NEXT_BOOK_IDS.map((id) => (
+                <PillChoiceChip
+                  key={id}
+                  selected={bookId === id}
+                  label={nextBookLabel(id, en)}
+                  onClick={() => setNextSelectedBook(id)}
+                />
+              ))}
             </div>
 
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={nextText(en, '按词头或词形搜索…', 'Search headword or form…')}
-              style={{
-                width: '100%',
-                padding: '11px 14px',
-                borderRadius: 14,
-                border: '1px solid var(--glass-stroke)',
-                background: 'var(--glass-card)',
-                color: 'var(--text-primary)',
-                fontSize: 14,
-              }}
-            />
-
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {(['ALL', ...NEXT_CEFR_LEVELS] as const).map((lv) => (
+            <div className="next-search-box">
+              <span className="next-search-box__icon" aria-hidden="true">
+                <Icon name="search" size={18} aria-hidden />
+              </span>
+              <input
+                type="search"
+                className="next-search-box__input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={nextText(en, '搜索英文词头或词形…', 'Search word or form…')}
+              />
+              {searchQuery ? (
                 <button
-                  key={lv}
                   type="button"
-                  className={`practice-group-chip${libCefr === lv ? ' is-selected' : ''}`}
-                  onClick={() => setLibCefr(lv)}
+                  className="next-search-box__clear"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={nextText(en, '清除', 'Clear')}
                 >
-                  {lv === 'ALL' ? nextText(en, '全部', 'All') : lv}
+                  <Icon name="close" size={16} aria-hidden />
                 </button>
+              ) : null}
+            </div>
+
+            <div className="next-chip-strip">
+              {(['ALL', ...NEXT_CEFR_LEVELS] as const).map((lv) => (
+                <PillChoiceChip
+                  key={lv}
+                  selected={libCefr === lv}
+                  label={lv === 'ALL' ? nextText(en, '全部', 'All') : lv}
+                  onClick={() => setLibCefr(lv)}
+                />
               ))}
+              <button
+                type="button"
+                className={`next-cefr-trigger${settings.nextMeaningCefrLevels.length > 0 ? ' is-active' : ''}`}
+                onClick={() => setCefrSheetOpen(true)}
+              >
+                <Icon name="filter" size={14} aria-hidden />
+                <span>
+                  {settings.nextMeaningCefrLevels.length > 0
+                    ? `CEFR · ${settings.nextMeaningCefrLevels.join('/')}`
+                    : 'CEFR'}
+                </span>
+              </button>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {libraryResults.map((w) => (
-                <GlassCard
-                  key={w.id}
-                  padded
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => setDetailWord(w)}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <div style={{ fontSize: 15.5, fontWeight: 700 }}>
-                      {highlightMatch(w.word, searchQuery)}
+              {libraryResults.map((w) => {
+                const isFav = nextStore.favorites.has(w.id);
+                const hasRare = w.senses.some((s) => s.senseType === 'rare');
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    className="next-word-row"
+                    onClick={() => setDetailWord(w)}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <div style={{ fontSize: 15.5, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span>{highlightMatch(w.word, searchQuery)}</span>
+                        {isFav ? (
+                          <Icon name="starFilled" size={14} style={{ color: 'var(--star)' }} aria-hidden />
+                        ) : null}
+                      </div>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        {w.cefrLevel ? <span className="next-badge">{w.cefrLevel}</span> : null}
+                        {hasRare ? (
+                          <span className="next-badge next-badge--rare">{nextText(en, '僻义', 'Rare')}</span>
+                        ) : null}
+                        {w.senses.length > 1 ? (
+                          <span className="next-badge next-badge--multi">
+                            {w.senses.length} {nextText(en, '义项', 'senses')}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 5 }}>
-                      {w.cefrLevel ? <span className="next-badge">{w.cefrLevel}</span> : null}
-                      {w.senses.length > 1 ? (
-                        <span className="next-badge next-badge--multi">
-                          {w.senses.length} {nextText(en, '义项', 'senses')}
-                        </span>
-                      ) : null}
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4, lineHeight: 1.45 }}>
+                      {w.senses[0]?.definitionEn || w.senses[0]?.definitionZh}
                     </div>
-                  </div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-                    {w.senses[0]?.definitionEn || w.senses[0]?.definitionZh}
-                  </div>
-                </GlassCard>
-              ))}
+                  </button>
+                );
+              })}
               {libraryResults.length < libraryAllFiltered.length ? (
                 <button
                   type="button"
-                  className="next-choice"
-                  style={{ textAlign: 'center', fontWeight: 700 }}
+                  className="next-feature-row"
+                  style={{ justifyContent: 'center', fontWeight: 700 }}
                   onClick={() => setLibLimit((n) => n + 120)}
                 >
                   {nextText(
@@ -1031,7 +1316,7 @@ function parseNextHashTab(): NextTab {
                   )}
                 </button>
               ) : (
-                <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-secondary)', padding: '6px 0' }}>
+                <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-hint)', padding: '6px 0' }}>
                   {nextText(
                     en,
                     `已显示全部 ${libraryAllFiltered.length} 词`,
@@ -1043,13 +1328,11 @@ function parseNextHashTab(): NextTab {
           </>
         ) : null}
 
-        {/* ======================== MINE ======================== */}
+        {/* ======================== MINE（1:1 NextMineScreen） ======================== */}
         {tab === 'MINE' ? (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <h1 style={{ fontSize: 22, fontWeight: 800 }}>
-                {nextText(en, '我的 · Next', 'Mine · Next')}
-              </h1>
+            <header className="next-page-head">
+              <h1 className="next-page-title">{nextText(en, '我的 · Next', 'Mine · Next')}</h1>
               <AppModeDropdownTrigger
                 currentMode={settings.appMode}
                 englishUi={en}
@@ -1060,174 +1343,120 @@ function parseNextHashTab(): NextTab {
                   setAppMode(mode);
                 }}
               />
+            </header>
+
+            <div>
+              <SectionHeader title={nextText(en, 'Next 学习设置', 'Next Preferences')} />
+              <GlassCard className="next-setting-list">
+                <SettingRow
+                  icon="translate"
+                  tone="cyan"
+                  title={nextText(en, '全英文界面', 'Full English UI')}
+                  subtitle={nextText(en, '仅影响 Next 模式，保存在本机', 'Next mode only · local')}
+                  trailing={
+                    <Switch checked={en} onChange={setNextEnglishUi} label="Full English UI" />
+                  }
+                />
+                <SettingDivider />
+                <SettingRow
+                  icon="checkCircle"
+                  tone="mint"
+                  title={nextText(en, '跳过已掌握义项 (L7)', 'Skip Mastered Senses (L7)')}
+                  subtitle={nextText(en, '参与云同步', 'Synced across devices')}
+                  trailing={
+                    <Switch checked={settings.nextSkipMastered} onChange={setNextSkipMastered} label="Skip mastered" />
+                  }
+                />
+                <SettingDivider />
+                <SettingRow
+                  icon="speed"
+                  tone="brand"
+                  title={nextText(en, '答题计时器', 'Response Timer')}
+                  subtitle={nextText(en, '练习顶栏显示本轮单题秒数', 'Show elapsed seconds in session header')}
+                  trailing={
+                    <Switch
+                      checked={settings.nextResponseTimerEnabled}
+                      onChange={setNextResponseTimerEnabled}
+                      label="Response timer"
+                    />
+                  }
+                />
+                <SettingDivider />
+                <SettingRow
+                  icon="errorOutline"
+                  tone="wrong"
+                  title={nextText(en, '错题永久保留', 'Keep Mistakes Permanently')}
+                  subtitle={nextText(en, '与标准模式共享该偏好', 'Shared with Standard mode')}
+                  trailing={
+                    <Switch
+                      checked={settings.keepMistakesPermanently}
+                      onChange={setKeepMistakesPermanently}
+                      label="Keep mistakes permanently"
+                    />
+                  }
+                />
+                <div className="next-full-divider" aria-hidden="true" />
+                <div className="next-setting-inline">
+                  <div className="next-setting-inline__title">
+                    {nextText(en, '闪卡点「认识」行为', 'Flashcard "Know" Action')}
+                  </div>
+                  <div className="next-seg-group">
+                    {(['LEVEL_UP', 'MASTERED'] as const).map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        className={`next-seg-btn${settings.nextFlashMastery === opt ? ' is-active' : ''}`}
+                        onClick={() => setNextFlashMastery(opt)}
+                      >
+                        {opt === 'LEVEL_UP'
+                          ? nextText(en, '升一级 (+1)', 'Level Up (+1)')
+                          : nextText(en, '直接掌握 (L7)', 'Mark L7')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="next-full-divider" aria-hidden="true" />
+                <SettingRow
+                  icon="filter"
+                  tone="cyan"
+                  title={nextText(en, '全局 CEFR 难度筛选弹层', 'CEFR Difficulty Filter')}
+                  subtitle={
+                    settings.nextMeaningCefrLevels.length > 0
+                      ? settings.nextMeaningCefrLevels.join(' · ')
+                      : nextText(en, '全部难度级别', 'All levels')
+                  }
+                  showChevron
+                  onClick={() => setCefrSheetOpen(true)}
+                />
+              </GlassCard>
             </div>
 
-            <GlassCard padded style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>
-                    {nextText(en, '全英文界面', 'Full English UI')}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {nextText(en, '仅影响 Next 模式，保存在本机', 'Next mode only · local')}
-                  </div>
-                </div>
-                <Switch
-                  checked={en}
-                  onChange={setNextEnglishUi}
-                  label="Full English UI"
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>
-                    {nextText(en, '跳过已掌握义项 (L7)', 'Skip Mastered Senses (L7)')}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {nextText(en, '参与云同步', 'Synced across devices')}
-                  </div>
-                </div>
-                <Switch
-                  checked={settings.nextSkipMastered}
-                  onChange={setNextSkipMastered}
-                  label="Skip mastered"
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>
-                    {nextText(en, '答题计时器', 'Response Timer')}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {nextText(en, '练习顶栏显示本轮单题秒数', 'Show elapsed seconds in session header')}
-                  </div>
-                </div>
-                <Switch
-                  checked={settings.nextResponseTimerEnabled}
-                  onChange={setNextResponseTimerEnabled}
-                  label="Response timer"
-                />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>
-                    {nextText(en, '错题永久保留', 'Keep Mistakes Permanently')}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {nextText(en, '与标准模式共享该偏好', 'Shared with Standard mode')}
-                  </div>
-                </div>
-                <Switch
-                  checked={settings.keepMistakesPermanently}
-                  onChange={setKeepMistakesPermanently}
-                  label="Keep mistakes permanently"
-                />
-              </div>
-
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>
-                  {nextText(en, '闪卡点「认识」行为', 'Flashcard "Know" Action')}
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {(['LEVEL_UP', 'MASTERED'] as const).map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      className={`next-choice${settings.nextFlashMastery === opt ? ' is-correct' : ''}`}
-                      style={{ textAlign: 'center', fontWeight: 600, padding: '9px 10px' }}
-                      onClick={() => setNextFlashMastery(opt)}
-                    >
-                      {opt === 'LEVEL_UP'
-                        ? nextText(en, '升一级 (+1)', 'Level Up (+1)')
-                        : nextText(en, '直接掌握 (L7)', 'Mark L7')}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>
-                  {nextText(en, '全局 CEFR 难度筛选', 'Global CEFR Filter')}
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  <button
-                    type="button"
-                    className={`practice-group-chip${settings.nextMeaningCefrLevels.length === 0 ? ' is-selected' : ''}`}
-                    onClick={() => setNextMeaningCefrLevels([])}
-                  >
-                    {nextText(en, '全部', 'All')}
-                  </button>
-                  {NEXT_CEFR_LEVELS.map((lv) => {
-                    const cnt = meta?.cefrCounts?.[lv];
-                    const active = settings.nextMeaningCefrLevels.includes(lv);
-                    return (
-                      <button
-                        key={lv}
-                        type="button"
-                        className={`practice-group-chip${active ? ' is-selected' : ''}`}
-                        onClick={() => handleToggleCefrSetting(lv)}
-                      >
-                        {lv}
-                        {cnt !== undefined ? ` (${cnt})` : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </GlassCard>
-
-            <GlassCard padded style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <button
-                type="button"
-                className="next-choice"
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
-                onClick={() => setCefrSheetOpen(true)}
-              >
-                <div>
-                  <div style={{ fontWeight: 700 }}>
-                    {nextText(en, '全局 CEFR 难度筛选弹层', 'CEFR Difficulty Filter')}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {settings.nextMeaningCefrLevels.length > 0
-                      ? settings.nextMeaningCefrLevels.join(' · ')
-                      : nextText(en, '全部难度级别', 'All levels')}
-                  </div>
-                </div>
-                <Icon name="chevronRight" size={16} aria-hidden />
-              </button>
-
-              <button
-                type="button"
-                className="next-choice"
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
-                onClick={() => setCloudOpen(true)}
-              >
-                <div>
-                  <div style={{ fontWeight: 700 }}>{nextText(en, '云同步', 'Cloud Sync')}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                    {cloudState.syncCode
+            <div>
+              <SectionHeader title={nextText(en, '数据与同步', 'Data & Sync')} />
+              <GlassCard className="next-setting-list">
+                <SettingRow
+                  icon="cloudUpload"
+                  tone="brand"
+                  title={nextText(en, '云同步', 'Cloud Sync')}
+                  subtitle={
+                    cloudState.syncCode
                       ? `${cloudState.maskedCode ?? 'WD-••••'}`
-                      : nextText(en, '未绑定 · 与 Android 互通', 'Not linked · Android compatible')}
-                  </div>
-                </div>
-                <Icon name="chevronRight" size={16} aria-hidden />
-              </button>
-
-              <button
-                type="button"
-                className="next-choice"
-                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
-                onClick={() => setOnboardingOpen(true)}
-              >
-                <div>
-                  <div style={{ fontWeight: 700 }}>{nextText(en, '重新查看 Next 引导', 'Replay Next Onboarding')}</div>
-                </div>
-                <Icon name="chevronRight" size={16} aria-hidden />
-              </button>
-            </GlassCard>
+                      : nextText(en, '未绑定 · 与 Android 互通', 'Not linked · Android compatible')
+                  }
+                  showChevron
+                  onClick={() => setCloudOpen(true)}
+                />
+                <SettingDivider />
+                <SettingRow
+                  icon="helpOutline"
+                  tone="violet"
+                  title={nextText(en, '重新查看 Next 引导', 'Replay Next Onboarding')}
+                  subtitle={nextText(en, '重新配置双词库、难度与界面偏好', 'Revisit Next mode setup guide')}
+                  showChevron
+                  onClick={() => setOnboardingOpen(true)}
+                />
+              </GlassCard>
+            </div>
           </>
         ) : null}
       </main>

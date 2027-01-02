@@ -2,23 +2,31 @@
  * WordDrill Next 品牌标识与「我的」头部 ChatGPT 风格模式切换下拉（对齐 Android `ModeSwitcher.kt` v2.1.1+）。
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AppMode } from '../domain';
 import { Icon } from './icons';
 import '../pages/next/next.css';
 
 export function NextBrandIcon({ size = 15 }: { size?: number }) {
+  const gradId = useId();
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      style={{ width: size, height: size, minWidth: size, minHeight: size, flexShrink: 0, display: 'block' }}
+    >
       <defs>
-        <linearGradient id="wdNextPrism" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+        <linearGradient id={gradId} x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#38BDF8" />
           <stop offset="100%" stopColor="#818CF8" />
         </linearGradient>
       </defs>
       <path
         d="M8.2 3.8L13.5 12L8.2 20.2L2.9 12Z"
-        stroke="url(#wdNextPrism)"
+        stroke={`url(#${gradId})`}
         strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -26,7 +34,7 @@ export function NextBrandIcon({ size = 15 }: { size?: number }) {
       <circle cx="8.2" cy="12" r="2" fill="#38BDF8" />
       <path
         d="M15.2 5.8L21.1 12L15.2 18.2"
-        stroke="url(#wdNextPrism)"
+        stroke={`url(#${gradId})`}
         strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
