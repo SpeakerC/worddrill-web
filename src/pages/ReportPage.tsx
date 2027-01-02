@@ -235,7 +235,7 @@ export default function ReportPage() {
                 values={forecast}
                 labels={forecastLabels}
                 fullLabels={forecastFull}
-                tone="cyan"
+                tone="brand"
                 unit="词"
                 caption="未来 7 天每日到期复习词数"
                 ariaLabel={forecastAria}

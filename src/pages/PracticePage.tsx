@@ -345,8 +345,11 @@ function readStoredCountText(): string {
   const hasCustomFilter = currentCount === null || !COUNT_PRESETS.includes(currentCount as (typeof COUNT_PRESETS)[number]) || hasRange;
   const rangeSelected = showRange || hasCustomFilter;
 
-  const startClamped = clamp(parsePositiveInt(startText) ?? 1, 1, maxOrd);
-  const endClamped = clamp(parsePositiveInt(endText) ?? maxOrd, startClamped, maxOrd);
+  const parsedStart = parsePositiveInt(startText);
+  const parsedEnd = parsePositiveInt(endText);
+  const rangeInvalid = parsedStart !== null && parsedEnd !== null && parsedStart > parsedEnd;
+  const startClamped = clamp(parsedStart ?? 1, 1, maxOrd);
+  const endClamped = clamp(parsedEnd ?? maxOrd, startClamped, maxOrd);
   const orderSuffix =
     practiceOrder === 'ALPHABET'
       ? ` · ${selectedLetter ? `字母 ${selectedLetter}` : 'A→Z'}`
@@ -360,7 +363,7 @@ function readStoredCountText(): string {
   const quickHint = `${modeMeta.shortHint}${orderSuffix}${rangeSuffix}`;
 
   const bookEmpty = !selectedBook || selectedBook.wordCount <= 0;
-  const canStart = !bookEmpty && modeUsable;
+  const canStart = !bookEmpty && modeUsable && !rangeInvalid;
   const canStartPack = !bookEmpty && packTotal > 0 && modeUsable;
 
   /* Exam countdown: same rule as Android (ceil days remaining, suggested per-day). */
@@ -762,6 +765,12 @@ function readStoredCountText(): string {
                       autoComplete="off"
                     />
                   </div>
+                  {rangeInvalid ? (
+                    <p className="practice-quick__warn" role="alert" style={{ marginTop: 4 }}>
+                      <Icon name="errorOutline" size={14} aria-hidden />
+                      起始序号（{parsedStart}）不能大于结束序号（{parsedEnd}），请调整后再开始练习。
+                    </p>
+                  ) : null}
                   <div className="practice-order">
                     <span className="practice-order__label">出题顺序</span>
                     <div className="practice-order__chips" role="group" aria-label="出题顺序">

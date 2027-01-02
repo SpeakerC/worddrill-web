@@ -483,8 +483,9 @@
   width: 100%;
   max-width: 30px;
   height: 96px;
-  border-radius: 9px;
-  background: var(--surface-variant);
+  border-radius: 9px 9px 2px 2px;
+  background: transparent;
+  border-bottom: 3px solid color-mix(in srgb, var(--divider) 90%, transparent);
   display: flex;
   align-items: flex-end;
   overflow: hidden;

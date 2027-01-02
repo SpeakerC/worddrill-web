@@ -202,6 +202,8 @@
   padding: 2px 2px 8px;
   margin: 0 -2px;
   scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-hint) 36%, transparent) transparent;
 }
 
 .session-content--flashcard {
@@ -733,15 +735,14 @@
 
 .fc-btn--keep {
   flex: 1;
-  color: var(--on-brand);
-  background: var(--correct);
-  border: 1px solid var(--correct);
-  box-shadow: 0 12px 26px -14px color-mix(in srgb, var(--correct) 76%, transparent);
+  color: var(--correct);
+  background: var(--correct-bg);
+  border: 1px solid color-mix(in srgb, var(--correct) 30%, transparent);
 }
 
 .fc-btn--keep:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--correct) 86%, #000);
-  box-shadow: 0 14px 30px -14px color-mix(in srgb, var(--correct) 82%, transparent);
+  background: color-mix(in srgb, var(--correct-bg) 80%, var(--correct));
+  border-color: color-mix(in srgb, var(--correct) 44%, transparent);
 }
 
 @media (max-width: 400px) {
@@ -971,7 +972,7 @@
 .quiz-options {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
 }
 
 .quiz-option {
@@ -979,8 +980,8 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 58px;
-  padding: 12px 14px;
+  min-height: 48px;
+  padding: 10px 14px;
   text-align: left;
   color: var(--text-primary);
   background: var(--glass-card);
@@ -1881,6 +1882,13 @@
   backdrop-filter: blur(12px);
   animation: session-toast-in 240ms var(--ease-decel) both;
   pointer-events: none;
+}
+
+:root[data-theme='dark'] .session-toast {
+  background: rgba(30, 41, 59, 0.96);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
 }
 
 .session-toast > svg {

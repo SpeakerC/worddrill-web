@@ -316,7 +316,7 @@ export function QuizBody({ session, state, item, onEditNote, feedbackRef }: Quiz
 
             {hasPhrase(w) ? (
               <div className="feedback-card__phrase">
-                <PillBadge tone="brand" icon="book">
+                <PillBadge tone="neutral" icon="book">
                   搭配：{phraseEn(w)} {phraseZh(w)}
                 </PillBadge>
               </div>

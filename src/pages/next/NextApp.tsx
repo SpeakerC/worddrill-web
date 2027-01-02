@@ -538,7 +538,7 @@ export default function NextApp() {
                     <>
                       {' · '}
                       <span className="tabular">{catalog.words.length}</span>{' '}
-                      {nextText(en, '词', 'words')}
+                      {nextText(en, '词', catalog.words.length === 1 ? 'word' : 'words')}
                     </>
                   ) : null}
                 </>
@@ -869,7 +869,11 @@ export default function NextApp() {
                   <div>
                     <SectionHeader
                       title={nextText(en, '近半年打卡热力图', '6-Month Activity Heatmap')}
-                      caption={nextText(en, `活跃 ${activityStats.activeDays} 天`, `${activityStats.activeDays} active days`)}
+                      caption={nextText(
+                        en,
+                        `活跃 ${activityStats.activeDays} 天`,
+                        `${activityStats.activeDays} ${activityStats.activeDays === 1 ? 'active day' : 'active days'}`,
+                      )}
                     />
                     <GlassCard padded>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
@@ -1232,12 +1236,16 @@ export default function NextApp() {
                   <span>{nextBookLabel(bookId, en)}</span>
                   {' · '}
                   <span className="tabular">{libraryAllFiltered.length}</span>{' '}
-                  {nextText(en, '词', 'words')}
+                  {nextText(en, '词', libraryAllFiltered.length === 1 ? 'word' : 'words')}
                 </>
               }
               trailing={
                 <PillBadge tone="glass" icon="book">
-                  {nextText(en, `${libraryAllFiltered.length} 词`, `${libraryAllFiltered.length} words`)}
+                  {nextText(
+                    en,
+                    `${libraryAllFiltered.length} 词`,
+                    `${libraryAllFiltered.length} ${libraryAllFiltered.length === 1 ? 'word' : 'words'}`,
+                  )}
                 </PillBadge>
               }
             />
@@ -1377,7 +1385,7 @@ export default function NextApp() {
                 {nextText(
                   en,
                   `已显示全部 ${libraryAllFiltered.length} 词`,
-                  `Showing all ${libraryAllFiltered.length} words`,
+                  `Showing all ${libraryAllFiltered.length} ${libraryAllFiltered.length === 1 ? 'word' : 'words'}`,
                 )}
               </div>
             )}

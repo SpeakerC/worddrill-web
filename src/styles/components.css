@@ -98,6 +98,16 @@
   box-shadow: 0 16px 42px color-mix(in srgb, var(--hero-bg) 24%, transparent);
 }
 
+:root[data-theme='dark'] .hero-card {
+  background:
+    radial-gradient(circle at 90% 10%, color-mix(in srgb, var(--brand) 26%, transparent), transparent 54%),
+    linear-gradient(135deg, var(--hero-bg) 0%, var(--hero-bg-deep) 100%);
+  border-color: color-mix(in srgb, var(--brand) 32%, rgba(255, 255, 255, 0.14));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 18px 44px rgba(0, 0, 0, 0.44);
+}
+
 .hero-card::before {
   content: '';
   position: absolute;
@@ -184,14 +194,14 @@
 }
 
 .btn--primary {
-  color: var(--on-brand);
-  background: var(--brand);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--brand) 26%, transparent);
+  color: var(--btn-primary-text, var(--on-brand));
+  background: var(--btn-primary-bg, var(--brand));
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--btn-primary-bg, var(--brand)) 28%, transparent);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--brand) 88%, var(--text-primary));
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--brand) 34%, transparent);
+  background: var(--btn-primary-hover, color-mix(in srgb, var(--brand) 88%, var(--text-primary)));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--btn-primary-bg, var(--brand)) 36%, transparent);
 }
 
 .btn--outline {
@@ -1023,6 +1033,13 @@ textarea.field__control {
   animation: toast-in 260ms var(--ease-decel) both;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
+}
+
+:root[data-theme='dark'] .toast {
+  background: rgba(30, 41, 59, 0.96);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
 }
 
 .toast--above-sheet {

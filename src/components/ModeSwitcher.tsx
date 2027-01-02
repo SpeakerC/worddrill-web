@@ -120,24 +120,30 @@ export function AppModeDropdownTrigger({
       const vh = window.innerHeight;
       const gap = 8;
       const margin = 12;
-      const right = Math.max(margin, Math.round(vw - rect.right));
+      const isCompact = vw < 640;
+      const menuW = Math.min(360, vw - 32);
+      const rawRight = Math.max(margin, Math.round(vw - rect.right));
+      const clampedRight = Math.min(rawRight, Math.max(margin, Math.round(vw - menuW - margin)));
+      const horizStyle: CSSProperties = isCompact
+        ? { left: 16, right: 16, width: 'auto' }
+        : { left: 'auto', right: clampedRight, width: menuW };
       const spaceBelow = vh - rect.bottom - gap - margin;
       const spaceAbove = rect.top - gap - margin;
       if (spaceBelow >= 260 || spaceBelow >= spaceAbove) {
         const top = Math.max(margin, Math.round(rect.bottom + gap));
         setMenuStyle({
+          ...horizStyle,
           top,
           bottom: 'auto',
-          right,
-          maxHeight: Math.max(160, Math.round(vh - top - margin)),
+          maxHeight: Math.max(180, Math.round(vh - top - margin)),
         });
       } else {
         const bottom = Math.max(margin, Math.round(vh - rect.top + gap));
         setMenuStyle({
+          ...horizStyle,
           top: 'auto',
           bottom,
-          right,
-          maxHeight: Math.max(160, Math.round(vh - bottom - margin)),
+          maxHeight: Math.max(180, Math.round(vh - bottom - margin)),
         });
       }
     };

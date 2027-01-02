@@ -147,6 +147,13 @@ export function NextSessionScreen({
 
   const card = cards[index] ?? null;
 
+  // 进入会话或切题时立即滚回顶部（instant 覆盖 html scroll-behavior: smooth，避免移动端顶栏被向上裁切）
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [index, finished]);
+
   const speakWord = useCallback(
     (text: string, force = false) => {
       if (!force && !ttsEnabled) return;
@@ -401,13 +408,13 @@ export function NextSessionScreen({
   return (
     <div className="next-session">
       {/* 顶栏 */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+      <header className="next-session__top">
         <button type="button" className="sub-action" onClick={onExit}>
           <Icon name="arrowBack" size={16} aria-hidden /> {nextText(en, '退出', 'Exit')}
         </button>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 13.5, fontWeight: 700 }}>{nextModeLabel(mode, en)}</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+        <div className="next-session__top-center">
+          <div className="next-session__top-title">{nextModeLabel(mode, en)}</div>
+          <div className="next-session__top-sub tabular">
             {index + 1} / {cards.length} · {nextKindLabel(card.kind, en)}
             {responseTimerEnabled ? ` · ${elapsedSec}s` : ''}
           </div>
@@ -420,7 +427,7 @@ export function NextSessionScreen({
         >
           {nextText(en, '撤销', 'Undo')}
         </button>
-      </div>
+      </header>
 
       <ProgressBar value={progress} />
 
@@ -439,23 +446,15 @@ export function NextSessionScreen({
       ) : null}
 
       <div className="next-session__card">
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-          <span className="next-badge">{nextKindLabel(card.kind, en)}</span>
+        <div className="next-session__meta-head">
+          <span className="next-session__meta-text">
+            {nextKindLabel(card.kind, en)}
+            {isMultiSense
+              ? ` · ${nextText(en, `多义 ${senseIdx + 1}/${card.word.senses.length}`, `Sense ${senseIdx + 1}/${card.word.senses.length}`)}`
+              : ''}
+            {card.sense.senseType === 'rare' ? ` · ${nextText(en, '熟词僻义', 'Rare')}` : ''}
+          </span>
           {card.word.cefrLevel ? <span className="next-badge">{card.word.cefrLevel}</span> : null}
-          {isMultiSense ? (
-            <span className="next-badge next-badge--multi">
-              {nextText(
-                en,
-                `多义词 ${senseIdx + 1}/${card.word.senses.length}`,
-                `Sense ${senseIdx + 1}/${card.word.senses.length}`,
-              )}
-            </span>
-          ) : null}
-          {card.sense.senseType === 'rare' ? (
-            <span className="next-badge next-badge--rare">
-              {nextText(en, '熟词僻义', 'Rare Sense')}
-            </span>
-          ) : null}
         </div>
 
         {/* ---------- 闪卡 ---------- */}
@@ -680,7 +679,7 @@ export function NextSessionScreen({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {card.choices.map((opt) => {
+              {card.choices.map((opt, optIdx) => {
                 const isCorrectOpt = opt === card.question!.options[card.question!.answerIndex];
                 const isPicked = selectedChoice === opt;
                 const cls = answered
@@ -692,6 +691,7 @@ export function NextSessionScreen({
                   : 'next-choice';
                 const zhHint =
                   answered && primaryCatalog ? primaryCatalog.choiceTranslation(card.question!, opt) : null;
+                const letter = ['A', 'B', 'C', 'D', 'E', 'F'][optIdx] ?? String(optIdx + 1);
                 return (
                   <button
                     key={opt}
@@ -700,10 +700,15 @@ export function NextSessionScreen({
                     disabled={answered}
                     onClick={() => void handleChoice(opt)}
                   >
-                    <span>{opt}</span>
-                    {zhHint ? (
-                      <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{zhHint}</span>
-                    ) : null}
+                    <span className="next-choice__letter" aria-hidden="true">
+                      {letter}
+                    </span>
+                    <span className="next-choice__body">
+                      <span>{opt}</span>
+                      {zhHint ? (
+                        <span className="next-choice__zh">{zhHint}</span>
+                      ) : null}
+                    </span>
                   </button>
                 );
               })}

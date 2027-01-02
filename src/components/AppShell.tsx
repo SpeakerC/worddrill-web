@@ -99,17 +99,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app-shell">
       {showRail ? (
-        <aside className="side-rail" aria-label="主导航">
+        <aside className="side-rail" aria-label={enUi ? 'Main navigation' : '主导航'}>
           <button
             type="button"
             className="side-rail__brand"
-            aria-label="WordDrill 首页"
+            aria-label={enUi ? 'WordDrill Home' : 'WordDrill 首页'}
             onClick={() => goTab(tabs[0]!)}
             style={{ background: 'transparent', padding: 0 }}
           >
             <Icon name="logo" size={46} aria-hidden />
           </button>
-          <nav className="side-rail__tabs" aria-label="主导航">
+          <nav className="side-rail__tabs" aria-label={enUi ? 'Primary tabs' : '主导航'}>
             {tabs.map((tab) => {
               const active = tab.path === activeTabPath;
               const label = enUi ? tab.enLabel : tab.label;
@@ -135,8 +135,24 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               className="rail-theme-btn"
               onClick={toggleTheme}
-              aria-label={isDark ? '切换到浅色外观' : '切换到深色外观'}
-              title={isDark ? '切换到浅色外观' : '切换到深色外观'}
+              aria-label={
+                enUi
+                  ? isDark
+                    ? 'Switch to light theme'
+                    : 'Switch to dark theme'
+                  : isDark
+                    ? '切换到浅色外观'
+                    : '切换到深色外观'
+              }
+              title={
+                enUi
+                  ? isDark
+                    ? 'Switch to light theme'
+                    : 'Switch to dark theme'
+                  : isDark
+                    ? '切换到浅色外观'
+                    : '切换到深色外观'
+              }
             >
               <Icon name="palette" size={18} aria-hidden />
             </button>
@@ -163,7 +179,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Icon name="palette" size={18} aria-hidden />
           </button>
           <div className="dock-wrap">
-          <nav className="dock" aria-label="主导航">
+          <nav className="dock" aria-label={enUi ? 'Main navigation' : '主导航'}>
             {tabs.map((tab) => {
               const active = tab.path === activeTabPath;
               const label = enUi ? tab.enLabel : tab.label;

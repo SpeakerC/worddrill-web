@@ -172,13 +172,10 @@ function SessionTopbar({
           <FrostedCircleButton
             icon="restore"
             label={`撤销上一张（还可撤 ${undoCount} 步）`}
-            title="撤销上一张（Ctrl/Cmd+Z）"
+            title={`撤销上一张（Ctrl/Cmd+Z，还可撤 ${undoCount} 步）`}
             tone="brand"
             onClick={onUndo}
           />
-          <span className="session-undo-badge" aria-hidden>
-            {undoCount}
-          </span>
         </span>
       ) : null}
       {counter ? (

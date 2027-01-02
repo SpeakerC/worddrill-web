@@ -41,7 +41,7 @@ export function ResultView({ records, newlyUnlocked, modeLabel, onRetryWrong, on
     const total = records.length;
     const correct = records.filter((r) => r.correct).length;
     const fast = records.filter((r) => QuizEngine.isFast(r.elapsedMs, r.correct)).length;
-    const accuracy = total === 0 ? 0 : Math.floor((correct * 100) / total);
+    const accuracy = total === 0 ? 0 : Math.round((correct * 100) / total);
     const seen = new Set<string>();
     const wrongRecords: AnswerRecord[] = [];
     for (const r of records) {
@@ -79,9 +79,13 @@ export function ResultView({ records, newlyUnlocked, modeLabel, onRetryWrong, on
     const duration = 650;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
+      if (t >= 1) {
+        setShownAccuracy(accuracy);
+        return;
+      }
       const eased = 1 - Math.pow(1 - t, 3);
       setShownAccuracy(Math.round(accuracy * eased));
-      if (t < 1) raf = window.requestAnimationFrame(tick);
+      raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
