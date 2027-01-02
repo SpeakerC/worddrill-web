@@ -447,25 +447,30 @@ export default function ImportPage() {
                   ) : null}
                 </div>
               </div>
+              {error ? (
+                <div className="inline-alert" role="alert" style={{ marginTop: 10 }}>
+                  <Icon name="errorOutline" size={18} aria-hidden />
+                  <span className="inline-alert__text">{error}</span>
+                  {rawText.trim() && !aiParsing ? (
+                    <Button variant="outline" size="sm" onClick={handleAiClick}>
+                      重试
+                    </Button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="inline-alert__close"
+                    onClick={() => setError(null)}
+                    aria-label="关闭错误提示"
+                  >
+                    <Icon name="close" size={15} aria-hidden />
+                  </button>
+                </div>
+              ) : null}
             </GlassCard>
           </div>
 
           {/* ------------------------------ 右列 ------------------------------ */}
           <div className="imp-col imp-col--side">
-            {error ? (
-              <div className="inline-alert" role="alert">
-                <Icon name="errorOutline" size={18} aria-hidden />
-                <span className="inline-alert__text">{error}</span>
-                <button
-                  type="button"
-                  className="inline-alert__close"
-                  onClick={() => setError(null)}
-                  aria-label="关闭错误提示"
-                >
-                  <Icon name="close" size={15} aria-hidden />
-                </button>
-              </div>
-            ) : null}
 
             <GlassCard className="imp-card imp-preview-card">
               <div className="imp-card__head">

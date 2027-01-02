@@ -84,7 +84,7 @@ export default function LearnedPage() {
               <EmptyState
                 icon="book"
                 title="还没有学过的单词"
-                description="开始练习后，练过的词会按最近练习时间出现在这里；已标「太简单，不再练」的词也会保留。"
+                description="开始练习后，练过的词会按最近练习时间出现在这里；已标「太简单，不再练」的词（已掌握，不在「已屏蔽单词」中）也会保留。"
                 action={
                   <Button variant="outline" icon="navPractice" onClick={() => navigate('/practice')}>
                     去练习

@@ -830,9 +830,18 @@ export class PracticeSession {
     if (entry.addedRecord && this.records.length > 0) {
       this.records.pop();
     }
+    let restoreIndex = entry.previousIndex;
     if (entry.wasRemoved) {
-      this.queue.insertAt(entry.previousIndex, entry.item);
+      this.queue.insertAt(restoreIndex, entry.item);
+    } else if (this.queue.items[restoreIndex]?.word.id !== entry.item.word.id) {
+      const matched = this.queue.items.findIndex((it) => it.word.id === entry.item.word.id);
+      if (matched >= 0) {
+        restoreIndex = matched;
+      } else {
+        this.queue.insertAt(restoreIndex, entry.item);
+      }
     }
+    restoreIndex = Math.min(Math.max(0, restoreIndex), Math.max(0, this.queue.items.length - 1));
 
     const remaining = this.undoStack.length;
     this.update({
@@ -840,7 +849,7 @@ export class PracticeSession {
       records: this.records.slice(),
       snackMessage: remaining > 0 ? `已撤销上一张，还可再撤 ${remaining} 步` : '已撤销上一张',
     });
-    this.showItemAt(entry.previousIndex);
+    this.showItemAt(restoreIndex);
 
     // 异步快照回滚：按撤销顺序串行执行，结算前会被等待。
     const snapshotJob = entry.snapshotJob;
@@ -901,7 +910,7 @@ export class PracticeSession {
       this.update({
         undoCount: this.undoStack.length,
         totalPlanned: this.queue.plannedTotal,
-          snackMessage: `「${item.word.word}」已标记为掌握，可点右上撤销`,
+        snackMessage: `「${item.word.word}」已标记为已掌握（可在「已学过」查看，可点右上撤销）`,
       });
       this.handleNext(this.queue.next(state.currentIndex - 1));
       return;
@@ -918,7 +927,7 @@ export class PracticeSession {
         if (this.state.currentItem?.word.id !== item.word.id) return;
         this.queue.removeAt(this.state.currentIndex);
         this.update({
-          snackMessage: `「${item.word.word}」已标记为掌握，不再抽取`,
+          snackMessage: `「${item.word.word}」已标记为已掌握（可在「已学过」查看，不进入已屏蔽列表）`,
           totalPlanned: this.queue.plannedTotal,
         });
         this.handleNext(this.queue.next(this.state.currentIndex - 1));

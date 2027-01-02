@@ -299,29 +299,6 @@
   gap: 16px;
 }
 
-@media (min-width: 900px) {
-  .next-shell {
-    flex-direction: row;
-  }
-  .next-shell__nav {
-    position: sticky;
-    top: 0;
-    height: 100dvh;
-    width: 224px;
-    flex-shrink: 0;
-    padding: 20px 14px;
-    overflow-y: auto;
-    flex-direction: column !important;
-    justify-content: flex-start !important;
-    border-top: none !important;
-    border-right: 1px solid var(--glass-stroke);
-    gap: 6px;
-  }
-  .next-shell__main {
-    padding: 24px 28px 40px;
-  }
-}
-
 .next-shell__nav {
   position: fixed;
   left: 0;
@@ -335,6 +312,34 @@
   background: var(--glass-card-strong, var(--glass-card));
   backdrop-filter: blur(22px) saturate(140%);
   border-top: 1px solid var(--glass-stroke);
+}
+
+/* 放在基础规则之后，避免 position: fixed / left / right / bottom 覆盖桌面端侧栏 */
+@media (min-width: 900px) {
+  .next-shell {
+    flex-direction: row;
+  }
+  .next-shell__nav {
+    position: sticky;
+    top: 0;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    height: 100dvh;
+    width: 224px;
+    flex-shrink: 0;
+    padding: 20px 14px;
+    overflow-y: auto;
+    flex-direction: column;
+    justify-content: flex-start;
+    border-top: none;
+    border-right: 1px solid var(--glass-stroke);
+    gap: 6px;
+  }
+  .next-shell__main {
+    min-width: 0;
+    padding: 24px 28px 40px;
+  }
 }
 
 .next-nav-btn {

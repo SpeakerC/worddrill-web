@@ -104,6 +104,26 @@ function FlashcardCard({
     [],
   );
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!flyingRef.current) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        flyingRef.current = false;
+        dragXRef.current = 0;
+        setDragX(0);
+        setPhase('idle');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
+
   const clearTimer = () => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
@@ -301,7 +321,7 @@ function FlashcardCard({
                       type="button"
                       className="session-chip-btn"
                       onClick={onMarkKnown}
-                      title="标记为已掌握，本轮不再出现（可撤销）"
+                      title="标记为已掌握（计入「已学过」，不进入「已屏蔽单词」；本轮可撤销）"
                     >
                       太简单，不再练
                     </button>

@@ -2,7 +2,7 @@
  * WordDrill Next 品牌标识与「我的」头部 ChatGPT 风格模式切换下拉（对齐 Android `ModeSwitcher.kt` v2.1.1+）。
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AppMode } from '../domain';
 import { Icon } from './icons';
 import '../pages/next/next.css';
@@ -97,8 +97,50 @@ export function AppModeDropdownTrigger({
   onSelectMode,
 }: AppModeDropdownProps) {
   const [open, setOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<CSSProperties | undefined>(undefined);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const isNext = currentMode === 'NEXT';
   const t = (zh: string, en: string) => (englishUi ? en : zh);
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const updatePosition = () => {
+      const btn = triggerRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const gap = 8;
+      const margin = 12;
+      const right = Math.max(margin, Math.round(vw - rect.right));
+      const spaceBelow = vh - rect.bottom - gap - margin;
+      const spaceAbove = rect.top - gap - margin;
+      if (spaceBelow >= 260 || spaceBelow >= spaceAbove) {
+        const top = Math.max(margin, Math.round(rect.bottom + gap));
+        setMenuStyle({
+          top,
+          bottom: 'auto',
+          right,
+          maxHeight: Math.max(160, Math.round(vh - top - margin)),
+        });
+      } else {
+        const bottom = Math.max(margin, Math.round(vh - rect.top + gap));
+        setMenuStyle({
+          top: 'auto',
+          bottom,
+          right,
+          maxHeight: Math.max(160, Math.round(vh - bottom - margin)),
+        });
+      }
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -117,6 +159,7 @@ export function AppModeDropdownTrigger({
   return (
     <div className="mode-switcher">
       <button
+        ref={triggerRef}
         type="button"
         className={`mode-switcher__trigger${isNext ? ' is-next' : ''}${open ? ' is-open' : ''}`}
         aria-haspopup="listbox"
@@ -136,6 +179,7 @@ export function AppModeDropdownTrigger({
           <div className="mode-switcher__backdrop" onClick={() => setOpen(false)} />
           <div
             className="mode-switcher__menu"
+            style={menuStyle}
             role="listbox"
             aria-label={t('选择学习模式', 'Choose learning mode')}
           >

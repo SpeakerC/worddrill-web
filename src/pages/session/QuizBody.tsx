@@ -156,7 +156,7 @@ export function QuizBody({ session, state, item, onEditNote, feedbackRef }: Quiz
                 type="button"
                 className="session-chip-btn"
                 onClick={() => session.markKnownAndSkip()}
-                title="标记为已掌握，本题不再出现（不提供撤销）"
+                title="标记为已掌握（计入「已学过」，不进入「已屏蔽单词」；不提供撤销）"
               >
                 太简单，不再练
               </button>

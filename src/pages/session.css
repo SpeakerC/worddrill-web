@@ -1861,15 +1861,15 @@
 .session-toast {
   position: fixed;
   left: 50%;
-  /* 审计 F-20：抬高到操作区之上，避免遮挡「我不会 / 翻面 / 下一题」等底部按钮。 */
-  bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+  /* 统一置顶于顶栏下方，避免遮挡「我不会 / 翻面 / 下一题」等任何底部主操作按钮。 */
+  top: calc(64px + env(safe-area-inset-top, 0px));
   z-index: 300;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 8px;
   max-width: min(520px, calc(100vw - 32px));
-  padding: 11px 16px;
+  padding: 10px 16px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
@@ -1880,6 +1880,7 @@
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   animation: session-toast-in 240ms var(--ease-decel) both;
+  pointer-events: none;
 }
 
 .session-toast > svg {
@@ -1890,7 +1891,7 @@
 @keyframes session-toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 10px);
+    transform: translate(-50%, -8px);
   }
   to {
     opacity: 1;
@@ -1900,7 +1901,7 @@
 
 @media (min-width: 1024px) {
   .session-toast {
-    bottom: 96px;
+    top: 72px;
   }
 }
 

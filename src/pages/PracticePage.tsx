@@ -187,7 +187,32 @@ export default function PracticePage() {
       ? 'FEATURED'
       : 'ALL',
   );
-  const [countText, setCountText] = useState('20');
+const PRACTICE_COUNT_STORAGE_KEY = 'worddrill-web-practice-count';
+
+function readStoredCountText(): string {
+  try {
+    const raw = sessionStorage.getItem(PRACTICE_COUNT_STORAGE_KEY);
+    if (raw && /^\d+$/.test(raw)) {
+      const n = Number.parseInt(raw, 10);
+      if (n >= 1 && n <= 200) return String(n);
+    }
+  } catch {
+    /* ignore */
+  }
+  return '20';
+}
+
+  const [countText, setCountTextState] = useState<string>(readStoredCountText);
+  const setCountText = (next: string) => {
+    setCountTextState(next);
+    try {
+      if (/^\d+$/.test(next)) {
+        sessionStorage.setItem(PRACTICE_COUNT_STORAGE_KEY, next);
+      }
+    } catch {
+      /* ignore */
+    }
+  };
   const [showRange, setShowRange] = useState(false);
   const [startText, setStartText] = useState('');
   const [endText, setEndText] = useState('');
@@ -536,7 +561,11 @@ export default function PracticePage() {
             <div className="practice-books-block">
               <div className="practice-books-label">
                 <span className="eyebrow">词库</span>
-                <span className="practice-books-count">{books.length} 本</span>
+                <span className="practice-books-count">
+                  {books.length === 1 && !books.some((b) => b.id === 2)
+                    ? '1 本（内置加载中…）'
+                    : `${books.length} 本`}
+                </span>
               </div>
               <div className="practice-books" role="group" aria-label="选择词库">
                 {books.map((book) => (

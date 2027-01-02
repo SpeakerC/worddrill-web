@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Button,
@@ -14,7 +14,7 @@ import CustomQuizSheet from '../components/CustomQuizSheet';
 import { ACHIEVEMENTS } from '../domain/achievements';
 import { DAY_MS } from '../domain/scheduler';
 import { PRACTICE_MODE_META, modeNeedsTts, type PracticeMode } from '../domain/models';
-import { useAppState } from '../data/store';
+import { checkAchievements, useAppState } from '../data/store';
 import {
   masteryStats,
   mistakeCount,
@@ -82,6 +82,12 @@ export default function ReviewPage() {
 
   const unlockedCount = state.achievements.length;
 
+  useEffect(() => {
+    void checkAchievements().catch(() => {
+      /* 静默检查失败不阻塞复习页 */
+    });
+  }, [state.practiceLog.length, state.daily.length, state.words.length]);
+
   const m = mastery;
   const masteredPercent = m.total > 0 ? Math.floor((m.mastered * 100) / m.total) : 0;
   const segments = [
@@ -94,7 +100,7 @@ export default function ReviewPage() {
     { label: `已掌握 ${m.mastered}`, color: 'var(--correct)', key: 'mastered' },
     { label: `较熟 ${m.familiar}`, color: 'var(--cyan)', key: 'familiar' },
     { label: `学习中 ${m.learning}`, color: 'var(--brand)', key: 'learning' },
-    // 审计 F-04：图例必须与进度条同口径（m.fresh = 未掌握且 level 0，含答错待巩固词），否则合计会少于总词数。
+    // 与「已学过」口径一致：Lv.0 但已答错（有练习记录）的词计入「学习中」，新词仅包含未学词。
     { label: `新词 ${m.fresh}`, color: 'var(--text-hint)', key: 'fresh' },
   ] as const;
 
@@ -309,7 +315,7 @@ export default function ReviewPage() {
                   icon="visibility"
                   tone="neutral"
                   title="已屏蔽单词"
-                  subtitle="恢复屏蔽并重排词序"
+                  subtitle="手动屏蔽的词（不含「太简单」已掌握词）"
                   trailingText={`${blockedCnt} 词`}
                   trailingBadge
                   trailingBadgeTone="neutral"

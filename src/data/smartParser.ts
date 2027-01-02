@@ -148,6 +148,13 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
+class NonSplittableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NonSplittableError';
+  }
+}
+
 function networkErrorMessage(error: unknown): string {
   if (isAbortError(error)) {
     return `请求超时（${Math.round(REQUEST_TIMEOUT_MS / 1000)} 秒），请检查网络后重试`;
@@ -155,7 +162,7 @@ function networkErrorMessage(error: unknown): string {
   const detail = error instanceof Error && error.message ? error.message : String(error ?? '');
   const hasCorsHint = /failed to fetch|networkerror|load failed|network request failed|cors/i.test(detail);
   if (hasCorsHint) {
-    return '无法连接解析服务：请检查网络连接，或确认服务端已允许跨域（CORS）访问当前站点；也可在设置中更换可用服务地址';
+    return '无法连接解析服务：可能是跨域（CORS）拦截、站点安全策略拦截或网络中断，请稍后重试或改用手动复制提示词整理';
   }
   return `无法连接解析服务：网络请求失败${detail ? `（${detail}）` : ''}，请检查网络或服务地址`;
 }
@@ -198,9 +205,9 @@ async function postJson(
         signal: controller.signal,
       });
     } catch (error) {
-      if (signal?.aborted) throw new Error('已取消 AI 解析');
+      if (signal?.aborted) throw new NonSplittableError('已取消 AI 解析');
       if (error instanceof Error && isAbortError(error)) throw new Error(networkErrorMessage(error));
-      throw new Error(networkErrorMessage(error));
+      throw new NonSplittableError(networkErrorMessage(error));
     }
 
     let body = '';
@@ -221,7 +228,15 @@ async function postJson(
       } catch {
         /* non-JSON error body */
       }
-      throw new Error(detail.length > 0 ? detail : `服务返回 HTTP ${response.status}`);
+      const msg = detail.length > 0 ? detail : `服务返回 HTTP ${response.status}`;
+      const splittableStatus =
+        response.status === 413 ||
+        response.status === 429 ||
+        response.status === 500 ||
+        response.status === 502 ||
+        response.status === 504;
+      if (splittableStatus) throw new Error(msg);
+      throw new NonSplittableError(msg);
     }
     return { status: response.status, body };
   } finally {
@@ -272,6 +287,8 @@ async function parseWithFallback(
     return [part];
   } catch (error) {
     if (signal?.aborted) throw new Error('已取消 AI 解析');
+    // 网络/CORS/HTTP 错误二分重试无意义，且会放大等待时间导致一直转圈；直接抛出。
+    if (error instanceof NonSplittableError) throw error;
     const halves = splitInHalf(chunk);
     if (depth >= MAX_SPLIT_DEPTH || halves.length < 2) throw error;
     const parts: Part[] = [];

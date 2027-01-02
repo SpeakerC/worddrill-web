@@ -847,7 +847,7 @@ describe('PracticeSession · flashcard & undo', () => {
     // 移除 index 2 后，原 index 3 前移到 2，下一题即 index 2
     expect(h.session.getState().currentIndex).toBe(2);
     expect(h.session.getState().undoCount).toBe(3);
-    expect(h.session.getState().snackMessage).toBe(`「${w2.word}」已标记为掌握，可点右上撤销`);
+    expect(h.session.getState().snackMessage).toBe(`「${w2.word}」已标记为已掌握（可在「已学过」查看，可点右上撤销）`);
     expect(h.actions.log.knownSnapshot).toEqual([{ wordId: w2.id, known: true }]);
     expect(h.actions.log.restore).toHaveLength(0);
 
@@ -1028,7 +1028,7 @@ describe('PracticeSession · markKnownAndSkip', () => {
     expect(st.totalPlanned).toBe(2);
     expect(st.currentIndex).toBe(0);
     expect(st.currentItem!.word.id).not.toBe(first.id);
-    expect(st.snackMessage).toBe(`「${first.word}」已标记为掌握，不再抽取`);
+    expect(st.snackMessage).toBe(`「${first.word}」已标记为已掌握（可在「已学过」查看，不进入已屏蔽列表）`);
     // 剩余 2 题可正常完成
     await completeAllCorrect(h.session);
     expect(h.session.getState().finished).toBe(true);

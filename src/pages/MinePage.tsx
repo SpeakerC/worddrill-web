@@ -666,7 +666,7 @@ export default function MinePage() {
                 icon="helpOutline"
                 tone="cyan"
                 title="使用帮助"
-                subtitle="12 种题型、复习等级、快捷键与 Web 版说明"
+                subtitle="14 种题型、复习等级、快捷键与 Web 版说明"
                 showChevron
                 onClick={() => setSheet('help')}
               />

@@ -682,7 +682,7 @@ export function BootSplash({
       <div>
         <h1 className="boot-splash__title">WordDrill 单词练习</h1>
         <p className="boot-splash__sub" style={{ marginTop: 6 }}>
-          离线优先 · 轻量克制 · 12 种题型互补
+          离线优先 · 轻量克制 · 14 种题型互补
         </p>
       </div>
       {typeof progress === 'number' ? (

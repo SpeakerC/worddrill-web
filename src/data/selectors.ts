@@ -665,8 +665,8 @@ export function masteryStats(tables: Tables, bookId: number | null = null, _now?
     const r = revMap.get(w.id);
     const level = r?.level ?? 0;
     const hasLog = logSet.has(w.id);
-    if (!w.known && level === 0) fresh += 1;
-    if (!w.known && level >= 1 && level <= 2) learning += 1;
+    if (!w.known && level === 0 && !hasLog) fresh += 1;
+    if (!w.known && ((level >= 1 && level <= 2) || (level === 0 && hasLog))) learning += 1;
     if (!w.known && level >= 3 && level <= 4) familiar += 1;
     if (w.known || level >= 5) mastered += 1;
     if (!hasLog && !w.known) untouched += 1;

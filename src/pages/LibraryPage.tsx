@@ -17,6 +17,7 @@ import {
 import {
   deleteBook,
   redeployBuiltinBooks,
+  renameBook,
   selectBook,
   setBlocked,
   setLibraryQuery,
@@ -38,6 +39,7 @@ import {
   PillBadge,
   PillChoiceChip,
   TabHeader,
+  TextField,
 } from '../components/ui';
 import './library.css';
 
@@ -83,10 +85,12 @@ export default function LibraryPage() {
   const [showManage, setShowManage] = useState(false);
   const [showRedeploy, setShowRedeploy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<BookRow | null>(null);
+  const [pendingRename, setPendingRename] = useState<BookRow | null>(null);
+  const [renameText, setRenameText] = useState('');
   const [showQuiz, setShowQuiz] = useState(false);
   const [detailId, setDetailId] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const [busyAction, setBusyAction] = useState<'redeploy' | 'delete' | null>(null);
+  const [busyAction, setBusyAction] = useState<'redeploy' | 'delete' | 'rename' | null>(null);
 
   const query = state.libraryQuery;
   const filterActive = selectedLetter !== '' || selectedPos !== '';
@@ -148,6 +152,27 @@ export default function LibraryPage() {
       setNotice(`已删除词库「${target.name}」`);
     } catch (err) {
       setNotice(`删除失败：${err instanceof Error ? err.message : '未知错误'}`);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRenameBook = async () => {
+    if (!pendingRename) return;
+    const trimmed = renameText.trim();
+    if (!trimmed) {
+      setNotice('词库名称不能为空');
+      return;
+    }
+    const target = pendingRename;
+    setBusyAction('rename');
+    try {
+      await renameBook(target.id, trimmed);
+      setPendingRename(null);
+      setRenameText('');
+      setNotice(`已重命名为「${trimmed}」`);
+    } catch (err) {
+      setNotice(`重命名失败：${err instanceof Error ? err.message : '未知错误'}`);
     } finally {
       setBusyAction(null);
     }
@@ -440,13 +465,25 @@ export default function LibraryPage() {
               {book.builtin ? (
                 <PillBadge tone="brand">内置</PillBadge>
               ) : (
-                <button
-                  type="button"
-                  className="link-btn link-btn--danger"
-                  onClick={() => setPendingDelete(book)}
-                >
-                  删除
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      setPendingRename(book);
+                      setRenameText(book.name);
+                    }}
+                  >
+                    重命名
+                  </button>
+                  <button
+                    type="button"
+                    className="link-btn link-btn--danger"
+                    onClick={() => setPendingDelete(book)}
+                  >
+                    删除
+                  </button>
+                </div>
               )}
             </div>
           ))}
@@ -488,6 +525,35 @@ export default function LibraryPage() {
         loading={busyAction === 'delete'}
         onConfirm={() => void handleDeleteBook()}
       />
+
+      <BottomSheet
+        open={pendingRename !== null}
+        onClose={() => {
+          if (busyAction !== 'rename') setPendingRename(null);
+        }}
+        title="重命名自建词库"
+        subtitle={`原名称：${pendingRename?.name ?? ''}`}
+        footer={
+          <SheetActionRow
+            dismissLabel="取消"
+            onDismiss={() => {
+              if (busyAction !== 'rename') setPendingRename(null);
+            }}
+            confirmLabel="保存"
+            confirmIcon="save"
+            loading={busyAction === 'rename'}
+            onConfirm={() => void handleRenameBook()}
+          />
+        }
+      >
+        <TextField
+          label="新词库名称"
+          value={renameText}
+          onChange={(v) => setRenameText(v.slice(0, 40))}
+          maxLength={40}
+          placeholder="输入词库名称（最多 40 字）"
+        />
+      </BottomSheet>
 
       <AppConfirmSheet
         open={showRedeploy}

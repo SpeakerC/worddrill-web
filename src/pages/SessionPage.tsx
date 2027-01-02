@@ -320,13 +320,28 @@ export default function SessionPage() {
     if (word.id > 0) setNoteWord(word);
   }, []);
 
+  const releaseNoteFocus = useCallback(() => {
+    window.setTimeout(() => {
+      const nextBtn = document.querySelector<HTMLButtonElement>('.session-btn-next');
+      if (nextBtn && !nextBtn.disabled) {
+        nextBtn.focus({ preventScroll: true });
+        return;
+      }
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.closest('.word-note')) {
+        active.blur();
+      }
+    }, 0);
+  }, []);
+
   const handleSaveNote = useCallback(
     (note: string) => {
       if (!noteWord) return;
       session.saveWordNote(noteWord.id, note);
       setNoteWord(null);
+      releaseNoteFocus();
     },
-    [noteWord, session],
+    [noteWord, releaseNoteFocus, session],
   );
 
   /* ------------------------------ keyboard ------------------------------- */
@@ -647,7 +662,10 @@ export default function SessionPage() {
         open={noteWord !== null}
         word={noteWord}
         initialNote={noteWord?.note ?? ''}
-        onClose={() => setNoteWord(null)}
+        onClose={() => {
+          setNoteWord(null);
+          releaseNoteFocus();
+        }}
         onSave={handleSaveNote}
       />
       <AppConfirmSheet

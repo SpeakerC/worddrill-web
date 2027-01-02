@@ -248,6 +248,7 @@ export class CloudSyncManager {
   private lastError: string | null = null;
   private cachedState: CloudSyncUiState | null = null;
   private editVersion = 0;
+  private bindEpoch = 0;
   private applyingRemote = false;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private queue: Promise<unknown> = Promise.resolve();
@@ -488,19 +489,41 @@ export class CloudSyncManager {
   }
 
   async unbind(): Promise<void> {
+    if (this.debounceTimer) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
+    const auto = this.local.autoSyncEnabled;
+    this.editVersion += 1;
+    this.bindEpoch += 1;
+    this.local = { ...emptyLocal(), autoSyncEnabled: auto };
+    this.persist();
+    this.status = null;
+    this.lastMessage = null;
+    this.lastError = null;
+    this.emit();
     await this.runExclusive(async () => {
       if (this.debounceTimer) {
         clearTimeout(this.debounceTimer);
         this.debounceTimer = null;
       }
-      const auto = this.local.autoSyncEnabled;
-      this.local = { ...emptyLocal(), autoSyncEnabled: auto };
+      this.local = { ...emptyLocal(), autoSyncEnabled: this.local.autoSyncEnabled };
       this.persist();
       this.status = null;
       this.lastMessage = null;
       this.lastError = null;
       this.emit();
     });
+  }
+
+  /** 从存储重新同步绑定状态（用于跨标签页解绑/绑定）。 */
+  reloadFromStorage(): void {
+    this.bindEpoch += 1;
+    this.local = loadLocal(this.storage);
+    this.status = null;
+    this.lastMessage = null;
+    this.lastError = null;
+    this.emit();
   }
 
   /* ------------------------------ 同步主流程 ------------------------------ */
@@ -612,6 +635,7 @@ export class CloudSyncManager {
   ): Promise<SyncOutcome> {
     let revision = baseRevision;
     let retries = 0;
+    const epoch = this.bindEpoch;
     for (;;) {
       const version = this.editVersion;
       const snapshot = this.getLocalSnapshot(this.local.extras);
@@ -622,7 +646,7 @@ export class CloudSyncManager {
         options.force === true,
       );
       if (result.kind === 'ok') {
-        this.saveBinding(code, result.meta, version);
+        this.saveBinding(code, result.meta, version, epoch);
         return {
           kind: 'success',
           message:
@@ -674,7 +698,9 @@ export class CloudSyncManager {
     }
   }
 
-  private saveBinding(code: string, meta: CloudSyncMeta, version: number): void {
+  private saveBinding(code: string, meta: CloudSyncMeta, version: number, expectedEpoch = this.bindEpoch): void {
+    // 若在请求在途期间用户已解除绑定或跨标签同步了绑定状态，丢弃过期写回，防止解绑状态复活。
+    if (expectedEpoch !== this.bindEpoch) return;
     const stillDirty = version !== this.editVersion;
     this.local = {
       ...this.local,
@@ -828,6 +854,12 @@ function onPageHide(): void {
   getCloudSyncManager().onBackground();
 }
 
+function onStorageChange(e: StorageEvent): void {
+  if (e.key === CLOUD_SYNC_STORAGE_KEY) {
+    getCloudSyncManager().reloadFromStorage();
+  }
+}
+
 /**
  * 初始化云同步自动接线（幂等）：订阅 store 变更 → dirty → 4s 防抖推送；
  * 前台节流检查、online 补传、pagehide 尽力补传。应用启动时调用一次。
@@ -864,6 +896,7 @@ export function initCloudSync(): CloudSyncManager {
   if (typeof window !== 'undefined') {
     window.addEventListener('online', onOnline);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('storage', onStorageChange);
   }
   listenersAttached = true;
   manager.resume();
@@ -882,6 +915,7 @@ export function __resetCloudSyncForTests(): void {
   if (listenersAttached && typeof window !== 'undefined') {
     window.removeEventListener('online', onOnline);
     window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('storage', onStorageChange);
   }
   listenersAttached = false;
   initialized = false;

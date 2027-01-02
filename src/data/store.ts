@@ -745,6 +745,17 @@ export async function addBook(name: string): Promise<number> {
   return id;
 }
 
+export async function renameBook(bookId: number, name: string): Promise<void> {
+  const book = state.books.find((b) => b.id === bookId);
+  if (!book || book.builtin) return;
+  const trimmed = String(name ?? '').trim().slice(0, 40);
+  if (!trimmed) throw new Error('词库名称不能为空');
+  if (trimmed === book.name) return;
+  const updated: BookRow = { ...book, name: trimmed };
+  const ok = await commit({ books: { puts: [updated] } });
+  if (!ok) throw new Error('重命名词库失败，已恢复原数据');
+}
+
 export async function deleteBook(bookId: number): Promise<void> {
   const book = state.books.find((b) => b.id === bookId);
   if (!book || book.builtin) return;

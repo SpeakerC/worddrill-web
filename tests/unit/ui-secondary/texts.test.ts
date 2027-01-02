@@ -58,11 +58,13 @@ describe('ImportPage · AI prompt fidelity', () => {
 });
 
 describe('MinePage · help text', () => {
-  it('覆盖 12 种题型、SM-2 间隔、快捷键与 Web 适配说明', () => {
+  it('覆盖 14 种题型、SM-2 间隔、快捷键与 Web 适配说明', () => {
     for (const mode of [
       '闪卡快刷',
       '易混词辨析',
       '词组辨析',
+      '固定搭配',
+      '词组快刷',
       '熟词僻义',
       '英译汉',
       '汉译英',

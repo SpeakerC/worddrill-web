@@ -145,6 +145,7 @@ export default function App() {
             <Route path="/achievements" element={<AchievementsPage />} />
             <Route path="/vocab-test" element={<VocabTestPage />} />
             <Route path="/import" element={<ImportPage />} />
+            <Route path="/next/*" element={<Navigate to="/mine" replace />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>

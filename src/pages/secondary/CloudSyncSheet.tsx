@@ -222,14 +222,14 @@ export function CloudSyncSheet({ open, onClose, manager, state, englishUi: en = 
         .unbind()
         .then(() => {
           setConfirm(null);
-          setNotice('已解除云同步绑定');
+          setNotice(t('已解除云同步绑定', 'Unlinked sync code'));
         })
         .catch((err: unknown) => {
-          setError(err instanceof Error && err.message ? err.message : '解除绑定失败');
+          setError(err instanceof Error && err.message ? err.message : t('解除绑定失败', 'Failed to unlink'));
         })
         .finally(() => setBusy(null));
     }
-  }, [busy, confirm, manager, run]);
+  }, [busy, confirm, en, manager, run]);
 
   const bound = Boolean(state.syncCode);
   const status = statusLabel(state, en);
@@ -264,7 +264,7 @@ export function CloudSyncSheet({ open, onClose, manager, state, englishUi: en = 
                 <h3 className="cloud-section__title">{t('检测到本机与云端均有学习记录', 'Both local & cloud have progress')}</h3>
                 <p className="cloud-section__desc">
                   {t(
-                    `云端版本 v${choice.meta.revision} · 更新于 ${formatSyncTime(choice.meta.updatedAt)}，请选择首次同步方式：`,
+                    `云端版本 v${choice.meta.revision} · 更新于 ${formatSyncTime(choice.meta.updatedAt, false)}，请选择首次同步方式：`,
                     `Cloud revision v${choice.meta.revision} · updated ${formatSyncTime(choice.meta.updatedAt, true)}. Choose how to sync:`,
                   )}
                 </p>
@@ -515,7 +515,7 @@ export function CloudSyncSheet({ open, onClose, manager, state, englishUi: en = 
                         <span className="cloud-adv-row__title">{t('回滚至上一版云端快照', 'Rollback to Previous Snapshot')}</span>
                         <span className="cloud-adv-row__desc">
                           {state.hasPrev
-                            ? t(`上一版于 ${formatSyncTime(state.prevUpdatedAt)} · 防误覆盖一键恢复`, `Previous snapshot: ${formatSyncTime(state.prevUpdatedAt, true)}`)
+                            ? t(`上一版于 ${formatSyncTime(state.prevUpdatedAt, false)} · 防误覆盖一键恢复`, `Previous snapshot: ${formatSyncTime(state.prevUpdatedAt, true)}`)
                             : t('暂无可回滚的历史快照（产生第 2 次同步后自动保留）', 'No previous snapshot yet')}
                         </span>
                       </button>

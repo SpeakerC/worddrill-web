@@ -112,7 +112,16 @@ export default function NextApp() {
     cloudManager.getState,
   );
 
-  const [tab, setTab] = useState<NextTab>('PRACTICE');
+function parseNextHashTab(): NextTab {
+  if (typeof window === 'undefined') return 'PRACTICE';
+  const h = window.location.hash.toLowerCase();
+  if (h.startsWith('#/next/review')) return 'REVIEW';
+  if (h.startsWith('#/next/library')) return 'LIBRARY';
+  if (h.startsWith('#/next/mine')) return 'MINE';
+  return 'PRACTICE';
+}
+
+  const [tab, setTab] = useState<NextTab>(parseNextHashTab);
   const [reviewSub, setReviewSub] = useState<ReviewSubView>('OVERVIEW');
   const [catalog, setCatalog] = useState<NextCatalog | null>(() => getCachedNextCatalog(bookId));
   const [secondaryCatalog, setSecondaryCatalog] = useState<NextCatalog | null>(() =>
@@ -132,6 +141,29 @@ export default function NextApp() {
   const [onboardingOpen, setOnboardingOpen] = useState(!settings.nextOnboardingDone);
   const [cloudOpen, setCloudOpen] = useState(false);
   const [undoMistake, setUndoMistake] = useState<{ label: string; prev: NextProgress } | null>(null);
+
+  // URL Hash 同步：在 Next 模式下切换 Tab / 进入会话时更新 hash，避免停留在 #/mine
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const targetHash = activeSession
+      ? '#/next/session'
+      : `#/next/${tab.toLowerCase()}`;
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
+  }, [tab, activeSession]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onHash = () => {
+      const h = window.location.hash.toLowerCase();
+      if (!h.startsWith('#/next/')) return;
+      if (h.startsWith('#/next/session')) return;
+      setTab(parseNextHashTab());
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   // 加载 store、metadata 与主词库；主词库就绪后再在后台静默预热副词库，避免弱网抢带宽
   useEffect(() => {
@@ -404,7 +436,14 @@ export default function NextApp() {
           )}
         </p>
         <div className="next-load-actions">
-          <button type="button" className="sub-action" onClick={() => setAppMode('STANDARD')}>
+          <button
+            type="button"
+            className="sub-action"
+            onClick={() => {
+              window.location.hash = '#/mine';
+              setAppMode('STANDARD');
+            }}
+          >
             {nextText(en, '切回标准模式', 'Back to Standard')}
           </button>
         </div>
@@ -421,7 +460,7 @@ export default function NextApp() {
           </h2>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>{loadError}</p>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-            <button type="button" className="sub-action" onClick={() => setAppMode('STANDARD')}>
+            <button type="button" className="sub-action" onClick={() => { window.location.hash = '#/mine'; setAppMode('STANDARD'); }}>
               {nextText(en, '切回标准模式', 'Back to Standard')}
             </button>
             <button type="button" className="next-btn-primary" onClick={() => window.location.reload()}>
@@ -1014,7 +1053,12 @@ export default function NextApp() {
               <AppModeDropdownTrigger
                 currentMode={settings.appMode}
                 englishUi={en}
-                onSelectMode={(mode) => setAppMode(mode)}
+                onSelectMode={(mode) => {
+                  if (mode === 'STANDARD' && typeof window !== 'undefined') {
+                    window.location.hash = '#/mine';
+                  }
+                  setAppMode(mode);
+                }}
               />
             </div>
 
