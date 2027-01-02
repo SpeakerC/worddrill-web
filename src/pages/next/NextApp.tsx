@@ -67,7 +67,17 @@ import { nextBookLabel, nextKindLabel, nextModeLabel, nextText } from './nextI18
 import './next.css';
 
 type NextTab = 'PRACTICE' | 'REVIEW' | 'LIBRARY' | 'MINE';
-type ReviewSubView = 'OVERVIEW' | 'MISTAKES' | 'FAVORITES' | 'HISTORY';
+type ReviewSubView = 'OVERVIEW' | 'LEARNED' | 'MISTAKES' | 'FAVORITES' | 'HISTORY';
+type LearnedFilter = 'ALL' | 'LEARNING' | 'MASTERED' | 'MISTAKES';
+
+const CEFR_DESCRIPTIONS: Record<NextCefrLevel, { zh: string; en: string }> = {
+  A1: { zh: '入门基础词汇', en: 'Beginner core' },
+  A2: { zh: '日常交流词汇', en: 'Elementary daily' },
+  B1: { zh: '进阶阅读词汇', en: 'Intermediate' },
+  B2: { zh: '高中/四级高频', en: 'Upper-intermediate' },
+  C1: { zh: '高级学术词汇', en: 'Advanced academic' },
+  C2: { zh: '精通拓展词汇', en: 'Proficiency' },
+};
 
 interface ActiveSession {
   mode: NextPracticeMode;
@@ -115,11 +125,15 @@ export default function NextApp() {
   const [detailWord, setDetailWord] = useState<NextWord | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [libCefr, setLibCefr] = useState<NextCefrLevel | 'ALL'>('ALL');
+  const [libLimit, setLibLimit] = useState(120);
+  const [learnedFilter, setLearnedFilter] = useState<LearnedFilter>('ALL');
+  const [mistakeQuery, setMistakeQuery] = useState('');
+  const [cefrSheetOpen, setCefrSheetOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(!settings.nextOnboardingDone);
   const [cloudOpen, setCloudOpen] = useState(false);
   const [undoMistake, setUndoMistake] = useState<{ label: string; prev: NextProgress } | null>(null);
 
-  // 加载 store、当前词库与 metadata，并在后台静默预热另一本词库以支持跨词库点词查询
+  // 加载 store、metadata 与主词库；主词库就绪后再在后台静默预热副词库，避免弱网抢带宽
   useEffect(() => {
     let cancelled = false;
     setLoadError(null);
@@ -138,11 +152,24 @@ export default function NextApp() {
       .catch(() => {
         /* meta 失败不影响主词库使用 */
       });
+
+    const preloadSecondary = () => {
+      if (cancelled) return;
+      void loadNextCatalog(otherBookId)
+        .then((c) => {
+          if (!cancelled) setSecondaryCatalog(c);
+        })
+        .catch(() => {
+          /* 副词库预热失败不影响当前词库 */
+        });
+    };
+
     void loadNextCatalog(bookId)
       .then((c) => {
         if (!cancelled) {
           setCatalog(c);
           setLoading(false);
+          window.setTimeout(preloadSecondary, 200);
         }
       })
       .catch((err) => {
@@ -150,13 +177,6 @@ export default function NextApp() {
           setLoadError(err instanceof Error ? err.message : '加载 Next 词库失败');
           setLoading(false);
         }
-      });
-    void loadNextCatalog(otherBookId)
-      .then((c) => {
-        if (!cancelled) setSecondaryCatalog(c);
-      })
-      .catch(() => {
-        /* 副词库预热失败不影响当前词库 */
       });
     return () => {
       cancelled = true;
@@ -251,20 +271,54 @@ export default function NextApp() {
     [catalog, en, nextStore.progress, planner, settings.nextSessionSize, today],
   );
 
-  const libraryResults = useMemo(() => {
+  const libraryAllFiltered = useMemo(() => {
     if (!catalog) return [];
     const base = searchQuery.trim() ? catalog.search(searchQuery) : catalog.words;
-    const filtered =
-      libCefr === 'ALL'
-        ? base
-        : base.filter((w) => w.cefrLevel.trim().toUpperCase() === libCefr);
-    return filtered.slice(0, 120);
+    return libCefr === 'ALL'
+      ? base
+      : base.filter((w) => w.cefrLevel.trim().toUpperCase() === libCefr);
   }, [catalog, libCefr, searchQuery]);
+
+  const libraryResults = useMemo(
+    () => libraryAllFiltered.slice(0, libLimit),
+    [libraryAllFiltered, libLimit],
+  );
+
+  useEffect(() => {
+    setLibLimit(120);
+  }, [bookId, libCefr, searchQuery]);
 
   const mistakeSenses = useMemo(
     () => (planner ? planner.mistakes(nextStore.progress) : []),
     [nextStore.progress, planner],
   );
+
+  const filteredMistakeSenses = useMemo(() => {
+    const q = mistakeQuery.trim().toLowerCase();
+    if (!q) return mistakeSenses;
+    return mistakeSenses.filter(
+      (s) => s.word.toLowerCase().includes(q) || s.definitionZh.toLowerCase().includes(q),
+    );
+  }, [mistakeQuery, mistakeSenses]);
+
+  const learnedSenses = useMemo(() => {
+    if (!catalog) return [];
+    const out: Array<{ sense: (typeof catalog.senses)[number]; prog: NextProgress }> = [];
+    for (const s of catalog.senses) {
+      const prog = nextStore.progress.get(s.id);
+      if (!prog) continue;
+      if (learnedFilter === 'LEARNING' && prog.level >= NextScheduler.masteredLevel) continue;
+      if (learnedFilter === 'MASTERED' && prog.level < NextScheduler.masteredLevel) continue;
+      if (
+        learnedFilter === 'MISTAKES' &&
+        !mistakeSenses.some((m) => m.id === s.id)
+      ) {
+        continue;
+      }
+      out.push({ sense: s, prog });
+    }
+    return out.sort((a, b) => b.prog.updatedAt - a.prog.updatedAt);
+  }, [catalog, learnedFilter, mistakeSenses, nextStore.progress]);
 
   const favoriteWords = useMemo(() => {
     const out: NextWord[] = [];
@@ -339,9 +393,21 @@ export default function NextApp() {
     return (
       <div className="boot-splash" role="status">
         <Spinner />
-        <p style={{ marginTop: 12, fontSize: 13.5, color: 'var(--text-secondary)' }}>
+        <p style={{ marginTop: 12, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
           {nextText(en, '正在载入 Next 英英词库…', 'Loading Next EN-EN lexicon…')}
         </p>
+        <p style={{ marginTop: 4, fontSize: 12.5, color: 'var(--text-secondary)', maxWidth: 320, lineHeight: 1.55 }}>
+          {nextText(
+            en,
+            '首次进入需下载约 1 MB 当前词库，后续会自动离线缓存，副词库将在后台静默预热。',
+            'First visit downloads ~1 MB for the active book and caches it offline; the second book preloads quietly.',
+          )}
+        </p>
+        <div className="next-load-actions">
+          <button type="button" className="sub-action" onClick={() => setAppMode('STANDARD')}>
+            {nextText(en, '切回标准模式', 'Back to Standard')}
+          </button>
+        </div>
       </div>
     );
   }
@@ -411,15 +477,15 @@ export default function NextApp() {
                   {nextText(en, '义项', 'senses')}
                 </p>
               </div>
-              {settings.nextMeaningCefrLevels.length > 0 ? (
-                <button
-                  type="button"
-                  className="next-badge"
-                  onClick={() => setTab('MINE')}
-                >
-                  CEFR: {settings.nextMeaningCefrLevels.join('·')}
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="next-badge"
+                onClick={() => setCefrSheetOpen(true)}
+              >
+                {settings.nextMeaningCefrLevels.length > 0
+                  ? `CEFR: ${settings.nextMeaningCefrLevels.join('·')}`
+                  : nextText(en, 'CEFR: 全部', 'CEFR: All')}
+              </button>
             </div>
 
             <div className="next-hero">
@@ -528,6 +594,7 @@ export default function NextApp() {
                 {(
                   [
                     { id: 'OVERVIEW', label: nextText(en, '总览', 'Overview') },
+                    { id: 'LEARNED', label: `${nextText(en, '已学', 'Learned')} ${stats.learningCount + stats.masteredCount}` },
                     { id: 'MISTAKES', label: `${nextText(en, '错题', 'Mistakes')} ${mistakeSenses.length}` },
                     { id: 'FAVORITES', label: `${nextText(en, '收藏', 'Favorites')} ${favoriteWords.length}` },
                     { id: 'HISTORY', label: nextText(en, '记录', 'History') },
@@ -575,30 +642,83 @@ export default function NextApp() {
                   <div style={{ fontSize: 14.5, fontWeight: 700, marginBottom: 10 }}>
                     {nextText(en, '近 30 天学习热力图', '30-Day Activity Heatmap')}
                   </div>
-                  <div className="next-heatmap">
-                    {heatDays.map((d) => {
-                      const lvl =
-                        d.total === 0
-                          ? 0
-                          : d.total < 5
-                            ? 1
-                            : d.total < 15
-                              ? 2
-                              : d.total < 30
-                                ? 3
-                                : 4;
-                      return (
-                        <div
-                          key={d.day}
-                          className={`next-heatmap__cell${lvl > 0 ? ` lvl-${lvl}` : ''}`}
-                          title={`${d.day}: ${d.total}`}
-                        >
-                          {d.day.slice(-2)}
-                        </div>
-                      );
-                    })}
+                  <div className="next-gh-heatmap-wrap">
+                    <div className="next-gh-heatmap" role="img" aria-label={nextText(en, '近 30 天学习热力图', '30-day activity heatmap')}>
+                      {heatDays.map((d) => {
+                        const lvl =
+                          d.total === 0 ? 0 : d.total < 10 ? 1 : d.total < 30 ? 2 : 3;
+                        return (
+                          <div
+                            key={d.day}
+                            className={`next-gh-cell${lvl > 0 ? ` lvl-${lvl}` : ''}`}
+                            title={`${d.day}: ${d.total}`}
+                          />
+                        );
+                      })}
+                    </div>
+                    <div className="next-gh-legend">
+                      <span>{nextText(en, '少', 'Less')}</span>
+                      <span className="next-gh-cell" />
+                      <span className="next-gh-cell lvl-1" />
+                      <span className="next-gh-cell lvl-2" />
+                      <span className="next-gh-cell lvl-3" />
+                      <span>{nextText(en, '多', 'More')}</span>
+                    </div>
                   </div>
                 </GlassCard>
+              </>
+            ) : null}
+
+            {reviewSub === 'LEARNED' ? (
+              <>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      { id: 'ALL', label: nextText(en, '全部', 'All') },
+                      { id: 'LEARNING', label: nextText(en, '学习中', 'Learning') },
+                      { id: 'MASTERED', label: nextText(en, '已掌握 L7', 'Mastered L7') },
+                      { id: 'MISTAKES', label: nextText(en, '错题', 'Mistakes') },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`practice-group-chip${learnedFilter === f.id ? ' is-selected' : ''}`}
+                      onClick={() => setLearnedFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                {learnedSenses.length === 0 ? (
+                  <GlassCard padded style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+                    {nextText(en, '当前筛选下暂无已学义项', 'No matching learned senses yet')}
+                  </GlassCard>
+                ) : (
+                  learnedSenses.slice(0, 120).map(({ sense: s, prog }) => {
+                    const w = catalog?.wordsById.get(s.wordId) ?? null;
+                    return (
+                      <GlassCard
+                        key={s.id}
+                        padded
+                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, cursor: 'pointer' }}
+                        onClick={() => w && setDetailWord(w)}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 15, fontWeight: 700 }}>
+                            {s.word} <span className="next-badge">{s.partOfSpeech}</span>
+                          </div>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                            {s.definitionZh}
+                          </div>
+                        </div>
+                        <span className={`next-badge${prog.level >= 7 ? '' : ' next-badge--multi'}`}>
+                          {prog.level >= 7 ? 'L7 ✓' : `L${prog.level}`}
+                        </span>
+                      </GlassCard>
+                    );
+                  })
+                )}
               </>
             ) : null}
 
@@ -656,12 +776,27 @@ export default function NextApp() {
                     </>
                   ) : null}
                 </div>
-                {mistakeSenses.length === 0 ? (
+                <input
+                  type="search"
+                  value={mistakeQuery}
+                  onChange={(e) => setMistakeQuery(e.target.value)}
+                  placeholder={nextText(en, '筛选错题单词或释义…', 'Filter mistakes…')}
+                  style={{
+                    width: '100%',
+                    padding: '10px 13px',
+                    borderRadius: 12,
+                    border: '1px solid var(--glass-stroke)',
+                    background: 'var(--glass-card)',
+                    color: 'var(--text-primary)',
+                    fontSize: 13.5,
+                  }}
+                />
+                {filteredMistakeSenses.length === 0 ? (
                   <GlassCard padded style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
                     {nextText(en, '暂无错题，保持下去！', 'No active mistakes!')}
                   </GlassCard>
                 ) : (
-                  mistakeSenses.map((s) => {
+                  filteredMistakeSenses.map((s) => {
                     const prog = nextStore.progress.get(s.id);
                     const w = catalog?.wordsById.get(s.wordId) ?? null;
                     return (
@@ -843,6 +978,28 @@ export default function NextApp() {
                   </div>
                 </GlassCard>
               ))}
+              {libraryResults.length < libraryAllFiltered.length ? (
+                <button
+                  type="button"
+                  className="next-choice"
+                  style={{ textAlign: 'center', fontWeight: 700 }}
+                  onClick={() => setLibLimit((n) => n + 120)}
+                >
+                  {nextText(
+                    en,
+                    `加载更多（已显示 ${libraryResults.length} / ${libraryAllFiltered.length}）`,
+                    `Load more (${libraryResults.length} / ${libraryAllFiltered.length})`,
+                  )}
+                </button>
+              ) : (
+                <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--text-secondary)', padding: '6px 0' }}>
+                  {nextText(
+                    en,
+                    `已显示全部 ${libraryAllFiltered.length} 词`,
+                    `Showing all ${libraryAllFiltered.length} words`,
+                  )}
+                </div>
+              )}
             </div>
           </>
         ) : null}
@@ -983,6 +1140,25 @@ export default function NextApp() {
                 type="button"
                 className="next-choice"
                 style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+                onClick={() => setCefrSheetOpen(true)}
+              >
+                <div>
+                  <div style={{ fontWeight: 700 }}>
+                    {nextText(en, '全局 CEFR 难度筛选弹层', 'CEFR Difficulty Filter')}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {settings.nextMeaningCefrLevels.length > 0
+                      ? settings.nextMeaningCefrLevels.join(' · ')
+                      : nextText(en, '全部难度级别', 'All levels')}
+                  </div>
+                </div>
+                <Icon name="chevronRight" size={16} aria-hidden />
+              </button>
+
+              <button
+                type="button"
+                className="next-choice"
+                style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
                 onClick={() => setCloudOpen(true)}
               >
                 <div>
@@ -1046,10 +1222,62 @@ export default function NextApp() {
         }}
       />
 
+      <BottomSheet
+        open={cefrSheetOpen}
+        onClose={() => setCefrSheetOpen(false)}
+        title={nextText(en, 'CEFR 难度筛选', 'CEFR Level Filter')}
+        subtitle={nextText(
+          en,
+          '留空表示覆盖全部等级；仅筛选英英释义题与练习池。',
+          'Leave empty for all levels; applies to Next drills.',
+        )}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <button
+            type="button"
+            className={`next-cefr-row${settings.nextMeaningCefrLevels.length === 0 ? ' is-selected' : ''}`}
+            onClick={() => setNextMeaningCefrLevels([])}
+          >
+            <div>
+              <div style={{ fontWeight: 700 }}>{nextText(en, '全部等级', 'All Levels')}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                {nextText(en, '不限制词条 CEFR 难度', 'Include every CEFR level')}
+              </div>
+            </div>
+            {settings.nextMeaningCefrLevels.length === 0 ? (
+              <Icon name="checkCircle" size={18} aria-hidden />
+            ) : null}
+          </button>
+          {NEXT_CEFR_LEVELS.map((lv) => {
+            const active = settings.nextMeaningCefrLevels.includes(lv);
+            const cnt = meta?.cefrCounts?.[lv];
+            return (
+              <button
+                key={lv}
+                type="button"
+                className={`next-cefr-row${active ? ' is-selected' : ''}`}
+                onClick={() => handleToggleCefrSetting(lv)}
+              >
+                <div>
+                  <div style={{ fontWeight: 700 }}>
+                    {lv} {cnt !== undefined ? `· ${cnt}` : ''}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {nextText(en, CEFR_DESCRIPTIONS[lv].zh, CEFR_DESCRIPTIONS[lv].en)}
+                  </div>
+                </div>
+                {active ? <Icon name="checkCircle" size={18} aria-hidden /> : null}
+              </button>
+            );
+          })}
+        </div>
+      </BottomSheet>
+
       <CloudSyncSheet
         open={cloudOpen}
         manager={cloudManager}
         state={cloudState}
+        englishUi={en}
         onClose={() => setCloudOpen(false)}
       />
     </div>

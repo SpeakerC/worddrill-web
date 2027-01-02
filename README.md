@@ -1,6 +1,6 @@
-# WordDrill Web · 单词练习 v2.0.0-rc5
+# WordDrill Web · 单词练习 v2.2.6
 
-> 从 Android `v2.0.0-rc5`（commit `7381fca`，含 rc3 `df3332d`、审计修复 `f365f63`、rc4 `d07d757`、rc5 `618814b`）完整重构并同步的 Web 端：12 种练习模式、SM-2 变体间隔重复、闪卡快刷无限撤销、词库勘误与迁移 v2、A–Z 字母序、精选自定义、离线优先、数据完全本地掌控、PWA 可安装。
+> 对齐 Android `v2.2.6`（commit `5e75ac3`，含 rc6 错题本升级、rc7 固定搭配与词组快刷、v2.1.0–v2.2.6 Next 英英沉浸模式）：标准模式 14 种练习题型 + 搭配/词组筛选 + 词组快刷专项卡面；Next 模式双词库 5,694 独立词条、0–7 级义项掌握度（L7 不再排期）、跨词库点词查询、7 种专项题型、渐进拼写提示、GitHub 风格热力图、已学筛选子页、CEFR 难度筛选弹层、词库分页、全英文界面（含云同步弹层）、ModeSwitcher 竖版示意图、离线优先与 PWA。
 >
 > **溯源声明**：Web 端初始实现来自用户提供的两份交接压缩包（`WordDrill-v2.0.0-rc3-WebHandoff.zip` 与 `WordDrill-v2-DesignSystem.zip`）；v2.0.0-rc5 起按 `worddrill_v2_ga_audit_report.md`、`worddrill_dictionary_anomalies.md` 与 Android 仓库 `mteacase/worddrill-v2` 的 rc4/rc5 提交同步（词库、WordForms、备份、新功能与文案）。**未参考工作区本地已有的任何 WordDrill Web / 源码目录**。
 > 唯一例外是 `public/legacy/` 下原样托管的旧版 web-3.0 静态文件（来自本仓库历史 `main`，见 `docs/DEPLOY.md`），用于让老用户继续访问旧数据；其 Service Worker 仅做了一处缓存清理范围的最小兼容修改。

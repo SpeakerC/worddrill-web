@@ -50,6 +50,47 @@ export interface AppModeDropdownProps {
   onSelectMode: (mode: AppMode) => void;
 }
 
+function StandardModeSchematic() {
+  return (
+    <div className="mode-schematic mode-schematic--standard" aria-hidden="true">
+      <div className="mode-schematic__bar mode-schematic__bar--accent" />
+      <div className="mode-schematic__bar mode-schematic__bar--muted" />
+      <div className="mode-schematic__grid">
+        <span className="mode-schematic__cell is-hi"><i /></span>
+        <span className="mode-schematic__cell"><i /></span>
+        <span className="mode-schematic__cell"><i /></span>
+        <span className="mode-schematic__cell"><i /></span>
+      </div>
+    </div>
+  );
+}
+
+function NextModeSchematic() {
+  return (
+    <div className="mode-schematic mode-schematic--next" aria-hidden="true">
+      <div className="mode-schematic__next-head">
+        <NextBrandIcon size={12} />
+        <span className="mode-schematic__next-word" />
+      </div>
+      <div className="mode-schematic__next-line">
+        <span className="mode-schematic__seg-dim" />
+        <span className="mode-schematic__seg-cyan" />
+      </div>
+      <div className="mode-schematic__next-line">
+        <span className="mode-schematic__seg-dim" style={{ width: '78%' }} />
+      </div>
+      <div className="mode-schematic__bars">
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+          <span
+            key={i}
+            className={`mode-schematic__lvl${i < 3 ? ' is-cyan' : i < 5 ? ' is-indigo' : ''}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function AppModeDropdownTrigger({
   currentMode,
   englishUi = false,
@@ -112,24 +153,29 @@ export function AppModeDropdownTrigger({
               className={`mode-switcher__option${currentMode === 'STANDARD' ? ' is-selected' : ''}`}
               onClick={() => choose('STANDARD')}
             >
-              <div className="mode-switcher__opt-head">
-                <span className="mode-switcher__opt-title">
-                  <span className="mode-switcher__dot" aria-hidden />
-                  {t('标准模式', 'Standard Mode')}
-                </span>
-                {currentMode === 'STANDARD' ? (
-                  <Icon name="checkCircle" size={16} aria-hidden />
-                ) : null}
-              </div>
-              <p className="mode-switcher__opt-desc">
-                {t(
-                  '经典中英双解词库与 14 种题型，涵盖易混词、熟词僻义、固定搭配、词组快刷与自定义词库导入。',
-                  'Classic EN-ZH books with 14 drill modes, confusables, collocations, phrase flashcards, and custom imports.',
-                )}
-              </p>
-              <div className="mode-switcher__opt-tags">
-                <span className="mode-switcher__tag">{t('14 种题型', '14 drills')}</span>
-                <span className="mode-switcher__tag">{t('自建词库', 'Custom books')}</span>
+              <div className="mode-switcher__opt-row">
+                <StandardModeSchematic />
+                <div className="mode-switcher__opt-copy">
+                  <div className="mode-switcher__opt-head">
+                    <span className="mode-switcher__opt-title">
+                      <span className="mode-switcher__dot" aria-hidden />
+                      {t('标准模式', 'Standard Mode')}
+                    </span>
+                    {currentMode === 'STANDARD' ? (
+                      <Icon name="checkCircle" size={16} aria-hidden />
+                    ) : null}
+                  </div>
+                  <p className="mode-switcher__opt-desc">
+                    {t(
+                      '经典中英双解词库与 14 种题型，涵盖易混词、熟词僻义、固定搭配、词组快刷与自定义词库导入。',
+                      'Classic EN-ZH books with 14 drill modes, confusables, collocations, phrase flashcards, and custom imports.',
+                    )}
+                  </p>
+                  <div className="mode-switcher__opt-tags">
+                    <span className="mode-switcher__tag">{t('14 种题型', '14 drills')}</span>
+                    <span className="mode-switcher__tag">{t('自建词库', 'Custom books')}</span>
+                  </div>
+                </div>
               </div>
             </button>
 
@@ -140,25 +186,30 @@ export function AppModeDropdownTrigger({
               className={`mode-switcher__option is-next${currentMode === 'NEXT' ? ' is-selected' : ''}`}
               onClick={() => choose('NEXT')}
             >
-              <div className="mode-switcher__opt-head">
-                <span className="mode-switcher__opt-title">
-                  <NextBrandIcon size={16} />
-                  {t('Next 模式', 'Next Mode')}
-                </span>
-                {currentMode === 'NEXT' ? (
-                  <Icon name="checkCircle" size={16} aria-hidden />
-                ) : null}
-              </div>
-              <p className="mode-switcher__opt-desc">
-                {t(
-                  '沉浸式英英释义学习空间，双词库 5694 独立词条、义项 0–7 级掌握度、跨词库点词查询、听力/填空/短语专项与全英文界面。',
-                  'Immersive English-to-English workspace with 0–7 sense mastery, cross-book word lookup, listening/cloze/phrase drills, and full EN UI.',
-                )}
-              </p>
-              <div className="mode-switcher__opt-tags">
-                <span className="mode-switcher__tag">{t('英英释义', 'EN-EN')}</span>
-                <span className="mode-switcher__tag">{t('0–7 级义项', 'L0–L7 senses')}</span>
-                <span className="mode-switcher__tag">{t('CEFR 筛选', 'CEFR filter')}</span>
+              <div className="mode-switcher__opt-row">
+                <NextModeSchematic />
+                <div className="mode-switcher__opt-copy">
+                  <div className="mode-switcher__opt-head">
+                    <span className="mode-switcher__opt-title">
+                      <NextBrandIcon size={16} />
+                      {t('Next 模式', 'Next Mode')}
+                    </span>
+                    {currentMode === 'NEXT' ? (
+                      <Icon name="checkCircle" size={16} aria-hidden />
+                    ) : null}
+                  </div>
+                  <p className="mode-switcher__opt-desc">
+                    {t(
+                      '沉浸式英英释义学习空间，双词库 5694 独立词条、义项 0–7 级掌握度、跨词库点词查询、听力/填空/短语专项与全英文界面。',
+                      'Immersive English-to-English workspace with 0–7 sense mastery, cross-book word lookup, listening/cloze/phrase drills, and full EN UI.',
+                    )}
+                  </p>
+                  <div className="mode-switcher__opt-tags">
+                    <span className="mode-switcher__tag">{t('英英释义', 'EN-EN')}</span>
+                    <span className="mode-switcher__tag">{t('0–7 级义项', 'L0–L7 senses')}</span>
+                    <span className="mode-switcher__tag">{t('CEFR 筛选', 'CEFR filter')}</span>
+                  </div>
+                </div>
               </div>
             </button>
           </div>

@@ -9,13 +9,13 @@
 ## 1. 一句话现状
 
 WordDrill Web 是 Android v2 的 Web/PWA 对等实现（React 19 + TypeScript + Vite + IndexedDB + 手写 Service Worker）。  
-截至本次交接，**rc5 功能 + 错题永久保留 + 云同步（与 Android v2.0.0 / wdsync v1 协议互通）** 已完成、测试并上线；Android v2.1.x 的 Next 模式、搭配练习、短语闪卡等新题型**尚未搬到 Web**，但云同步会原样透传并合并这些数据，不会因 Web 推送而丢失。
+截至本次更新，**标准模式 rc6/rc7（错题永久保留、撤销与详情、固定搭配/词组快刷与筛选）+ Next 模式 v2.2.6（双词库 `wd-next-v2`、0–7 级义项、跨词库点词、渐进拼写提示、7 行热力图、已学筛选、CEFR 弹层、词库分页、EN 界面与 EN 云同步弹层、ModeSwitcher 示意图）+ 桌面/高缩放重叠修复** 已对齐上线。
 
 | 项目 | 值 |
 | --- | --- |
 | 线上地址 | <https://wordrill.zzlltt.xyz/>（旧版入口：`/legacy/`） |
 | Web 仓库 | <https://github.com/SpeakerC/worddrill-web>（`main` 推送即自动部署） |
-| 当前版本号 | `2.0.0-rc5`（`APP_VERSION`，尚未因云同步/Android v2.1 对齐而升版） |
+| 当前版本号 | `2.2.6`（`APP_VERSION` / `package.json` / `about.txt`） |
 | 当前构建 | `dist/sw.js` → `worddrill-web-2.0.0-rc5-e2606138`；首屏 `assets/index-D_fDMDQ3.js`（456.8 KB / gzip 148.9 KB） |
 | 交接前最新提交 | `8e0e14a` 云同步 + 永久错题对齐；`bcdfad5` 文档记录；本次交接文档在 `bcdfad5` 之上新增提交（见 `git log`） |
 | 最近 Actions | [`53158549452`](https://github.com/SpeakerC/worddrill-web/actions/runs/53158549452)（`8e0e14a`，success）；[`53158990605`](https://github.com/SpeakerC/worddrill-web/actions/runs/53158990605)（`bcdfad5`，success） |

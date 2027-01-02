@@ -1,5 +1,12 @@
 import type { NavigateFunction } from 'react-router-dom';
-import type { PracticeMode, PracticeOrder, WordFilter } from '../domain/models';
+import type {
+  CollocationCategory,
+  PhraseScope,
+  PhraseStatusFilter,
+  PracticeMode,
+  PracticeOrder,
+  WordFilter,
+} from '../domain/models';
 
 /** 练习启动协议：与 Android `PracticeLaunch` 一一对应。 */
 export type PracticeLaunch =
@@ -16,6 +23,12 @@ export type PracticeLaunch =
       order?: PracticeOrder;
       /** 字母序模式下限定的首字母（A–Z，可空=全部）。 */
       startLetter?: string | null;
+      /** rc7：固定搭配分类筛选 */
+      collocationCategory?: CollocationCategory;
+      /** rc7：词组快刷范围筛选 */
+      phraseScope?: PhraseScope;
+      /** rc7：短语/搭配状态筛选（全部 / 错题 / 收藏） */
+      phraseStatusFilter?: PhraseStatusFilter;
     }
   | {
       type: 'dailyPack';

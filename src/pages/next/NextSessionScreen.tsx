@@ -2,7 +2,7 @@
  * WordDrill Next · 完整学习会话页（支持 7 种题型、多义徽章、反应计时、撤销、词典联查与结算页）。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '../../components/icons';
 import { ProgressBar } from '../../components/ui';
 import { speak } from '../../data/tts';
@@ -54,10 +54,57 @@ function makeSessionId(): string {
   return `ns_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function maskTargetInSentence(sentence: string, target: string): string {
+function buildSpellHint(target: string, revealedLetters = 1): string {
+  let lettersSeen = 0;
+  let out = '';
+  for (const ch of target) {
+    if (/[A-Za-z]/.test(ch)) {
+      lettersSeen += 1;
+      if (lettersSeen <= revealedLetters) {
+        out += `${out && !out.endsWith(' ') ? ' ' : ''}${ch.toLowerCase()}`;
+      } else {
+        out += `${out && !out.endsWith(' ') ? ' ' : ''}_`;
+      }
+    } else if (ch === ' ') {
+      out += '   ';
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function renderClozeSentence(
+  sentence: string,
+  target: string,
+  blankFill: string,
+  state: 'idle' | 'correct' | 'wrong',
+) {
   if (!target.trim()) return sentence;
   const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return sentence.replace(new RegExp(`(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`, 'i'), '_____');
+  const re = new RegExp(`(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`, 'i');
+  const match = re.exec(sentence);
+  if (!match) {
+    return (
+      <>
+        {sentence}{' '}
+        <span className={`next-cloze-blank${state !== 'idle' ? ` is-${state}` : ''}`}>
+          {blankFill}
+        </span>
+      </>
+    );
+  }
+  const start = match.index;
+  const end = start + match[0].length;
+  return (
+    <>
+      {sentence.slice(0, start)}
+      <span className={`next-cloze-blank${state !== 'idle' ? ` is-${state}` : ''}`}>
+        {blankFill}
+      </span>
+      {sentence.slice(end)}
+    </>
+  );
 }
 
 export function NextSessionScreen({
@@ -87,6 +134,15 @@ export function NextSessionScreen({
   const [finished, setFinished] = useState(cards.length === 0);
   const [ttsNotice, setTtsNotice] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [hintLevel, setHintLevel] = useState(0);
+  const [showClozeZh, setShowClozeZh] = useState(false);
+  const [pulseAudio, setPulseAudio] = useState(false);
+  const [flashDragX, setFlashDragX] = useState(0);
+  const flashDragRef = useRef<{ active: boolean; startX: number; pointerId: number | null }>({
+    active: false,
+    startX: 0,
+    pointerId: null,
+  });
   const shownAtRef = useRef(Date.now());
 
   const card = cards[index] ?? null;
@@ -95,6 +151,10 @@ export function NextSessionScreen({
     (text: string, force = false) => {
       if (!force && !ttsEnabled) return;
       setTtsNotice(null);
+      if (force) {
+        setPulseAudio(false);
+        window.requestAnimationFrame(() => setPulseAudio(true));
+      }
       speak(text, {
         accent,
         rate: speechRate,
@@ -116,6 +176,9 @@ export function NextSessionScreen({
     setAnswered(false);
     setLastCorrect(false);
     setTtsNotice(null);
+    setHintLevel(0);
+    setShowClozeZh(false);
+    setFlashDragX(0);
 
     if (card.kind === 'LISTEN_MEANING' || card.kind === 'LISTEN_WORD' || card.kind === 'FLASH') {
       speakWord(card.word.word, false);
@@ -234,9 +297,24 @@ export function NextSessionScreen({
               ({stats.accuracy}%)
             </span>
           </div>
-          <p className="next-hero__sub">
-            {nextText(en, `平均耗时 ${stats.avgSec} 秒`, `Avg. response ${stats.avgSec}s`)}
-          </p>
+          <div className="next-result-grid">
+            <div className="next-result-stat">
+              <div className="next-result-stat__val">{stats.correctCount}</div>
+              <div className="next-result-stat__lbl">{nextText(en, '答对', 'Correct')}</div>
+            </div>
+            <div className="next-result-stat">
+              <div className="next-result-stat__val">{stats.accuracy}%</div>
+              <div className="next-result-stat__lbl">{nextText(en, '正确率', 'Accuracy')}</div>
+            </div>
+            <div className="next-result-stat">
+              <div className="next-result-stat__val">{stats.avgSec}s</div>
+              <div className="next-result-stat__lbl">{nextText(en, '平均耗时', 'Avg. Time')}</div>
+            </div>
+            <div className="next-result-stat">
+              <div className="next-result-stat__val">{stats.wrongSenseIds.length}</div>
+              <div className="next-result-stat__lbl">{nextText(en, '待巩固', 'Missed')}</div>
+            </div>
+          </div>
           <div className="next-hero__actions">
             {stats.wrongSenseIds.length > 0 ? (
               <button
@@ -383,7 +461,44 @@ export function NextSessionScreen({
         {/* ---------- 闪卡 ---------- */}
         {card.kind === 'FLASH' ? (
           <>
-            <div style={{ textAlign: 'center', padding: '18px 8px' }}>
+            <div
+              className="next-flash-stage"
+              style={{
+                textAlign: 'center',
+                transform: flashDragX !== 0 ? `translateX(${flashDragX}px) rotate(${Math.max(-10, Math.min(10, flashDragX / 28))}deg)` : undefined,
+                boxShadow:
+                  Math.abs(flashDragX) > 36
+                    ? flashDragX > 0
+                      ? 'inset 0 0 0 2px rgba(16,185,129,0.55)'
+                      : 'inset 0 0 0 2px rgba(239,68,68,0.55)'
+                    : undefined,
+              }}
+              onPointerDown={(e: ReactPointerEvent<HTMLDivElement>) => {
+                if ((e.target as HTMLElement).closest('button')) return;
+                flashDragRef.current = { active: true, startX: e.clientX, pointerId: e.pointerId };
+              }}
+              onPointerMove={(e: ReactPointerEvent<HTMLDivElement>) => {
+                if (!flashDragRef.current.active || flashDragRef.current.pointerId !== e.pointerId) return;
+                setFlashDragX(e.clientX - flashDragRef.current.startX);
+              }}
+              onPointerUp={(e: ReactPointerEvent<HTMLDivElement>) => {
+                if (!flashDragRef.current.active || flashDragRef.current.pointerId !== e.pointerId) return;
+                const dx = e.clientX - flashDragRef.current.startX;
+                flashDragRef.current = { active: false, startX: 0, pointerId: null };
+                setFlashDragX(0);
+                if (flipped && dx > 90) {
+                  void handleFlashAnswer(true);
+                } else if (flipped && dx < -90) {
+                  void handleFlashAnswer(false);
+                } else if (Math.abs(dx) < 8) {
+                  setFlipped((v) => !v);
+                }
+              }}
+              onPointerCancel={() => {
+                flashDragRef.current = { active: false, startX: 0, pointerId: null };
+                setFlashDragX(0);
+              }}
+            >
               <div style={{ fontSize: 32, fontWeight: 800 }}>{card.word.word}</div>
               {phonetic ? (
                 <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 4 }}>
@@ -398,6 +513,11 @@ export function NextSessionScreen({
               >
                 <Icon name="volumeUp" size={14} aria-hidden /> {nextText(en, '朗读', 'Speak')}
               </button>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 10 }}>
+                {flipped
+                  ? nextText(en, '左滑「忘了」· 右滑「认识」· 轻点翻回', 'Swipe left forgot · right know · tap flip')
+                  : nextText(en, '轻点卡片查看英英释义', 'Tap card to reveal EN definition')}
+              </div>
             </div>
 
             {!flipped ? (
@@ -486,12 +606,16 @@ export function NextSessionScreen({
                 <div style={{ textAlign: 'center', padding: '12px 0' }}>
                   <button
                     type="button"
-                    className="next-btn-primary"
+                    className={`next-listen-orb${pulseAudio ? ' is-pulse' : ''}`}
+                    aria-label={nextText(en, '播放发音', 'Play Audio')}
+                    onAnimationEnd={() => setPulseAudio(false)}
                     onClick={() => speakWord(card.word.word, true)}
                   >
-                    <Icon name="volumeUp" size={16} aria-hidden />
-                    {nextText(en, '点击播放发音', 'Play Audio')}
+                    <Icon name="volumeUp" size={28} aria-hidden />
                   </button>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
+                    {nextText(en, '点击重播发音', 'Tap to replay audio')}
+                  </div>
                   {card.kind === 'LISTEN_WORD' ? (
                     <div style={{ fontSize: 15, fontWeight: 600, marginTop: 14, lineHeight: 1.55 }}>
                       <NextLinkedDefinition
@@ -505,10 +629,31 @@ export function NextSessionScreen({
                   ) : null}
                 </div>
               ) : card.kind === 'CLOZE_CHOICE' ? (
-                <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.6 }}>
-                  {answered
-                    ? card.question.prompt
-                    : maskTargetInSentence(card.question.prompt, card.question.target)}
+                <div className="next-cloze-card">
+                  <div className="next-cloze-sentence">
+                    {renderClozeSentence(
+                      card.question.prompt,
+                      card.question.target,
+                      answered ? card.question.target : selectedChoice || '______',
+                      answered ? (lastCorrect ? 'correct' : 'wrong') : 'idle',
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="sub-action"
+                      onClick={() => setShowClozeZh((v) => !v)}
+                    >
+                      {showClozeZh
+                        ? nextText(en, '隐藏中文提示', 'Hide ZH Hint')
+                        : nextText(en, '查看中文提示', 'Show ZH Hint')}
+                    </button>
+                  </div>
+                  {showClozeZh && !answered ? (
+                    <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                      {card.question.promptTranslation}
+                    </div>
+                  ) : null}
                 </div>
               ) : card.kind === 'PHRASE' ? (
                 <div>
@@ -582,13 +727,23 @@ export function NextSessionScreen({
         {/* ---------- 例句填空拼写 ---------- */}
         {card.question && card.kind === 'CLOZE_SPELL' ? (
           <>
-            <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.6 }}>
-              {answered
-                ? card.question.prompt
-                : maskTargetInSentence(card.question.prompt, card.question.target)}
-            </div>
-            <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
-              {card.question.promptTranslation}
+            <div className="next-cloze-card">
+              <div className="next-cloze-sentence">
+                {renderClozeSentence(
+                  card.question.prompt,
+                  card.question.target,
+                  answered ? card.question.target : spellInput.trim() || '______',
+                  answered ? (lastCorrect ? 'correct' : 'wrong') : 'idle',
+                )}
+              </div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                {card.question.promptTranslation}
+              </div>
+              {hintLevel > 0 && !answered ? (
+                <div className="next-spell-hint">
+                  {buildSpellHint(card.question.target, hintLevel)}
+                </div>
+              ) : null}
             </div>
             <input
               type="text"
@@ -613,13 +768,18 @@ export function NextSessionScreen({
               }}
             />
             {!answered ? (
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="sub-action"
-                  onClick={() => setSpellInput(card.question!.target.slice(0, 1))}
+                  onClick={() => {
+                    const maxLetters = Math.max(1, card.question!.target.replace(/[^A-Za-z]/g, '').length - 1);
+                    setHintLevel((h) => Math.min(maxLetters, h + 1));
+                  }}
                 >
-                  {nextText(en, '首字母提示', 'Hint')}
+                  {hintLevel === 0
+                    ? nextText(en, '渐进字母提示', 'Letter Hint')
+                    : nextText(en, `再显示 1 位 (${hintLevel})`, `Reveal +1 (${hintLevel})`)}
                 </button>
                 <button
                   type="button"

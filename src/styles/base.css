@@ -246,10 +246,48 @@ select:focus-visible {
   align-items: center;
   padding: 22px 10px 18px;
   gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
   background: var(--glass-dialog);
   border-right: 1px solid var(--glass-stroke);
   -webkit-backdrop-filter: blur(24px) saturate(1.25);
   backdrop-filter: blur(24px) saturate(1.25);
+}
+
+.side-rail::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-height: 540px) {
+  .side-rail {
+    padding: 12px 10px 12px;
+    gap: 6px;
+  }
+
+  .side-rail__brand {
+    margin-bottom: 6px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .side-rail__tabs {
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .rail-tab {
+    min-height: 48px;
+  }
+
+  .side-rail__foot {
+    margin-top: auto;
+    padding-top: 6px;
+  }
+
+  .rail-version {
+    display: none;
+  }
 }
 
 @media (min-width: 1024px) {
@@ -389,16 +427,6 @@ select:focus-visible {
   pointer-events: none;
 }
 
-@media (min-width: 1024px) {
-  .dock-wrap {
-    display: none;
-  }
-
-  .dock-theme-btn {
-    display: none;
-  }
-}
-
 /* 移动端快捷深浅切换（审计 F-24）：悬浮在 Dock 右上方，不占用 Dock 标签位。 */
 .dock-theme-btn {
   position: fixed;
@@ -429,6 +457,17 @@ select:focus-visible {
 
 .dock-theme-btn:active {
   transform: scale(0.92);
+}
+
+/* 放在基础规则之后，避免 display: grid 覆盖桌面端隐藏 */
+@media (min-width: 1024px) {
+  .dock-wrap {
+    display: none;
+  }
+
+  .dock-theme-btn {
+    display: none;
+  }
 }
 
 .dock {

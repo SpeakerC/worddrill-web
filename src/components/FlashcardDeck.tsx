@@ -253,10 +253,19 @@ function FlashcardCard({
             >
               <div className="flashcard-face__top">
                 <div className="flashcard-face__badges">
+                  {item.mode === 'PHRASE_FLASHCARD' ? (
+                    <PillBadge tone="violet">
+                      {item.collocation ? '固定搭配' : '词组辨析'}
+                    </PillBadge>
+                  ) : null}
                   {w.pos.trim() ? <PillBadge tone="neutral">{w.pos}</PillBadge> : null}
                   <PillBadge tone="brand">{accentLabel}</PillBadge>
                 </div>
-                {hasNote ? (
+                {item.phraseStarred ? (
+                  <PillBadge tone="warm" icon="starFilled">
+                    已收藏
+                  </PillBadge>
+                ) : hasNote ? (
                   <PillBadge tone="warm" icon="note">
                     有助记
                   </PillBadge>
@@ -264,7 +273,16 @@ function FlashcardCard({
               </div>
 
               <div className="flashcard-front__center">
-                <div className="flashcard-word" lang="en">
+                {item.mode === 'PHRASE_FLASHCARD' ? (
+                  <span className="flashcard-phrase-tag">
+                    {item.collocation ? `搭配分类 · ${item.collocation.category}` : '高频词组快刷'}
+                  </span>
+                ) : null}
+                <div
+                  className="flashcard-word"
+                  lang="en"
+                  style={item.mode === 'PHRASE_FLASHCARD' ? { fontSize: 'clamp(22px, 5vw, 30px)' } : undefined}
+                >
                   {w.word}
                 </div>
                 {ipa ? <div className="flashcard-ipa">/{ipa}/</div> : null}
@@ -331,7 +349,11 @@ function FlashcardCard({
                 <div className="flashcard-meaning">{meaningWithPos(w)}</div>
               </div>
 
-              {hasPhrase(w) ? (
+              {item.collocation?.tip ? (
+                <PillBadge tone="brand" className="flashcard-phrase">
+                  用法提示：{item.collocation.tip}
+                </PillBadge>
+              ) : hasPhrase(w) ? (
                 <PillBadge tone="brand" className="flashcard-phrase">
                   固定搭配：{phraseEn(w)} {phraseZh(w)}
                 </PillBadge>

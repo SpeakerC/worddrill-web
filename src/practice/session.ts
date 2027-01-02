@@ -464,19 +464,32 @@ export class PracticeSession {
           ? Math.min(Math.max(launch.wordIds.length, 1), 50)
           : 20;
 
+    const collocationCategory = launch.type === 'standard' ? (launch.collocationCategory ?? 'ALL') : 'ALL';
+    const phraseScope = launch.type === 'standard' ? (launch.phraseScope ?? 'ALL') : 'ALL';
+    const phraseStatusFilter = launch.type === 'standard' ? (launch.phraseStatusFilter ?? 'ALL') : 'ALL';
+
     const items =
       launch.mode === 'COLLOCATION'
-        ? buildCollocationQuizItems(collocations, count, 'ALL', {
+        ? buildCollocationQuizItems(collocations, count, collocationCategory, {
+            statusFilter: phraseStatusFilter,
             progressMap,
             keepMistakesPermanently: keepForever,
             random: this.random,
           })
         : launch.mode === 'PHRASE_FLASHCARD'
-          ? buildPhraseFlashcardItems(collocations, data.phraseGroups, count, 'ALL', 'ALL', {
-              progressMap,
-              keepMistakesPermanently: keepForever,
-              random: this.random,
-            })
+          ? buildPhraseFlashcardItems(
+              collocations,
+              data.phraseGroups,
+              count,
+              phraseScope,
+              collocationCategory,
+              {
+                statusFilter: phraseStatusFilter,
+                progressMap,
+                keepMistakesPermanently: keepForever,
+                random: this.random,
+              },
+            )
           : launch.mode === 'PHRASE_DISTINCTION'
             ? buildPhraseQuizItems(data.phraseGroups, count, wordsByNorm, this.random)
             : buildRareMeaningQuizItems(data.rareMeanings, count, wordsByNorm, this.random);

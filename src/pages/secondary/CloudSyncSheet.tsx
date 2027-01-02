@@ -26,35 +26,37 @@ export interface CloudSyncSheetProps {
   onClose: () => void;
   manager: CloudSyncManager;
   state: CloudSyncUiState;
+  englishUi?: boolean;
 }
 
-function formatSyncTime(ts: number): string {
-  if (!ts || ts <= 0) return '尚未同步';
+function formatSyncTime(ts: number, en = false): string {
+  if (!ts || ts <= 0) return en ? 'Never synced' : '尚未同步';
   const now = Date.now();
   const diff = Math.max(0, now - ts);
-  if (diff < 60_000) return '刚刚';
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+  if (diff < 60_000) return en ? 'Just now' : '刚刚';
+  if (diff < 3_600_000) return en ? `${Math.floor(diff / 60_000)}m ago` : `${Math.floor(diff / 60_000)} 分钟前`;
   const d = new Date(ts);
   const pad = (n: number) => String(n).padStart(2, '0');
   const sameDay = new Date(now).toDateString() === d.toDateString();
-  if (sameDay) return `今天 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (sameDay) return en ? `Today ${pad(d.getHours())}:${pad(d.getMinutes())}` : `今天 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function statusLabel(state: CloudSyncUiState): {
+function statusLabel(state: CloudSyncUiState, en = false): {
   text: string;
   tone: 'neutral' | 'brand' | 'mint' | 'warm' | 'wrong';
 } {
-  if (!state.isConfigured) return { text: '未配置', tone: 'neutral' };
-  if (state.status === 'SYNCING') return { text: '同步中', tone: 'brand' };
-  if (state.status === 'ERROR') return { text: '同步异常', tone: 'wrong' };
-  if (state.status === 'CONFLICT_RESOLVED') return { text: '已合并', tone: 'warm' };
-  if (state.dirty) return { text: '待上传', tone: 'warm' };
-  if (state.status === 'SUCCESS') return { text: '已同步', tone: 'mint' };
-  return { text: '已绑定', tone: 'brand' };
+  if (!state.isConfigured) return { text: en ? 'Not configured' : '未配置', tone: 'neutral' };
+  if (state.status === 'SYNCING') return { text: en ? 'Syncing' : '同步中', tone: 'brand' };
+  if (state.status === 'ERROR') return { text: en ? 'Error' : '同步异常', tone: 'wrong' };
+  if (state.status === 'CONFLICT_RESOLVED') return { text: en ? 'Merged' : '已合并', tone: 'warm' };
+  if (state.dirty) return { text: en ? 'Pending' : '待上传', tone: 'warm' };
+  if (state.status === 'SUCCESS') return { text: en ? 'Synced' : '已同步', tone: 'mint' };
+  return { text: en ? 'Linked' : '已绑定', tone: 'brand' };
 }
 
-export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheetProps) {
+export function CloudSyncSheet({ open, onClose, manager, state, englishUi: en = false }: CloudSyncSheetProps) {
+  const t = (zh: string, eng: string) => (en ? eng : zh);
   const [codeInput, setCodeInput] = useState('');
   const [showCode, setShowCode] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -230,20 +232,20 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
   }, [busy, confirm, manager, run]);
 
   const bound = Boolean(state.syncCode);
-  const status = statusLabel(state);
+  const status = statusLabel(state, en);
   const errText = error ?? state.lastError;
 
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="云同步"
-      subtitle="基于 EdgeOne 强一致云存储 · Android 与 Web 跨端互通"
-      ariaLabel="云同步设置"
+      title={t('云同步', 'Cloud Sync')}
+      subtitle={t('基于 EdgeOne 强一致云存储 · Android 与 Web 跨端互通', 'Strongly consistent EdgeOne storage · Android & Web sync')}
+      ariaLabel={t('云同步设置', 'Cloud sync settings')}
       maxWidth={560}
       footer={
         <Button variant="outline" block onClick={onClose}>
-          完成
+          {t('完成', 'Done')}
         </Button>
       }
     >
@@ -258,11 +260,13 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
         {!bound ? (
           <>
             {choice ? (
-              <section className="cloud-section" aria-label="选择首次同步方式">
-                <h3 className="cloud-section__title">检测到本机与云端均有学习记录</h3>
+              <section className="cloud-section" aria-label={t('选择首次同步方式', 'Choose initial sync mode')}>
+                <h3 className="cloud-section__title">{t('检测到本机与云端均有学习记录', 'Both local & cloud have progress')}</h3>
                 <p className="cloud-section__desc">
-                  云端版本 v{choice.meta.revision} · 更新于 {formatSyncTime(choice.meta.updatedAt)}
-                  ，请选择首次同步方式：
+                  {t(
+                    `云端版本 v${choice.meta.revision} · 更新于 ${formatSyncTime(choice.meta.updatedAt)}，请选择首次同步方式：`,
+                    `Cloud revision v${choice.meta.revision} · updated ${formatSyncTime(choice.meta.updatedAt, true)}. Choose how to sync:`,
+                  )}
                 </p>
                 <div className="cloud-choice">
                   <button
@@ -272,10 +276,10 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                     onClick={() => handleChoice(true)}
                   >
                     <span className="cloud-choice__title">
-                      {busy === 'merge' ? '合并中…' : '智能合并两边数据（推荐）'}
+                      {busy === 'merge' ? t('合并中…', 'Merging…') : t('智能合并两边数据（推荐）', 'Smart Merge (Recommended)')}
                     </span>
                     <span className="cloud-choice__desc">
-                      保留本机与云端全部词库、错题、星标与打卡，冲突记录按最新时间合并
+                      {t('保留本机与云端全部词库、错题、星标与打卡，冲突记录按最新时间合并', 'Keep books, mistakes, stars, and streaks from both sides.')}
                     </span>
                   </button>
                   <button
@@ -285,10 +289,10 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                     onClick={() => handleChoice(false)}
                   >
                     <span className="cloud-choice__title">
-                      {busy === 'overwrite' ? '恢复中…' : '以云端覆盖本地'}
+                      {busy === 'overwrite' ? t('恢复中…', 'Restoring…') : t('以云端覆盖本地', 'Overwrite Local with Cloud')}
                     </span>
                     <span className="cloud-choice__desc">
-                      丢弃本机当前学习进度，完整恢复至云端 v{choice.meta.revision}
+                      {t(`丢弃本机当前学习进度，完整恢复至云端 v${choice.meta.revision}`, `Discard local progress and restore cloud v${choice.meta.revision}.`)}
                     </span>
                   </button>
                   <Button
@@ -297,17 +301,19 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                     disabled={Boolean(busy)}
                     onClick={() => setChoice(null)}
                   >
-                    返回
+                    {t('返回', 'Back')}
                   </Button>
                 </div>
               </section>
             ) : (
               <>
-                <section className="cloud-section" aria-label="新设备首次开启">
-                  <h3 className="cloud-section__title">新设备首次开启</h3>
+                <section className="cloud-section" aria-label={t('新设备首次开启', 'Create sync space')}>
+                  <h3 className="cloud-section__title">{t('新设备首次开启', 'New Device Setup')}</h3>
                   <p className="cloud-section__desc">
-                    系统将自动生成一把高熵专属同步码，无需注册账号；之后在另一台手机或 Web
-                    端粘贴同一把同步码即可跨端同步。
+                    {t(
+                      '系统将自动生成一把高熵专属同步码，无需注册账号；之后在另一台手机或 Web 端粘贴同一把同步码即可跨端同步。',
+                      'Generate a private high-entropy sync code with no account needed. Paste it on Android or another browser to sync.',
+                    )}
                   </p>
                   <Button
                     block
@@ -316,12 +322,12 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                     disabled={Boolean(busy)}
                     onClick={() => void handleCreate()}
                   >
-                    {busy === 'create' ? '正在创建并上传…' : '创建新同步空间'}
+                    {busy === 'create' ? t('正在创建并上传…', 'Creating & uploading…') : t('创建新同步空间', 'Create New Sync Space')}
                   </Button>
                 </section>
 
-                <section className="cloud-section" aria-label="绑定已有同步码">
-                  <h3 className="cloud-section__title">已有同步码</h3>
+                <section className="cloud-section" aria-label={t('绑定已有同步码', 'Link existing code')}>
+                  <h3 className="cloud-section__title">{t('已有同步码', 'Link Existing Code')}</h3>
                   <div className="cloud-code-input">
                     <input
                       type="text"
@@ -331,7 +337,7 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                       spellCheck={false}
                       className="cloud-input"
                       placeholder="WD-XXXX-XXXX-XXXX-XXXX-XXXX"
-                      aria-label="同步码"
+                      aria-label={t('同步码', 'Sync code')}
                       value={codeInput}
                       onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
                       onKeyDown={(e) => {
@@ -339,12 +345,14 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                       }}
                     />
                     <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => void pasteCode()}>
-                      粘贴
+                      {t('粘贴', 'Paste')}
                     </Button>
                   </div>
                   <p className="cloud-hint">
-                    同步码格式：WD 开头 + 5 组 4 位字符；在 Android「我的 → 云同步」或另一台 Web
-                    设备上生成。
+                    {t(
+                      '同步码格式：WD 开头 + 5 组 4 位字符；在 Android「我的 → 云同步」或另一台 Web 设备上生成。',
+                      'Format: WD followed by 5 groups of 4 chars from Android Mine → Cloud Sync or another browser.',
+                    )}
                   </p>
                   <Button
                     block
@@ -354,51 +362,58 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                     disabled={Boolean(busy) || codeInput.trim().length === 0}
                     onClick={() => void handleProbe()}
                   >
-                    {busy === 'probe' || busy === 'bind' ? '正在检查云端数据…' : '绑定已有同步码'}
+                    {busy === 'probe' || busy === 'bind' ? t('正在检查云端数据…', 'Checking cloud…') : t('绑定已有同步码', 'Link Sync Code')}
                   </Button>
                 </section>
               </>
             )}
             <p className="cloud-footnote">
-              无账号同步码 · 跨设备同步词库、复习与学习偏好。同步码即云端访问凭证，请勿分享给他人。
+              {t(
+                '无账号同步码 · 跨设备同步词库、复习与学习偏好。同步码即云端访问凭证，请勿分享给他人。',
+                'Account-free sync code · Keep books, progress & preferences aligned across devices. Do not share your code.',
+              )}
             </p>
           </>
         ) : (
           <>
-            <section className="cloud-section" aria-label="我的同步码">
+            <section className="cloud-section" aria-label={t('我的同步码', 'My Sync Code')}>
               <div className="cloud-code-card">
-                <div className="cloud-code-card__label">我的同步码</div>
+                <div className="cloud-code-card__label">{t('我的同步码', 'My Sync Code')}</div>
                 <code className="cloud-code-card__value" data-testid="cloud-sync-code">
                   {showCode ? state.syncCode : state.maskedCode}
                 </code>
                 <div className="cloud-code-card__actions">
                   <Button variant="ghost" size="sm" onClick={() => setShowCode((v) => !v)}>
-                    {showCode ? '隐藏' : '显示'}
+                    {showCode ? t('隐藏', 'Hide') : t('显示', 'Show')}
                   </Button>
                   <Button variant="ghost" size="sm" icon="save" onClick={() => void copyCode()}>
-                    复制
+                    {t('复制', 'Copy')}
                   </Button>
                 </div>
               </div>
               <p className="cloud-hint">
-                同步码即云端访问凭证，请勿分享给他人；在 Web 端或新手机输入即可同步。
+                {t('同步码即云端访问凭证，请勿分享给他人；在 Web 端或新手机输入即可同步。', 'Keep your sync code private. Enter it on Android or Web to sync.')}
               </p>
             </section>
 
-            <section className="cloud-section cloud-status" aria-label="云同步状态">
+            <section className="cloud-section cloud-status" aria-label={t('云同步状态', 'Sync Status')}>
               <div className="cloud-status__head">
                 <PillBadge tone={status.tone} icon={state.status === 'ERROR' ? 'errorOutline' : 'cloudUpload'}>
                   {status.text}
                 </PillBadge>
                 <span className="cloud-status__time">
-                  {state.lastSyncedAt > 0 ? `上次同步：${formatSyncTime(state.lastSyncedAt)}` : '尚未同步'}
+                  {state.lastSyncedAt > 0
+                    ? `${t('上次同步：', 'Last sync: ')}${formatSyncTime(state.lastSyncedAt, en)}`
+                    : t('尚未同步', 'Never synced')}
                 </span>
               </div>
               {state.lastMessage && !errText ? (
                 <p className="cloud-hint">{state.lastMessage}</p>
               ) : null}
               {state.dirty ? (
-                <p className="cloud-hint cloud-hint--warn">本机有尚未上传的改动，将自动同步。</p>
+                <p className="cloud-hint cloud-hint--warn">
+                  {t('本机有尚未上传的改动，将自动同步。', 'Unsynced local changes will upload automatically.')}
+                </p>
               ) : null}
               <Button
                 block
@@ -408,52 +423,52 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                 onClick={() => void run('sync', () => manager.syncNow())}
               >
                 {busy === 'sync'
-                  ? '正在同步…'
+                  ? t('正在同步…', 'Syncing…')
                   : state.dirty
-                    ? '立即同步（有待上传改动）'
-                    : '立即同步'}
+                    ? t('立即同步（有待上传改动）', 'Sync Now (Pending changes)')
+                    : t('立即同步', 'Sync Now')}
               </Button>
               <div className="cloud-switch-row">
                 <div className="cloud-switch-row__body">
-                  <span className="cloud-switch-row__title">自动云同步</span>
+                  <span className="cloud-switch-row__title">{t('自动云同步', 'Auto Cloud Sync')}</span>
                   <span className="cloud-switch-row__desc">
-                    回到前台检查更新，练习结算与修改后自动推送
+                    {t('回到前台检查更新，练习结算与修改后自动推送', 'Check on focus and auto-push after sessions or edits')}
                   </span>
                 </div>
                 <Switch
                   checked={state.autoSyncEnabled}
                   onChange={(v) => manager.setAutoSyncEnabled(v)}
-                  label="自动云同步"
+                  label={t('自动云同步', 'Auto Cloud Sync')}
                 />
               </div>
             </section>
 
-            <section className="cloud-section" aria-label="高级恢复与容灾操作">
+            <section className="cloud-section" aria-label={t('高级恢复与容灾操作', 'Advanced Recovery')}>
               <button
                 type="button"
                 className="cloud-advanced-toggle"
                 aria-expanded={advanced}
                 onClick={() => setAdvanced((v) => !v)}
               >
-                <span>高级恢复与容灾操作</span>
-                <Icon name={advanced ? 'chevronRight' : 'chevronRight'} size={16} aria-hidden />
+                <span>{t('高级恢复与容灾操作', 'Advanced Recovery')}</span>
+                <Icon name="chevronRight" size={16} aria-hidden />
               </button>
               {advanced ? (
                 <div className="cloud-advanced">
                   {confirm ? (
-                    <div className="cloud-confirm" role="alertdialog" aria-label="确认操作">
+                    <div className="cloud-confirm" role="alertdialog" aria-label={t('确认操作', 'Confirm action')}>
                       <p className="cloud-confirm__text">
                         {confirm === 'pull'
-                          ? '本机尚未上传的学习进度、自建词库与设置改动将被替换为云端最新版本，确定继续吗？'
+                          ? t('本机尚未上传的学习进度、自建词库与设置改动将被替换为云端最新版本，确定继续吗？', 'Local unsynced changes will be replaced by the latest cloud snapshot. Continue?')
                           : confirm === 'push'
-                            ? '将强制使用本机当前快照替换云端最新数据（替换前云端会自动把旧版本留存到上一版历史快照）。'
+                            ? t('将强制使用本机当前快照替换云端最新数据（替换前云端会自动把旧版本留存到上一版历史快照）。', 'Replace cloud data with this device snapshot. The previous cloud version is kept as backup.')
                             : confirm === 'rollback'
-                              ? '将把云端恢复为上一次同步前的快照，并同步覆盖本机数据（当前版本也会互换为新的历史备份，支持再次撤销）。'
-                              : '解绑前请确认你已备份同步码。解绑后本机停止自动云同步，本地学习记录与云端数据均会保留。'}
+                              ? t('将把云端恢复为上一次同步前的快照，并同步覆盖本机数据（当前版本也会互换为新的历史备份，支持再次撤销）。', 'Restore the previous cloud snapshot onto both cloud and local.')
+                              : t('解绑前请确认你已备份同步码。解绑后本机停止自动云同步，本地学习记录与云端数据均会保留。', 'Make sure you saved your sync code. Local and cloud data remain intact after unlinking.')}
                       </p>
                       <div className="cloud-confirm__actions">
                         <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => setConfirm(null)}>
-                          取消
+                          {t('取消', 'Cancel')}
                         </Button>
                         <Button
                           variant={confirm === 'unbind' ? 'outline' : 'primary'}
@@ -462,12 +477,12 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                           onClick={() => runConfirm()}
                         >
                           {confirm === 'pull'
-                            ? '确认覆盖本地'
+                            ? t('确认覆盖本地', 'Overwrite Local')
                             : confirm === 'push'
-                              ? '确认覆盖云端'
+                              ? t('确认覆盖云端', 'Overwrite Cloud')
                               : confirm === 'rollback'
-                                ? '确认回滚恢复'
-                                : '确认解绑'}
+                                ? t('确认回滚恢复', 'Rollback Now')
+                                : t('确认解绑', 'Unlink')}
                         </Button>
                       </div>
                     </div>
@@ -479,8 +494,8 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                         disabled={Boolean(busy)}
                         onClick={() => setConfirm('pull')}
                       >
-                        <span className="cloud-adv-row__title">以云端覆盖本地</span>
-                        <span className="cloud-adv-row__desc">丢弃本机未同步改动，完全恢复云端最新版本</span>
+                        <span className="cloud-adv-row__title">{t('以云端覆盖本地', 'Overwrite Local from Cloud')}</span>
+                        <span className="cloud-adv-row__desc">{t('丢弃本机未同步改动，完全恢复云端最新版本', 'Discard local changes and restore latest cloud version')}</span>
                       </button>
                       <button
                         type="button"
@@ -488,10 +503,8 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                         disabled={Boolean(busy)}
                         onClick={() => setConfirm('push')}
                       >
-                        <span className="cloud-adv-row__title">以本地覆盖云端</span>
-                        <span className="cloud-adv-row__desc">
-                          强制用本机数据覆盖云端（原云端自动留存为历史备份）
-                        </span>
+                        <span className="cloud-adv-row__title">{t('以本地覆盖云端', 'Overwrite Cloud from Local')}</span>
+                        <span className="cloud-adv-row__desc">{t('强制用本机数据覆盖云端（原云端自动留存为历史备份）', 'Force-push local data (previous cloud version saved)')}</span>
                       </button>
                       <button
                         type="button"
@@ -499,11 +512,11 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                         disabled={Boolean(busy) || !state.hasPrev}
                         onClick={() => setConfirm('rollback')}
                       >
-                        <span className="cloud-adv-row__title">回滚至上一版云端快照</span>
+                        <span className="cloud-adv-row__title">{t('回滚至上一版云端快照', 'Rollback to Previous Snapshot')}</span>
                         <span className="cloud-adv-row__desc">
                           {state.hasPrev
-                            ? `上一版于 ${formatSyncTime(state.prevUpdatedAt)} · 防误覆盖一键恢复`
-                            : '暂无可回滚的历史快照（产生第 2 次同步后自动保留）'}
+                            ? t(`上一版于 ${formatSyncTime(state.prevUpdatedAt)} · 防误覆盖一键恢复`, `Previous snapshot: ${formatSyncTime(state.prevUpdatedAt, true)}`)
+                            : t('暂无可回滚的历史快照（产生第 2 次同步后自动保留）', 'No previous snapshot yet')}
                         </span>
                       </button>
                       <button
@@ -512,10 +525,8 @@ export function CloudSyncSheet({ open, onClose, manager, state }: CloudSyncSheet
                         disabled={Boolean(busy)}
                         onClick={() => setConfirm('unbind')}
                       >
-                        <span className="cloud-adv-row__title">解除同步码绑定</span>
-                        <span className="cloud-adv-row__desc">
-                          仅退出当前设备的云同步，不删除本地或云端数据
-                        </span>
+                        <span className="cloud-adv-row__title">{t('解除同步码绑定', 'Unlink Sync Code')}</span>
+                        <span className="cloud-adv-row__desc">{t('仅退出当前设备的云同步，不删除本地或云端数据', 'Disconnect this device without deleting data')}</span>
                       </button>
                     </>
                   )}

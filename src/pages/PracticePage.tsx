@@ -15,10 +15,16 @@ import {
 } from '../components/ui';
 import { Icon, type IconName } from '../components/icons';
 import {
+  COLLOCATION_CATEGORIES,
+  COLLOCATION_CATEGORY_META,
   COUNT_PRESETS,
   CHOICE_MODES,
   FEATURED_MODES,
   PHRASE_MODES,
+  PHRASE_SCOPES,
+  PHRASE_SCOPE_META,
+  PHRASE_STATUS_FILTERS,
+  PHRASE_STATUS_FILTER_META,
   PRACTICE_ORDERS,
   PRACTICE_MODES,
   PRACTICE_MODE_GROUPS,
@@ -28,11 +34,20 @@ import {
   SPELL_MODES,
   dailyPackTotal,
   emptyDailyPack,
+  isPhraseMode,
   modeNeedsTts,
+  type CollocationCategory,
+  type CollocationEntry,
+  type PhraseGroup,
+  type PhraseScope,
+  type PhraseStatusFilter,
   type PracticeMode,
   type PracticeModeGroup,
   type PracticeOrder,
 } from '../domain/models';
+import { computePhraseFilterCounts } from '../domain/specialPractice';
+import { getSpecialPracticeData, loadCollocations } from '../data/assets';
+import { ensurePhraseProgressLoaded, getPhraseProgressMap } from '../data/phraseStore';
 import { DAY_MS } from '../domain/scheduler';
 import { useAppState, selectBook, selectMode, updateSettings } from '../data/store';
 import { bookWordCount, dailyPack, letterCounts, masteryStats, studySummary } from '../data/selectors';
@@ -178,6 +193,14 @@ export default function PracticePage() {
   const [endText, setEndText] = useState('');
   const [allowRepeat, setAllowRepeat] = useState(false);
   const [selectedLetter, setSelectedLetter] = useState<string | null>(null);
+  const [collocationCategory, setCollocationCategory] = useState<CollocationCategory>('ALL');
+  const [phraseScope, setPhraseScope] = useState<PhraseScope>('ALL');
+  const [phraseStatusFilter, setPhraseStatusFilter] = useState<PhraseStatusFilter>('ALL');
+  const [phraseData, setPhraseData] = useState<{
+    collocations: CollocationEntry[];
+    groups: PhraseGroup[];
+    ready: boolean;
+  }>({ collocations: [], groups: [], ready: false });
   const [showFeaturedEditor, setShowFeaturedEditor] = useState(false);
   const [showLegacyNotice, setShowLegacyNotice] = useState(() => {
     try {
@@ -204,6 +227,57 @@ export default function PracticePage() {
   const modeUsable = !modeNoTts && !modeNoRich;
   const practiceOrder: PracticeOrder = settings.practiceOrder ?? 'SHUFFLE';
   const featuredModes = settings.featuredModes.length > 0 ? settings.featuredModes : FEATURED_MODES;
+  const activeIsPhrase = isPhraseMode(selectedMode);
+
+  useEffect(() => {
+    if (!activeIsPhrase || phraseData.ready) return undefined;
+    let cancelled = false;
+    void Promise.all([
+      loadCollocations(),
+      getSpecialPracticeData(),
+      ensurePhraseProgressLoaded(),
+    ])
+      .then(([collocations, special]) => {
+        if (!cancelled) {
+          setPhraseData({ collocations, groups: special.phraseGroups, ready: true });
+        }
+      })
+      .catch(() => {
+        /* 失败时保持默认 ALL 启动 */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeIsPhrase, phraseData.ready]);
+
+  const phraseCounts = useMemo(() => {
+    if (!activeIsPhrase || !phraseData.ready) return null;
+    const effScope: PhraseScope =
+      selectedMode === 'COLLOCATION'
+        ? 'COLLOCATION'
+        : selectedMode === 'PHRASE_DISTINCTION'
+          ? 'PHRASE_GROUP'
+          : phraseScope;
+    const effCat: CollocationCategory =
+      selectedMode === 'PHRASE_DISTINCTION' || effScope === 'PHRASE_GROUP'
+        ? 'ALL'
+        : collocationCategory;
+    return computePhraseFilterCounts(
+      phraseData.collocations,
+      phraseData.groups,
+      effScope,
+      effCat,
+      getPhraseProgressMap(),
+      settings.keepMistakesPermanently,
+    );
+  }, [
+    activeIsPhrase,
+    collocationCategory,
+    phraseData,
+    phraseScope,
+    selectedMode,
+    settings.keepMistakesPermanently,
+  ]);
 
   /* 字母序 A→Z 模式下统计各首字母可用词数（rc5）。 */
   const letterStats = useMemo(
@@ -303,6 +377,9 @@ export default function PracticePage() {
       allowRepeat,
       order: practiceOrder,
       startLetter: practiceOrder === 'ALPHABET' ? selectedLetter : null,
+      collocationCategory: activeIsPhrase ? collocationCategory : 'ALL',
+      phraseScope: activeIsPhrase ? phraseScope : 'ALL',
+      phraseStatusFilter: activeIsPhrase ? phraseStatusFilter : 'ALL',
     });
   };
 
@@ -517,6 +594,79 @@ export default function PracticePage() {
                 </p>
               ) : null}
             </GlassCard>
+
+            {/* rc7: 固定搭配 / 词组快刷筛选栏 */}
+            {activeIsPhrase ? (
+              <div className="practice-phrase-filters" role="group" aria-label="搭配与词组筛选">
+                {selectedMode === 'PHRASE_FLASHCARD' ? (
+                  <div className="practice-phrase-filters__row">
+                    <span className="practice-phrase-filters__label">范围</span>
+                    {PHRASE_SCOPES.map((sc) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        className={`practice-count-chip${phraseScope === sc ? ' is-selected' : ''}`}
+                        aria-pressed={phraseScope === sc}
+                        onClick={() => setPhraseScope(sc)}
+                      >
+                        {PHRASE_SCOPE_META[sc].label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {(selectedMode === 'COLLOCATION' ||
+                  (selectedMode === 'PHRASE_FLASHCARD' && phraseScope !== 'PHRASE_GROUP')) ? (
+                  <div className="practice-phrase-filters__row">
+                    <span className="practice-phrase-filters__label">分类</span>
+                    {COLLOCATION_CATEGORIES.map((cat) => {
+                      const cnt = phraseCounts?.byCategory[cat];
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          className={`practice-count-chip${collocationCategory === cat ? ' is-selected' : ''}`}
+                          aria-pressed={collocationCategory === cat}
+                          onClick={() => setCollocationCategory(cat)}
+                        >
+                          {COLLOCATION_CATEGORY_META[cat].label}
+                          {cnt !== undefined ? ` (${cnt})` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                <div className="practice-phrase-filters__row">
+                  <span className="practice-phrase-filters__label">状态</span>
+                  {PHRASE_STATUS_FILTERS.map((st) => {
+                    const cnt =
+                      !phraseCounts
+                        ? undefined
+                        : st === 'ALL'
+                          ? phraseCounts.total
+                          : st === 'MISTAKES'
+                            ? phraseCounts.mistakes
+                            : phraseCounts.starred;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        className={`practice-count-chip${phraseStatusFilter === st ? ' is-selected' : ''}`}
+                        aria-pressed={phraseStatusFilter === st}
+                        onClick={() => setPhraseStatusFilter(st)}
+                      >
+                        {PHRASE_STATUS_FILTER_META[st].label}
+                        {cnt !== undefined ? ` (${cnt})` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+                {phraseCounts ? (
+                  <div className="practice-phrase-filters__summary">
+                    匹配总数 {phraseCounts.total} 项 · 错题 {phraseCounts.mistakes} · 收藏 {phraseCounts.starred}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* Count presets + range toggle */}
             <div className="practice-counts" role="group" aria-label="每次练习题量">
